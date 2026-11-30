@@ -171,3 +171,44 @@ describe('a piece designed freely (standing initial)', () => {
     expect(foot.z1 - foot.z0).toBeGreaterThanOrEqual(40);
   });
 });
+
+describe('a trophy designed freely', () => {
+  const trophy: TextSettings = {
+    ...standing,
+    style: 'TROPHY',
+    baseDepthMm: 6,
+    maxWidthMm: 120,
+  };
+  it('keeps everything inside its plaque, smaller when it must be (an initial grows instead)', () => {
+    const things = [
+      item({ id: 'far', x: 500, y: 500 }),
+      item({ id: 'huge', text: 'A very long winning title', size: 120 }),
+      item({ id: 'turned', x: -80, rotation: 40, size: 60, text: 'Mira' }),
+    ];
+    const shapes = boardShapes(fonts, { ...design(things), text: '' }, trophy);
+    const base = boundsOf(shapes.base)!;
+    expect(shapes.items).toHaveLength(3);
+    for (const s of shapes.items) {
+      const b = boundsOf(s.regions)!;
+      expect(b.minX).toBeGreaterThanOrEqual(base.minX + 2.9);
+      expect(b.maxX).toBeLessThanOrEqual(base.maxX - 2.9);
+      expect(b.minY).toBeGreaterThanOrEqual(base.minY + 2.9);
+      expect(b.maxY).toBeLessThanOrEqual(base.maxY - 2.9);
+    }
+    expect(shapes.items[0]!.at.size).toBe(25);
+    expect(shapes.items[1]!.at.size).toBeLessThan(60);
+    // The plaque prints in its own shape, nothing sticking out of it.
+    const plaque = layoutDesign(
+      fonts,
+      { ...design(things), text: '' },
+      trophy,
+    ).parts.find((p) => p.colour === 'beige' && p.z0 === 0)!;
+    const printed = boundsOf(plaque.regions)!;
+    expect(printed.maxX).toBeCloseTo(base.maxX, 1);
+    expect(printed.maxY).toBeCloseTo(base.maxY, 1);
+
+    const initial = boardShapes(fonts, design([things[0]!]), standing);
+    expect(initial.items[0]!.at).toEqual({ x: 500, y: 500, size: 25 });
+    expect(initial.items[0]!.room).toBeNull();
+  });
+});

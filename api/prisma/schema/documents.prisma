@@ -1,0 +1,12 @@
+/// The printed forms (invoice, receipt, delivery note, parcel label) as the owner set them. At
+/// most one row (id = 1); no row means the standard forms (DOCUMENT_DEFAULTS in @forgea/types).
+model DocumentSettings {
+  id              Int      @id @default(1)
+  /// DocumentSettings in @forgea/types; what is missing or unknown takes the standard value.
+  settings        Json
+  updatedAt       DateTime @updatedAt @db.Timestamptz(3)
+  updatedByUserId String?  @db.Uuid
+  updatedBy       User?    @relation(fields: [updatedByUserId], references: [id], onDelete: Restrict)
+
+  @@map("document_settings")
+}

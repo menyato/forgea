@@ -155,3 +155,32 @@ input[type='file'] {
     display: none;
   }
 }
+
+/*
+ * Printed forms (features/documents): the sheet alone on the page, in its own colours.
+ */
+.forgea-sheet {
+  print-color-adjust: exact;
+  -webkit-print-color-adjust: exact;
+  box-shadow: 0 1px 12px rgb(0 0 0 / 12%);
+}
+@media print {
+  html:has(.forgea-sheet),
+  html:has(.forgea-sheet) body {
+    background: none;
+  }
+  html:has(.forgea-sheet) body {
+    display: block;
+    min-height: 0;
+  }
+  .forgea-sheet {
+    box-shadow: none;
+    margin: 0;
+  }
+  .forgea-sheet thead {
+    display: table-header-group;
+  }
+  .forgea-sheet tfoot {
+    display: table-footer-group;
+  }
+}

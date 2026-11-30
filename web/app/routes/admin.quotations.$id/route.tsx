@@ -3,13 +3,15 @@ import {
   type CheckoutResult,
   PAYMENT_METHOD_LABELS,
   type PrintFile,
+  type QuotationLinkChoice,
   type QuotationPrintFileView,
+  type StaffCustomRequest,
   type UploadedFile,
   PaymentMethod,
   type QuotationDetail,
   QuotationStatus,
 } from '@forgea/types';
-import { SaveQuotationDto } from '@forgea/validation';
+import { LinkQuotationDto, SaveQuotationDto } from '@forgea/validation';
 import { useEffect, useRef, useState } from 'react';
 import { data, Link, redirect, useFetcher } from 'react-router';
 import { Money } from '~/components/money';
@@ -43,7 +45,8 @@ import { QuotationActions, LineSize } from './quotation-actions';
 export async function loader({ params, url, context }: Route.LoaderArgs) {
   const api = context.get(apiContext);
   const isNew = params.id === 'new';
-  const [products, quotation, related] = await Promise.all([
+  const requestId = isNew ? url.searchParams.get('request') : null;
+  const [products, quotation, related, choices, request] = await Promise.all([
     // Every product, launched in the shop or not: a piece made for one client is quoted
     // like any other.
     api.get<QuotableProduct[]>('/products/quotable'),
@@ -53,6 +56,16 @@ export async function loader({ params, url, context }: Route.LoaderArgs) {
           `/quotations/${encodeURIComponent(params.id)}`,
         ),
     isNew ? [] : relatedOf(api, 'quotation', params.id),
+    // Its customer's leads and requests, to link it to one (quotations.manage).
+    isNew
+      ? null
+      : api.get<QuotationLinkChoice[]>(
+          `/quotations/${encodeURIComponent(params.id)}/link-choices`,
+        ),
+    // Written for a custom request: what they asked for fills it.
+    requestId && /^[0-9a-f-]{36}$/.test(requestId)
+      ? requestStart(api, requestId)
+      : null,
   ]);
   if (quotation && !quotation.ok)
     throw new Response(quotation.message, { status: quotation.status });
@@ -63,6 +76,7 @@ export async function loader({ params, url, context }: Route.LoaderArgs) {
     quotation: quotation?.ok ? quotation.data : null,
     related,
     products: products.ok ? products.data : [],
+    choices: choices?.ok ? choices.data : [],
     // Coming from a lead: who it's for.
     prefill: {
       // From Orders → New order: the same form, made into the order at once.
@@ -70,16 +84,43 @@ export async function loader({ params, url, context }: Route.LoaderArgs) {
       // It was saved, but could not become an order yet (the API's reason).
       notOrdered: url.searchParams.get('not-ordered'),
       leadId: url.searchParams.get('lead'),
-      email: url.searchParams.get('email') ?? '',
-      name: url.searchParams.get('name') ?? '',
+      request,
+      email: request?.email ?? url.searchParams.get('email') ?? '',
+      name: request?.name ?? url.searchParams.get('name') ?? '',
       validUntil: in30,
     },
   };
 }
 
+/** A custom request as the start of its quotation: who, what, how many, its file's price. */
+async function requestStart(api: ApiClient, id: string) {
+  const r = await api.get<StaffCustomRequest>(`/custom-requests/${id}`);
+  if (!r.ok) return null;
+  const q = r.data;
+  const model = [q.design, q.file].find((f) => f?.kind === 'model');
+  const read = model
+    ? await api.post<QuotationPrintFileView>('/quotations/print-file', {
+        key: model.key,
+        customRequestId: id,
+        ...(q.material ? { materialId: q.material.id } : {}),
+      })
+    : null;
+  const file = read?.ok ? read.data : null;
+  return {
+    id,
+    number: q.requestNumber,
+    email: q.customer.email,
+    name: q.customer.name ?? '',
+    phone: q.customer.phone ?? '',
+    title: q.title,
+    quantity: q.quantity,
+    file,
+  };
+}
+
 export type ActionResult = SaveResult & { order?: CheckoutResult };
 
-/** save | send | confirm | cancel | print-file */
+/** save | send | confirm | cancel | link | print-file */
 export async function action({ request, params, context }: Route.ActionArgs) {
   const api = context.get(apiContext);
   const form = await request.formData();
@@ -88,6 +129,18 @@ export async function action({ request, params, context }: Route.ActionArgs) {
   // A line's 3D file: uploaded (or read again in another material) and read by the API.
   if (intent === 'print-file') return printFile(api, form);
   if (intent === 'order') return newOrder(api, form);
+  if (intent === 'link') {
+    // "lead:request", either left out.
+    const [leadId, customRequestId] = (text(form, 'for') ?? ':').split(':');
+    return save(
+      LinkQuotationDto,
+      {
+        ...(leadId ? { leadId } : {}),
+        ...(customRequestId ? { customRequestId } : {}),
+      },
+      (dto) => api.put(`${base}/link`, dto),
+    );
+  }
   if (intent === 'send' || intent === 'confirm' || intent === 'cancel') {
     const r =
       intent === 'cancel'
@@ -147,6 +200,7 @@ async function newOrder(api: ApiClient, form: FormData) {
 const quotationValues = (form: FormData) => ({
   customerEmail: text(form, 'customerEmail'),
   leadId: text(form, 'leadId'),
+  customRequestId: text(form, 'customRequestId'),
   validUntil: text(form, 'validUntil'),
   note: text(form, 'note'),
   customerName: text(form, 'customerName'),
@@ -175,9 +229,11 @@ async function printFile(api: ApiClient, form: FormData) {
   if (!key)
     return data<PrintFileResult>({ error: 'Choose a file' }, { status: 400 });
   const materialId = text(form, 'materialId');
+  const customRequestId = text(form, 'customRequestId');
   const r = await api.post<QuotationPrintFileView>('/quotations/print-file', {
     key,
     ...(materialId ? { materialId } : {}),
+    ...(customRequestId ? { customRequestId } : {}),
   });
   return r.ok
     ? data<PrintFileResult>({ file: r.data })
@@ -261,18 +317,19 @@ export default function QuotationPage({ loaderData }: Route.ComponentProps) {
       {
         productId: '',
         sizeId: '',
-        description: '',
-        quantity: '1',
-        unitPrice: '',
+        description: prefill.request?.title ?? '',
+        quantity: String(prefill.request?.quantity ?? 1),
+        unitPrice: prefill.request?.file?.unitPrice ?? '',
         discountPercent: '0',
-        isCustom: false,
-        sizeX: '',
-        sizeY: '',
-        sizeZ: '',
-        printFile: null,
+        isCustom: prefill.request !== null,
+        sizeX: prefill.request?.file?.size.x ?? '',
+        sizeY: prefill.request?.file?.size.y ?? '',
+        sizeZ: prefill.request?.file?.size.z ?? '',
+        printFile: prefill.request?.file?.printFile ?? null,
       },
     ],
   );
+  const requestId = q?.customRequestId ?? prefill.request?.id ?? null;
   const set = (i: number, change: Partial<Line>) =>
     setLines((all) => all.map((l, j) => (j === i ? { ...l, ...change } : l)));
   const total = lines.reduce((s, l) => s + lineTotal(l), 0);
@@ -354,6 +411,9 @@ export default function QuotationPage({ loaderData }: Route.ComponentProps) {
         {q?.leadId && !prefill.leadId && (
           <input type="hidden" name="leadId" value={q.leadId} />
         )}
+        {requestId && (
+          <input type="hidden" name="customRequestId" value={requestId} />
+        )}
         <input
           type="hidden"
           name="lines"
@@ -409,7 +469,7 @@ export default function QuotationPage({ loaderData }: Route.ComponentProps) {
                 name="phone"
                 type="tel"
                 required
-                defaultValue={q?.phone}
+                defaultValue={q?.phone ?? prefill.request?.phone}
                 error={errors['phone']}
               />
               <Field
@@ -562,6 +622,7 @@ export default function QuotationPage({ loaderData }: Route.ComponentProps) {
                   <LinePrintFile
                     index={i}
                     printFile={l.printFile}
+                    customRequestId={requestId}
                     onRead={(f) =>
                       set(i, {
                         printFile: f.printFile,
@@ -638,6 +699,66 @@ export default function QuotationPage({ loaderData }: Route.ComponentProps) {
         )}
       </fetcher.Form>
       {q && <QuotationActions quotation={q} mayManage={mayManage} />}
+      {q && mayManage && q.status !== QuotationStatus.CANCELLED && (
+        <LinkPanel quotation={q} choices={loaderData.choices} />
+      )}
     </>
+  );
+}
+
+/** Which of its customer's leads or custom requests it is for; changed whenever that is noticed. */
+function LinkPanel({
+  quotation: q,
+  choices,
+}: {
+  quotation: QuotationDetail;
+  choices: QuotationLinkChoice[];
+}) {
+  const fetcher = useFetcher<SaveResult>();
+  if (choices.length === 0) return null;
+  const value = (c: {
+    leadId: string | null;
+    customRequestId: string | null;
+  }) => `${c.leadId ?? ''}:${c.customRequestId ?? ''}`;
+  const current = choices.find(
+    (c) =>
+      (q.leadId !== null && c.leadId === q.leadId) ||
+      (q.customRequestId !== null && c.customRequestId === q.customRequestId),
+  );
+  return (
+    <Panel title="What it is for" className="mt-6">
+      <p className="text-sm text-text-muted">
+        Linked to a lead or a custom request, it shows there, and they follow
+        it: sent, they are quoted; accepted, the lead is won and the request
+        becomes the order.
+      </p>
+      <fetcher.Form
+        method="post"
+        key={value(q)}
+        className="flex flex-wrap items-end gap-3"
+      >
+        <input type="hidden" name="intent" value="link" />
+        <SelectField
+          label="Lead or custom request"
+          name="for"
+          defaultValue={current ? value(current) : ':'}
+        >
+          <option value=":">Nothing</option>
+          {choices.map((c) => (
+            <option key={value(c)} value={value(c)}>
+              {c.label}
+            </option>
+          ))}
+        </SelectField>
+        <Button
+          type="submit"
+          variant="secondary"
+          disabled={fetcher.state !== 'idle'}
+        >
+          Link it
+        </Button>
+        <SaveStatus state={fetcher.state} result={fetcher.data} />
+      </fetcher.Form>
+    </Panel>
   );
 }

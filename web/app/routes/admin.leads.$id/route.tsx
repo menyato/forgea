@@ -1,4 +1,10 @@
-import type { LeadDetail, LeadStageView, LostReasonView } from '@forgea/types';
+import {
+  type LeadDetail,
+  type LeadStageView,
+  type LostReasonView,
+  QuotationStatus,
+} from '@forgea/types';
+import { useState } from 'react';
 import {
   AddActivityDto,
   AddNoteDto,
@@ -7,7 +13,7 @@ import {
 } from '@forgea/validation';
 import { data, Link, useFetcher } from 'react-router';
 import { Money } from '~/components/money';
-import { Button, buttonClass } from '~/components/ui/button';
+import { Button } from '~/components/ui/button';
 import { Field, SelectField, TextAreaField } from '~/components/ui/field';
 import { useCan } from '~/features/admin/access';
 import { FOLLOW_UP_KINDS, followUpTime } from '~/features/admin/follow-ups';
@@ -15,6 +21,11 @@ import { AdminHeader, Panel, SaveStatus } from '~/features/admin/admin-ui';
 import { type SaveResult, save, text } from '~/features/admin/staff.server';
 import { StatusBar } from '~/features/admin/views';
 import { relatedOf } from '~/features/admin/related.server';
+import { LinkedQuotations } from '~/features/quotations/linked-quotations';
+import {
+  linkedQuotations,
+  quotationAction,
+} from '~/features/quotations/linked-quotations.server';
 import { apiContext } from '~/lib/request.server';
 import { fromStudioInput, studioInput } from '~/lib/studio-time';
 import { DeleteRecord } from '~/features/admin/delete-record';
@@ -22,27 +33,33 @@ import type { Route } from './+types/route';
 
 export async function loader({ params, context }: Route.LoaderArgs) {
   const api = context.get(apiContext);
-  const [lead, stages, reasons, related] = await Promise.all([
+  const [lead, stages, reasons, related, quotations] = await Promise.all([
     api.get<LeadDetail>(`/leads/${encodeURIComponent(params.id)}`),
     api.get<LeadStageView[]>('/lead-stages'),
     api.get<LostReasonView[]>('/lost-reasons'),
     relatedOf(api, 'lead', params.id),
+    linkedQuotations(api, { leadId: params.id }),
   ]);
   if (!lead.ok) throw new Response(lead.message, { status: lead.status });
   return {
     lead: lead.data,
+    quotations,
     related,
     stages: stages.ok ? stages.data.filter((s) => s.active) : [],
     reasons: reasons.ok ? reasons.data.filter((r) => r.active) : [],
   };
 }
 
-/** stage | lose | restore | keep-open | activity | done | note */
+/** send-quotation | link-quotation | unlink-quotation | stage | lose | restore | keep-open | activity | done | note */
 export async function action({ request, params, context }: Route.ActionArgs) {
   const api = context.get(apiContext);
   const base = `/leads/${encodeURIComponent(params.id)}`;
   const form = await request.formData();
   switch (form.get('intent')) {
+    case 'send-quotation':
+    case 'link-quotation':
+    case 'unlink-quotation':
+      return quotationAction(api, form, { leadId: params.id });
     case 'stage':
       return save(MoveLeadDto, { stageId: text(form, 'stageId') }, (dto) =>
         api.post(`${base}/stage`, dto),
@@ -93,7 +110,13 @@ export async function action({ request, params, context }: Route.ActionArgs) {
 const KIND_LABELS = FOLLOW_UP_KINDS;
 
 export default function LeadPage({ loaderData }: Route.ComponentProps) {
-  const { lead: l, stages, reasons } = loaderData;
+  const { lead: l, stages, reasons, quotations } = loaderData;
+  const request = loaderData.related.find((r) => r.kind === 'request');
+  const quotedStage = stages.find((s) => s.isQuoted);
+  const ready = quotations?.linked.find(
+    (q) => q.status === QuotationStatus.DRAFT && !q.expired,
+  );
+  const [asking, setAsking] = useState(false);
   const move = useFetcher<SaveResult>();
   const restore = useFetcher<SaveResult>();
   const can = useCan();
@@ -143,7 +166,17 @@ export default function LeadPage({ loaderData }: Route.ComponentProps) {
                 {stages.map((s) => (
                   <Button
                     key={s.id}
-                    type="submit"
+                    // A quotation is ready: asked first whether it goes to the customer now.
+                    type={
+                      s.isQuoted && ready && can('quotations.manage')
+                        ? 'button'
+                        : 'submit'
+                    }
+                    onClick={
+                      s.isQuoted && ready && can('quotations.manage')
+                        ? () => setAsking(true)
+                        : undefined
+                    }
                     name="stageId"
                     value={s.id}
                     variant={s.id === l.stage.id ? 'primary' : 'secondary'}
@@ -167,6 +200,44 @@ export default function LeadPage({ loaderData }: Route.ComponentProps) {
                 </Button>
               </restore.Form>
             )}
+            {asking && ready && quotedStage && l.state === 'open' && (
+              <move.Form
+                method="post"
+                role="group"
+                aria-label="Send the quotation"
+                className="grid gap-3 rounded-md border border-accent p-3 text-sm"
+              >
+                <p>
+                  Quotation {ready.number} (${ready.total}) is ready and not
+                  sent yet. Send it to {ready.customer.email} now? The lead
+                  moves to {quotedStage.name} with it.
+                </p>
+                <input type="hidden" name="quotationId" value={ready.id} />
+                <input type="hidden" name="stageId" value={quotedStage.id} />
+                <span className="flex flex-wrap gap-2">
+                  <Button
+                    type="submit"
+                    name="intent"
+                    value="send-quotation"
+                    disabled={move.state !== 'idle'}
+                  >
+                    Send it, move to {quotedStage.name}
+                  </Button>
+                  <Button
+                    type="submit"
+                    name="intent"
+                    value="stage"
+                    variant="secondary"
+                    disabled={move.state !== 'idle'}
+                  >
+                    Only move the lead
+                  </Button>
+                  <Button variant="quiet" onClick={() => setAsking(false)}>
+                    Not now
+                  </Button>
+                </span>
+              </move.Form>
+            )}
             <SaveStatus state={move.state} result={move.data ?? restore.data} />
           </Panel>
 
@@ -186,33 +257,12 @@ export default function LeadPage({ loaderData }: Route.ComponentProps) {
             </p>
           </Panel>
 
-          <Panel title="Quotations">
-            {l.quotations.length === 0 ? (
-              <p className="text-sm text-text-muted">None yet.</p>
-            ) : (
-              <ul className="grid gap-1 text-sm">
-                {l.quotations.map((q) => (
-                  <li key={q.id}>
-                    <Link
-                      to={`/admin/quotations/${q.id}`}
-                      className="font-mono underline"
-                    >
-                      {q.number}
-                    </Link>{' '}
-                    · {q.status.toLowerCase()} · <Money amount={q.total} />
-                  </li>
-                ))}
-              </ul>
-            )}
-            {can('quotations.manage') && (
-              <Link
-                to={`/admin/quotations/new?lead=${l.id}&email=${encodeURIComponent(l.customer?.email ?? l.email)}&name=${encodeURIComponent(l.name)}`}
-                className={buttonClass('secondary', 'justify-self-start')}
-              >
-                Write a quotation
-              </Link>
-            )}
-          </Panel>
+          {quotations && (
+            <LinkedQuotations
+              quotations={quotations}
+              writeTo={`/admin/quotations/new?lead=${l.id}&email=${encodeURIComponent(l.customer?.email ?? l.email)}&name=${encodeURIComponent(l.name)}${request ? `&request=${request.id}` : ''}`}
+            />
+          )}
 
           <Panel title="Log">
             <ol className="grid gap-3 border-l border-border pl-4 text-sm">

@@ -114,6 +114,8 @@ export interface CustomRequestView {
     quotedAt: string;
     expiresAt: string;
   } | null;
+  /** The quotation that is its quote: answered on its own page. */
+  quotationNumber: string | null;
   /** The order made by accepting the quote. */
   orderNumber: string | null;
   history: {

@@ -108,6 +108,8 @@ export {
   SaveLostReasonDto,
   QuotationPrintFileDto,
   SaveQuotationDto,
+  LinkedQuotationsQuery,
+  LinkQuotationDto,
   UpdateAccountingSettingsDto,
 } from './back-office.dto.js';
 export { PeriodQuery } from './insights.dto.js';
@@ -148,3 +150,4 @@ export {
   PieceListQuery,
   UpdatePieceDto,
 } from './pieces.dto.js';
+export { SaveDocumentSettingsDto } from './documents.dto.js';

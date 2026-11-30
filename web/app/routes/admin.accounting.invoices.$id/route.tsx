@@ -1,4 +1,8 @@
-import type { InvoiceListItem, JournalEntryView } from '@forgea/types';
+import type {
+  InvoiceListItem,
+  JournalEntryView,
+  OrderPayment,
+} from '@forgea/types';
 import { ConfirmButton } from '~/components/ui/confirm-button';
 import { InvoiceDatesDto } from '@forgea/validation';
 import { data, Link, redirect, useFetcher } from 'react-router';
@@ -31,7 +35,19 @@ export async function loader({ params, context }: Route.LoaderArgs) {
   ]);
   if (!invoice.ok)
     throw new Response(invoice.message, { status: invoice.status });
-  return { invoice: invoice.data, entry: entry?.ok ? entry.data : null };
+  // Its payments and refunds, each with a receipt to print.
+  const payments = invoice.data.orderId
+    ? await api.get<OrderPayment[]>(
+        `/accounting/orders/${invoice.data.orderId}/payments`,
+      )
+    : null;
+  return {
+    invoice: invoice.data,
+    entry: entry?.ok ? entry.data : null,
+    payments: payments?.ok
+      ? payments.data.filter((p) => p.invoiceIds.includes(invoice.data.id))
+      : [],
+  };
 }
 
 /** A draft's dates | post it | discard it. */
@@ -78,7 +94,7 @@ const CREDIT_STEPS = [
 
 /** An invoice or credit note: a draft's dates still change; posted ones never do. */
 export default function InvoicePage({ loaderData }: Route.ComponentProps) {
-  const { invoice: i, entry } = loaderData;
+  const { invoice: i, entry, payments } = loaderData;
   const state = stateOf(i).label;
   const credit = i.type === 'CREDIT_NOTE';
   return (
@@ -94,14 +110,22 @@ export default function InvoicePage({ loaderData }: Route.ComponentProps) {
             : `${kindOf(i)} of ${i.date}${i.orderNumber ? ` for order ${i.orderNumber}` : ''}. Posted entries never change: payments, refunds and credit notes are recorded from the order's page.`
         }
         action={
-          i.orderId ? (
+          <>
             <Link
-              to={`/admin/orders/${i.orderId}`}
-              className={buttonClass('secondary')}
+              to={`/admin/print/invoice/${i.id}`}
+              className={buttonClass('primary')}
             >
-              Open the order
+              Print
             </Link>
-          ) : undefined
+            {i.orderId && (
+              <Link
+                to={`/admin/orders/${i.orderId}`}
+                className={buttonClass('secondary')}
+              >
+                Open the order
+              </Link>
+            )}
+          </>
         }
       />
       <StatusBar
@@ -155,6 +179,24 @@ export default function InvoicePage({ loaderData }: Route.ComponentProps) {
           </dl>
         </Panel>
         {i.state === 'DRAFT' && <DraftActions invoice={i} />}
+        {payments.length > 0 && (
+          <Panel title="Receipts" className="lg:col-span-2">
+            <ul className="grid gap-2 text-sm">
+              {payments.map((p) => (
+                <li key={p.id}>
+                  <Link
+                    to={`/admin/print/receipt/${p.id}`}
+                    className="underline underline-offset-4"
+                  >
+                    {p.type === 'REFUND' ? 'Refund receipt' : 'Receipt'}{' '}
+                    {p.number}
+                  </Link>{' '}
+                  · <Money amount={p.amount} /> on {p.date}
+                </li>
+              ))}
+            </ul>
+          </Panel>
+        )}
         {entry && (
           <Panel title="Journal entry" className="lg:col-span-2">
             <EntryLines entry={entry} />

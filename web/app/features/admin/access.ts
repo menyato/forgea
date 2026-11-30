@@ -253,6 +253,18 @@ export const PAGES: readonly {
     group: 'Settings',
   },
   {
+    path: '/admin/documents',
+    access: 'store.manage',
+    label: 'Printed forms',
+    group: 'Settings',
+  },
+  // Papers to print: each with the permission of what it shows.
+  { path: '/admin/print/invoice', access: 'invoices.view' },
+  { path: '/admin/print/proforma', access: 'invoices.view' },
+  { path: '/admin/print/receipt', access: 'invoices.view' },
+  { path: '/admin/print/delivery', access: 'orders.view' },
+  { path: '/admin/print/label', access: 'orders.view' },
+  {
     path: '/admin/theme',
     access: 'theme.manage',
     label: 'Theme',

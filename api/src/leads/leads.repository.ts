@@ -219,6 +219,15 @@ export class LeadsRepository {
     });
   }
 
+  /** The lead a custom request opened, when it is still there. */
+  async ofRequest(customRequestId: string): Promise<string | null> {
+    const lead = await this.prisma.lead.findUnique({
+      where: { customRequestId },
+      select: { id: true },
+    });
+    return lead?.id ?? null;
+  }
+
   addNote(leadId: string, body: string, authorId: string | null) {
     return this.prisma.leadNote.create({ data: { leadId, body, authorId } });
   }

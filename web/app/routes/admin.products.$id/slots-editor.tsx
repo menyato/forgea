@@ -601,7 +601,7 @@ export function SlotsEditor({
             hint={
               s.kind === 'TEXT'
                 ? 'Their own text, font and colour'
-                : 'On or off, and its colour'
+                : 'On or off, its colour, and dragged and sized inside its face'
             }
           />
           <div className="flex flex-wrap items-center gap-2 text-sm">
@@ -640,7 +640,9 @@ export function SlotsEditor({
           <p className="text-sm text-text-muted">
             {s.placement.face
               ? 'Kept inside the face it sits on: longer text is made smaller, never off the edge.'
-              : 'Place it where you click on the model to keep it inside that face.'}
+              : s.kind === 'LOGO' && s.editable
+                ? 'Place it on the model so customers can drag it inside that face (until then they can only make it smaller).'
+                : 'Place it where you click on the model to keep it inside that face.'}
           </p>
         </fieldset>
       ))}

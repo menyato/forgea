@@ -26,6 +26,7 @@ export class QuotationPrintFiles {
   async read(
     key: string,
     materialId: string | undefined,
+    customRequestId: string | null = null,
   ): Promise<QuotationPrintFileView> {
     const materials = await this.prisma.material.findMany({
       where: { active: true },
@@ -36,7 +37,7 @@ export class QuotationPrintFiles {
       ? materials.find((m) => m.id === materialId)
       : materials[0];
     if (!material) throw new BadRequestException('Choose a material');
-    await this.uploads.requireClean([key], UploadPurpose.QUOTATION_FILE);
+    await this.requireFile(key, customRequestId);
     const solidity = await this.solidity();
     const [info, printFile] = await Promise.all([
       this.files.measure(key, material.id, solidity),
@@ -62,8 +63,12 @@ export class QuotationPrintFiles {
   }
 
   /** What a saved line keeps: read again from the file, so it is always the file's own. */
-  async forLine(key: string, materialId: string): Promise<PrintFile> {
-    await this.uploads.requireClean([key], UploadPurpose.QUOTATION_FILE);
+  async forLine(
+    key: string,
+    materialId: string,
+    customRequestId: string | null = null,
+  ): Promise<PrintFile> {
+    await this.requireFile(key, customRequestId);
     const printFile = await this.files.printFile(
       key,
       materialId,
@@ -71,6 +76,24 @@ export class QuotationPrintFiles {
     );
     requireSliced(key, printFile);
     return printFile;
+  }
+
+  /** A file uploaded for a quotation, or one of the custom request it answers. */
+  private async requireFile(
+    key: string,
+    customRequestId: string | null,
+  ): Promise<void> {
+    if (
+      customRequestId &&
+      (await this.prisma.customRequest.count({
+        where: {
+          id: customRequestId,
+          OR: [{ fileKey: key }, { designPreviewKey: key }],
+        },
+      }))
+    )
+      return;
+    await this.uploads.requireClean([key], UploadPurpose.QUOTATION_FILE);
   }
 
   /** Files never sliced are estimated as the shop estimates customers' files. */

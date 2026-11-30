@@ -143,6 +143,8 @@ export interface QuotationDetail extends QuotationListItem {
   /** When it last changed: accepting sends it back, so an edit since then is noticed. */
   version: string;
   leadId: string | null;
+  /** The custom request it answers. */
+  customRequestId: string | null;
   note: string | null;
   customerName: string;
   phone: string;
@@ -156,6 +158,19 @@ export interface QuotationDetail extends QuotationListItem {
     changedAt: string;
     note: string | null;
   }[];
+}
+
+/** A lead's or a custom request's quotations, and the customer's others (linked to nothing). */
+export interface LinkedQuotations {
+  linked: QuotationListItem[];
+  others: QuotationListItem[];
+}
+
+/** What a quotation may be linked to: one of its customer's leads or custom requests. */
+export interface QuotationLinkChoice {
+  leadId: string | null;
+  customRequestId: string | null;
+  label: string;
 }
 
 // Accounting --------------------------------------------------------------

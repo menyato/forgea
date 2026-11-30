@@ -48,6 +48,10 @@ export const intersection = (
   b: readonly Region[],
 ): Region[] => fromPaths(intersectD(toPaths(a), toPaths(b), FillRule.NonZero));
 
+/** What is left of paths already in Clipper's form once others are cut from them. */
+export const differenceOfPaths = (from: PathsD, cut: PathsD): Region[] =>
+  fromPaths(differenceD(from, cut, FillRule.NonZero));
+
 /** The regions grown by `by` mm all round (rounded corners). */
 export const grown = (regions: readonly Region[], by: number): Region[] =>
   fromPaths(

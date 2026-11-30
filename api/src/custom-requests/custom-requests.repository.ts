@@ -14,6 +14,7 @@ const withDetail = {
   user: { select: { email: true, name: true, phone: true } },
   material: { select: { id: true, code: true, name: true } },
   order: { select: { orderNumber: true } },
+  quotation: { select: { number: true } },
   statusHistory: {
     orderBy: { changedAt: 'asc' },
     select: { status: true, changedAt: true, note: true },
@@ -154,6 +155,8 @@ export class CustomRequestsRepository {
           status: {
             in: [CustomRequestStatus.SUBMITTED, CustomRequestStatus.QUOTED],
           },
+          // Quoted by a quotation: its price changes there.
+          quotationId: null,
         },
         data: {
           status: CustomRequestStatus.QUOTED,
@@ -206,7 +209,8 @@ export class CustomRequestsRepository {
     return this.prisma.$transaction(async (tx) => {
       await setStatusActor(tx, actorId, note);
       const { count } = await tx.customRequest.updateMany({
-        where: { id, status: { in: from } },
+        // One quoted by a quotation is answered there, never here.
+        where: { id, status: { in: from }, quotationId: null },
         data: { status: to },
       });
       return count === 1;

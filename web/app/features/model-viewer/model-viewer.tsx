@@ -1,3 +1,4 @@
+import type { MovableSlot } from '@forgea/text3d';
 import {
   Component,
   lazy,
@@ -17,7 +18,15 @@ export interface ModelMeasurement {
 export interface ModelExtra {
   geometry: import('three').BufferGeometry;
   color: string;
+  /** The slot it belongs to. */
+  slotId?: string;
 }
+
+/** Called when a logo dragged on the model is let go (its slot's flat frame, mm). */
+export type MoveExtra = (
+  slotId: string,
+  place: { x: number; y: number; size: number },
+) => void;
 
 /** A spot clicked on the model: where, and out of which face, in the file's millimetres. */
 export interface ModelPick {
@@ -59,6 +68,8 @@ export function ModelViewer({
   recolour,
   onMeasured,
   extras,
+  movable,
+  onMove,
   onPick,
   onDrag,
   still = false,
@@ -73,6 +84,9 @@ export function ModelViewer({
   onMeasured?: ((m: ModelMeasurement) => void) | undefined;
   /** Text and logos to show on it, placed in the model file's frame. */
   extras?: readonly ModelExtra[] | undefined;
+  /** The extras that can be dragged on the model, and what hears where they were let go. */
+  movable?: readonly MovableSlot[] | undefined;
+  onMove?: MoveExtra | undefined;
   /** Called with the spot clicked on the model (the dashboard places text there). */
   onPick?: ((pick: ModelPick) => void) | undefined;
   /** Press on the model and drag: the spot under the pointer as it moves, then where it was let go. */
@@ -107,6 +121,8 @@ export function ModelViewer({
               spin={!prefersReducedMotion() && !onPick && !still}
               onMeasured={onMeasured}
               extras={extras}
+              movable={movable}
+              onMove={onMove}
               onPick={onPick}
               onDrag={onDrag}
             />

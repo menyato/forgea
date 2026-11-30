@@ -1,10 +1,14 @@
 import {
+  BOARD_LIMITS,
   type BoardItem,
   boardReachMm,
+  nearestIn,
   type Region,
 } from '@forgea/text3d/design';
 import type { ProductTextOffer, TextDesignInput } from '@forgea/types';
 import { useEffect, useMemo, useRef, useState } from 'react';
+import { type Box, boxOf, mmAt, pathOf, round1 } from '~/features/placing/flat';
+import { ResizeHandles } from '~/features/placing/resize-handles';
 import { text3d } from '~/features/text3d-worker/text3d.client';
 import { settingsOf } from './text-settings';
 
@@ -16,17 +20,13 @@ interface Drawn {
   /** The base as it prints (the letter or plaque, the frame behind items, a trophy's foot). */
   base: Region[];
   /** Each item's outline at 0, 0 (turned and sized): moved on screen without reshaping. */
-  items: Map<string, { regions: Region[]; box: Box }>;
+  items: Map<
+    string,
+    { regions: Region[]; box: Box; size: number; room: Region[] | null }
+  >;
   /** What the canvas shows (mm, y up): the piece and a margin, kept while dragging. */
   view: Box;
 }
-interface Box {
-  minX: number;
-  minY: number;
-  maxX: number;
-  maxY: number;
-}
-
 /**
  * A board piece seen from the front, flat, as it prints: the base in its colour and each item
  * in its own where it was put. Items are dragged (mouse or finger), nudged with the arrow keys
@@ -37,15 +37,23 @@ export default function BoardCanvas({
   offer,
   design,
   selected,
+  maxSize,
   onSelect,
   onMove,
+  onSize,
+  onFitted,
   onProblem,
 }: {
   offer: ProductTextOffer;
   design: TextDesignInput;
   selected: string | null;
+  /** The largest a thing may be dragged to by its corners, mm. */
+  maxSize: number;
   onSelect: (id: string | null) => void;
   onMove: (id: string, x: number, y: number) => void;
+  onSize: (id: string, size: number) => void;
+  /** How tall each thing came out (a trophy makes what is too big fit inside it), mm. */
+  onFitted: (sizes: Record<string, number>) => void;
   onProblem: (problem: string | null) => void;
 }) {
   const settings = useMemo(
@@ -67,20 +75,25 @@ export default function BoardCanvas({
           onProblem(problem);
           if (problem) return;
           const shapes = new Map(
-            items.map(([id, regions]) => [
-              id,
-              { regions, box: boxOf(regions) },
+            items.map((i) => [
+              i.id,
+              {
+                regions: i.regions,
+                box: boxOf(i.regions),
+                size: i.at.size,
+                room: i.room,
+              },
             ]),
           );
+          onFitted(Object.fromEntries(items.map((i) => [i.id, i.at.size])));
           // The piece and everything on it, square, with room around to drag into.
           const all = boxOf(base);
-          for (const i of d.items ?? []) {
-            const b = shapes.get(i.id)?.box;
-            if (!b) continue;
-            all.minX = Math.min(all.minX, i.x + b.minX);
-            all.maxX = Math.max(all.maxX, i.x + b.maxX);
-            all.minY = Math.min(all.minY, i.y + b.minY);
-            all.maxY = Math.max(all.maxY, i.y + b.maxY);
+          for (const { id, at } of items) {
+            const b = shapes.get(id)!.box;
+            all.minX = Math.min(all.minX, at.x + b.minX);
+            all.maxX = Math.max(all.maxX, at.x + b.maxX);
+            all.minY = Math.min(all.minY, at.y + b.minY);
+            all.maxY = Math.max(all.maxY, at.y + b.maxY);
           }
           const half =
             Math.max(all.maxX - all.minX, all.maxY - all.minY) * 0.62;
@@ -115,7 +128,7 @@ export default function BoardCanvas({
       cancelled = true;
       clearTimeout(timer);
     };
-  }, [key, offer, onProblem]);
+  }, [key, offer, onProblem, onFitted]);
 
   const hex = useMemo(
     () => new Map(offer.colours.map((c) => [c.id, c.swatchHex ?? '#888888'])),
@@ -131,14 +144,15 @@ export default function BoardCanvas({
     dy: number;
   } | null>(null);
 
-  /** A pointer's place in mm, y up. */
-  const mmAt = (e: { clientX: number; clientY: number }) => {
-    const ctm = svg.current?.getScreenCTM();
-    if (!ctm) return null;
-    const p = new DOMPoint(e.clientX, e.clientY).matrixTransform(ctm.inverse());
-    return { x: p.x, y: -p.y };
-  };
-  const kept = (x: number, y: number) => {
+  // The chosen item while a corner is dragged: how many times its size.
+  const [scale, setScale] = useState(1);
+  /** Where an item may be: inside a trophy's edges; around any other piece, within reach. */
+  const kept = (id: string, x: number, y: number) => {
+    const room = drawn?.items.get(id)?.room;
+    if (room) {
+      const p = nearestIn([Math.abs(x) < SNAP_MM ? 0 : x, y], room);
+      return p ? { x: round1(p[0]), y: round1(p[1]) } : { x: 0, y: 0 };
+    }
     const r = Math.hypot(x, y);
     const k = r > reach ? reach / r : 1;
     const sx = Math.abs(x * k) < SNAP_MM ? 0 : x * k;
@@ -146,8 +160,13 @@ export default function BoardCanvas({
   };
 
   const items = design.items ?? [];
-  const at = (item: BoardItem) =>
-    drag?.id === item.id ? { x: drag.x, y: drag.y } : item;
+  const at = (item: BoardItem) => {
+    if (drag?.id === item.id) return { x: drag.x, y: drag.y };
+    // A trophy keeps it inside: shown where it prints, not where it was asked to be.
+    const room = drawn?.items.get(item.id)?.room;
+    const p = room && nearestIn([item.x, item.y], room);
+    return p ? { x: p[0], y: p[1] } : { x: item.x, y: item.y };
+  };
   const chosen = items.find((i) => i.id === selected);
   const box = chosen ? drawn?.items.get(chosen.id)?.box : undefined;
   const chosenAt = chosen ? at(chosen) : null;
@@ -180,7 +199,8 @@ export default function BoardCanvas({
         }[e.key];
         if (!move) return;
         e.preventDefault();
-        const next = kept(chosen.x + move[0]!, chosen.y + move[1]!);
+        const from = at(chosen);
+        const next = kept(chosen.id, from.x + move[0]!, from.y + move[1]!);
         onMove(chosen.id, next.x, next.y);
       }}
     >
@@ -231,24 +251,27 @@ export default function BoardCanvas({
               className="cursor-grab active:cursor-grabbing"
               style={{ touchAction: 'none' }}
               onPointerDown={(e) => {
-                const m = mmAt(e);
+                const m = mmAt(svg.current, e);
                 if (!m) return;
                 e.stopPropagation();
                 e.currentTarget.setPointerCapture(e.pointerId);
                 onSelect(item.id);
                 setDrag({
                   id: item.id,
-                  x: item.x,
-                  y: item.y,
-                  dx: m.x - item.x,
-                  dy: m.y - item.y,
+                  x: p.x,
+                  y: p.y,
+                  dx: m.x - p.x,
+                  dy: m.y - p.y,
                 });
               }}
               onPointerMove={(e) => {
                 if (drag?.id !== item.id) return;
-                const m = mmAt(e);
+                const m = mmAt(svg.current, e);
                 if (!m) return;
-                setDrag({ ...drag, ...kept(m.x - drag.dx, m.y - drag.dy) });
+                setDrag({
+                  ...drag,
+                  ...kept(item.id, m.x - drag.dx, m.y - drag.dy),
+                });
               }}
               onPointerUp={() => {
                 if (drag?.id !== item.id) return;
@@ -267,53 +290,47 @@ export default function BoardCanvas({
               />
               <path
                 d={pathOf(shape.regions)}
+                transform={item.id === selected ? `scale(${scale})` : undefined}
                 fill={hex.get(item.colour)}
                 fillRule="evenodd"
                 stroke="rgba(0,0,0,0.35)"
-                strokeWidth={unit * 0.5}
+                strokeWidth={(unit * 0.5) / (item.id === selected ? scale : 1)}
               />
             </g>
           );
         })}
-        {box && chosenAt && (
-          <rect
-            x={chosenAt.x + box.minX - 1.5}
-            y={chosenAt.y + box.minY - 1.5}
-            width={box.maxX - box.minX + 3}
-            height={box.maxY - box.minY + 3}
-            fill="none"
-            className="stroke-accent"
-            strokeWidth={unit * 1.2}
-            strokeDasharray={`${unit * 3.75} ${unit * 2.5}`}
-            pointerEvents="none"
-          />
+        {box && chosen && chosenAt && (
+          <g transform={`translate(${chosenAt.x} ${chosenAt.y})`}>
+            <rect
+              x={box.minX * scale - 1.5}
+              y={box.minY * scale - 1.5}
+              width={(box.maxX - box.minX) * scale + 3}
+              height={(box.maxY - box.minY) * scale + 3}
+              fill="none"
+              className="stroke-accent"
+              strokeWidth={unit * 1.2}
+              strokeDasharray={`${unit * 3.75} ${unit * 2.5}`}
+              pointerEvents="none"
+            />
+            <ResizeHandles
+              key={chosen.id}
+              box={box}
+              scale={scale}
+              unit={unit * 0.8}
+              at={chosenAt}
+              pointer={(e) => mmAt(svg.current, e)}
+              onScale={(k, done) => {
+                const size = drawn?.items.get(chosen.id)?.size ?? chosen.size;
+                const next = round1(
+                  Math.min(maxSize, Math.max(BOARD_LIMITS.minSizeMm, size * k)),
+                );
+                setScale(done ? 1 : next / size);
+                if (done && next !== size) onSize(chosen.id, next);
+              }}
+            />
+          </g>
         )}
       </g>
     </svg>
   );
-}
-
-const round1 = (n: number) => Math.round(n * 10) / 10;
-
-function pathOf(regions: readonly Region[]): string {
-  const ring = (c: readonly (readonly [number, number])[]) =>
-    `M${c.map(([x, y]) => `${x.toFixed(2)} ${y.toFixed(2)}`).join('L')}Z`;
-  return regions.map((r) => [r.outer, ...r.holes].map(ring).join('')).join('');
-}
-
-function boxOf(regions: readonly Region[]): Box {
-  const box = { minX: 0, minY: 0, maxX: 0, maxY: 0 };
-  let first = true;
-  for (const r of regions)
-    for (const [x, y] of r.outer) {
-      if (first) {
-        Object.assign(box, { minX: x, maxX: x, minY: y, maxY: y });
-        first = false;
-      }
-      box.minX = Math.min(box.minX, x);
-      box.maxX = Math.max(box.maxX, x);
-      box.minY = Math.min(box.minY, y);
-      box.maxY = Math.max(box.maxY, y);
-    }
-  return box;
 }

@@ -275,6 +275,7 @@ export class LeadsService {
     const lead = await this.leads.findById(leadId);
     if (!lead) return;
     const open = lead.closedAt === null;
+    const what = event.what ?? `Quotation ${event.number}`;
     const authorId = actorId;
     if (event.kind === 'sent') {
       const quoted = open ? await this.leads.markedStage('isQuoted') : null;
@@ -296,14 +297,14 @@ export class LeadsService {
           : {},
         {
           authorId,
-          body: `Quotation ${event.number} sent (${usd(event.total)})${moved}.`,
+          body: `${what} sent (${usd(event.total)})${moved}.`,
         },
       );
       return;
     }
     if (event.kind === 'accepted') {
       const won = open ? await this.leads.markedStage('isWon') : null;
-      const accepted = `Quotation ${event.number} accepted: order ${event.orderNumber}`;
+      const accepted = `${what} accepted: order ${event.orderNumber}`;
       // Won only if still open (lost a moment ago stays lost); the log says it either way.
       const closed =
         won !== null &&
@@ -329,12 +330,12 @@ export class LeadsService {
         leadId,
         open
           ? {
-              decisionNeeded: `The customer declined quotation ${event.number}.${why} Mark the lead as lost, or keep it open.`,
+              decisionNeeded: `The customer declined ${what.charAt(0).toLowerCase()}${what.slice(1)}.${why} Mark the lead as lost, or keep it open.`,
             }
           : {},
         {
           authorId,
-          body: `The customer declined quotation ${event.number}.${why}`,
+          body: `The customer declined ${what.charAt(0).toLowerCase()}${what.slice(1)}.${why}`,
         },
       );
       return;
@@ -342,8 +343,23 @@ export class LeadsService {
     await this.leads.change(
       leadId,
       {},
-      { authorId, body: `Quotation ${event.number} cancelled.` },
+      { authorId, body: `${what} cancelled.` },
     );
+  }
+
+  /** The same for a price given on a custom request itself: its lead follows. */
+  async requestQuoteChanged(
+    customRequestId: string,
+    event: QuotationEvent,
+    actorId: string | null,
+  ): Promise<void> {
+    const id = await this.leads.ofRequest(customRequestId);
+    if (id)
+      await this.quotationChanged(
+        id,
+        { ...event, what: `The quote for ${event.number}` },
+        actorId,
+      );
   }
 
   async addActivity(
@@ -447,11 +463,15 @@ export class LeadsService {
 }
 
 /** What happened to one of a lead's quotations (see LeadsService.quotationChanged). */
-export type QuotationEvent =
+export type QuotationEvent = (
   | { kind: 'sent'; number: string; total: string }
   | { kind: 'accepted'; number: string; orderNumber: string }
   | { kind: 'declined'; number: string; reason: string | null }
-  | { kind: 'cancelled'; number: string };
+  | { kind: 'cancelled'; number: string }
+) & {
+  /** What it is called, when not "Quotation <number>". */
+  what?: string;
+};
 
 const usd = (amount: string) => '$' + amount;
 

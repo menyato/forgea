@@ -5,6 +5,7 @@ import {
   buildDesign,
   buildSlots,
   designProblem,
+  editableSlots,
   faceAround,
   inFrontAround,
   KEYCHAIN_SHAPES,
@@ -15,6 +16,7 @@ import {
   slotsProblem,
   slotState,
 } from './index.js';
+import { layoutDesign } from './layout.js';
 import { boundsOf } from './outline.js';
 import { pathCommands } from './svg.js';
 
@@ -524,5 +526,183 @@ describe("a customer's own logo in a slot", () => {
     expect(
       slotState({ ...studio, editable: false }, { logoId: 'theirs' }).logoId,
     ).toBe('studio');
+  });
+});
+
+describe('a logo the customer moves and sizes', () => {
+  // A 100 × 60 board facing the front (-Y), its recorded face and a name in its middle.
+  const board = {
+    origin: [50, 0, 30] as [number, number, number],
+    normal: [0, -1, 0] as [number, number, number],
+    up: [0, 0, 1] as [number, number, number],
+    face: [[0, 0, 0, 100, 0, 0, 100, 0, 60, 0, 0, 60]],
+  };
+  const title: DesignSlot = {
+    ...name,
+    placement: board,
+    heightMm: 8,
+    gapMm: 2,
+  };
+  const logo: DesignSlot = {
+    id: 'logo',
+    kind: 'LOGO',
+    label: 'Your logo',
+    editable: true,
+    placement: board,
+    heightMm: 12,
+    maxWidthMm: 30,
+    depthMm: 1,
+    colour: 'gold',
+    logoId: 'square',
+    edgeMm: 2,
+    gapMm: 3,
+    centred: true,
+  };
+  const logos = new Map([
+    ['square', { outline: logoRegionsFromSvg(SQUARE_WITH_HOLE) }],
+  ]);
+  const boxOf = (
+    place: { x: number; y: number; size: number } | undefined,
+    slots = [title, logo],
+  ) => {
+    const built = buildSlots(
+      fonts,
+      slots,
+      place ? { logo: { place } } : {},
+      logos,
+    ).find((b) => b.slotId === 'logo')!;
+    return new Box3().setFromBufferAttribute(
+      built.geometry.getAttribute('position') as never,
+    );
+  };
+
+  it('goes where it is put, at the size asked', () => {
+    const b = boxOf({ x: 30, y: 15, size: 10 });
+    expect((b.min.x + b.max.x) / 2).toBeCloseTo(80, 1);
+    expect((b.min.z + b.max.z) / 2).toBeCloseTo(45, 1);
+    expect(b.max.z - b.min.z).toBeCloseTo(10, 1);
+  });
+
+  it('never leaves its place, however far it is dragged or big it is made', () => {
+    for (const place of [
+      { x: 900, y: 900, size: 12 },
+      { x: -900, y: 3, size: 20 },
+      { x: 10, y: -900, size: 15 },
+      { x: 0, y: 0, size: 200 },
+    ]) {
+      const b = boxOf(place);
+      expect(b.min.x).toBeGreaterThanOrEqual(2 - 0.06);
+      expect(b.max.x).toBeLessThanOrEqual(98 + 0.06);
+      expect(b.min.z).toBeGreaterThanOrEqual(2 - 0.06);
+      expect(b.max.z).toBeLessThanOrEqual(58 + 0.06);
+      expect(b.max.z - b.min.z).toBeGreaterThan(8);
+    }
+  });
+
+  it('keeps its gap from the name, which stays where the owner put it', () => {
+    const still = buildSlots(fonts, [title], {}, logos)[0]!;
+    // Listed before the name: it is still the logo that makes way.
+    const built = buildSlots(
+      fonts,
+      [logo, title],
+      { logo: { place: { x: 0, y: 0, size: 12 } } },
+      logos,
+    );
+    const boxes = built.map((b) =>
+      new Box3().setFromBufferAttribute(
+        b.geometry.getAttribute('position') as never,
+      ),
+    );
+    const nameBox = boxes[built.findIndex((b) => b.slotId === 'name')]!;
+    const logoBox = boxes[built.findIndex((b) => b.slotId === 'logo')]!;
+    expect(nameBox.min.x).toBeCloseTo(
+      new Box3().setFromBufferAttribute(
+        still.geometry.getAttribute('position') as never,
+      ).min.x,
+      3,
+    );
+    expect(logoBox.intersectsBox(nameBox)).toBe(false);
+  });
+
+  it('gives the editor where it is, where it may go and what is around it', () => {
+    const { movable, built } = editableSlots(fonts, [title, logo], {}, logos);
+    expect(built.map((b) => b.slotId)).toEqual(['name', 'logo']);
+    const m = movable[0]!;
+    expect(m.slotId).toBe('logo');
+    expect(m.others).toHaveLength(1);
+    expect(m.room.length).toBeGreaterThan(0);
+    // Anywhere in its room is where it then prints.
+    const corner = m.room[0]!.outer[0]!;
+    const b = boxOf({ x: corner[0], y: corner[1], size: m.at.size });
+    expect((b.min.x + b.max.x) / 2).toBeCloseTo(50 + corner[0], 1);
+    expect((b.min.z + b.max.z) / 2).toBeCloseTo(30 + corner[1], 1);
+  });
+
+  it('a place with no recorded face only takes a smaller size', () => {
+    const { face: _face, ...bare } = board;
+    void _face;
+    const b = boxOf({ x: 40, y: 0, size: 6 }, [{ ...logo, placement: bare }]);
+    expect((b.min.x + b.max.x) / 2).toBeCloseTo(50, 1);
+    expect(b.max.z - b.min.z).toBeCloseTo(6, 1);
+    const big = boxOf({ x: 0, y: 0, size: 60 }, [{ ...logo, placement: bare }]);
+    expect(big.max.z - big.min.z).toBeCloseTo(12, 1);
+  });
+
+  it("is ignored on a place that isn't the customer's to change", () => {
+    const fixed = boxOf({ x: 30, y: 15, size: 6 }, [
+      { ...logo, editable: false },
+    ]);
+    expect(fixed.max.z - fixed.min.z).toBeCloseTo(12, 1);
+  });
+});
+
+describe("a keychain's logo the customer moves and sizes", () => {
+  const settings = {
+    style: 'KEYCHAIN' as const,
+    maxChars: 12,
+    letterHeightMm: 12,
+    letterDepthMm: 1.2,
+    baseDepthMm: 2.4,
+    maxWidthMm: 120,
+  };
+  const design = {
+    text: 'Sara K',
+    fontId: 'cairo',
+    textColour: 'black',
+    baseColour: 'white',
+    logoId: 'square',
+  };
+  const logos = new Map([
+    ['square', { outline: logoRegionsFromSvg(SQUARE_WITH_HOLE) }],
+  ]);
+  it('is where it always was when nobody moves it', () => {
+    const { logo } = buildDesign(fonts, design, settings, logos);
+    expect(logo!.at).toEqual(logo!.usual);
+  });
+  it('moves and grows, and the plate stays one piece wherever it goes', () => {
+    for (const logoPlace of [
+      { x: -2, y: 1.5, scale: 1 },
+      { x: -40, y: 40, scale: 0.5 },
+      { x: 40, y: -40, scale: 2 },
+      { x: 0, y: 0, scale: 3 },
+      { x: -2, y: -40, scale: 1 },
+    ])
+      for (const shape of [undefined, ...KEYCHAIN_SHAPES]) {
+        const d = { ...design, logoPlace, ...(shape ? { shape } : {}) };
+        const layout = layoutDesign(fonts, d, settings, logos);
+        const plate = layout.parts.find((p) => p.colour === 'white')!;
+        expect(plate.regions).toHaveLength(1);
+        expect(layout.size.x).toBeLessThanOrEqual(settings.maxWidthMm * 1.01);
+      }
+  });
+  it('takes its size alone when there is no name', () => {
+    const at = (scale: number) =>
+      buildDesign(
+        fonts,
+        { ...design, text: '', logoPlace: { x: 3, y: 3, scale } },
+        settings,
+        logos,
+      ).size.y;
+    expect(at(2)).toBeGreaterThan(at(1) * 1.6);
   });
 });

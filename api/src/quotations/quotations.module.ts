@@ -1,4 +1,5 @@
 import { Module } from '@nestjs/common';
+import { CustomRequestsModule } from '../custom-requests/custom-requests.module.js';
 import { DatabaseModule } from '../database/database.module.js';
 import { LeadsModule } from '../leads/leads.module.js';
 import { MailModule } from '../mail/mail.module.js';
@@ -23,6 +24,7 @@ import { QuotationsService } from './quotations.service.js';
     PricingModule,
     ProductsModule,
     UploadsModule,
+    CustomRequestsModule,
   ],
   controllers: [QuotationsController],
   providers: [QuotationsService, QuotationsRepository, QuotationPrintFiles],

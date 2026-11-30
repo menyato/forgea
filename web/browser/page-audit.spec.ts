@@ -153,6 +153,7 @@ const DASHBOARD = [
   '/admin/catalog',
   '/admin/audit',
   '/admin/settings',
+  '/admin/documents',
 ] as const;
 
 test('the shop pages have nothing for DevTools to flag', async ({

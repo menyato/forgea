@@ -38,6 +38,18 @@ export async function recordPages(page: Page): Promise<string[]> {
       .getAttribute('href', { timeout: 3_000 })
       .catch(() => null);
     if (href) found.push(href);
+    // An order's papers, as they are printed.
+    const order = /^\/admin\/orders\/([0-9a-f-]{36})/.exec(href ?? '')?.[1];
+    if (order)
+      found.push(
+        ...['delivery', 'label', 'proforma'].map(
+          (paper) => `/admin/print/${paper}/${order}`,
+        ),
+      );
+    const invoice = /^\/admin\/accounting\/invoices\/([0-9a-f-]{36})/.exec(
+      href ?? '',
+    )?.[1];
+    if (invoice) found.push(`/admin/print/invoice/${invoice}`);
   }
   return found;
 }

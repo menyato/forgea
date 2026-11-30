@@ -1,0 +1,168 @@
+import type { Page } from '@playwright/test';
+import { signInAsAdmin } from './admin-session';
+import { expect, newVisitor, test } from './fixtures';
+import { signUp } from './sign-up';
+
+test.skip(({ isMobile }) => isMobile, 'Papers are printed from a desk');
+
+/** Console errors, crashes and server errors: any of them fails the journey. */
+function watch(page: Page) {
+  const faults: string[] = [];
+  page.on('console', (m) => {
+    if (m.type() === 'error') faults.push(`console: ${m.text()}`);
+  });
+  page.on('pageerror', (e) => faults.push(`crash: ${e.message}`));
+  page.on('response', (r) => {
+    if (r.status() >= 500) faults.push(`${r.status()} ${r.url()}`);
+  });
+  return faults;
+}
+
+/** What comes out of the printer: how many pages. */
+async function pages(page: Page, name: string): Promise<number> {
+  const pdf = await page.pdf({
+    preferCSSPageSize: true,
+    printBackground: true,
+    ...(process.env['PRINTS_DIR']
+      ? { path: `${process.env['PRINTS_DIR']}/${name}.pdf` }
+      : {}),
+  });
+  return (pdf.toString('latin1').match(/\/Type\s*\/Page\b(?!s)/g) ?? []).length;
+}
+
+test('an order is printed: delivery note, label, invoice and receipt, as the owner set the forms', async ({
+  browser,
+  page,
+  context,
+  baseURL,
+}) => {
+  test.setTimeout(180_000);
+  const faults = watch(page);
+  const tag = Date.now().toString(36);
+
+  // A customer orders two of something, delivered, cash to the courier.
+  const visitor = await newVisitor(browser);
+  const shopper = await visitor.newPage();
+  await signUp(shopper, '/shop');
+  await shopper.goto('/products/phone-stand');
+  await shopper.getByLabel('Quantity').fill('2');
+  await shopper.getByRole('button', { name: 'Add to cart' }).click();
+  await expect(shopper.getByText('In your cart.')).toBeVisible();
+  await shopper.goto('/checkout');
+  await shopper.getByLabel('Deliver to me').check();
+  await shopper.getByLabel('Phone').fill('70 123 456');
+  await shopper.getByLabel('Delivery area').selectOption('Beirut');
+  await shopper.getByLabel('Street, building, floor').fill('Cedar street 4');
+  await shopper.getByLabel('Cash on delivery').check();
+  await shopper.getByRole('button', { name: 'Place order' }).click();
+  await expect(shopper.getByText('Order placed')).toBeVisible();
+  const number =
+    (await shopper.locator('strong.font-mono').first().textContent()) ?? '';
+  await visitor.close();
+
+  // The studio opens it and prints what goes with the parcel.
+  await signInAsAdmin(context, baseURL!);
+  await page.goto(`/admin/orders?filter=&q=${number}`);
+  await page.getByRole('link', { name: number }).first().click();
+  await expect(page).toHaveURL(/\/admin\/orders\/[0-9a-f-]{36}/);
+  const orderPage = page.url();
+  const print = page.getByRole('region', { name: 'Print', exact: true });
+  await print.getByRole('link', { name: 'Delivery note' }).click();
+  const note = page.getByRole('article', { name: `Delivery note ${number}` });
+  await expect(note).toBeVisible();
+  await expect(note.locator('svg').first()).toBeVisible();
+  for (const text of ['Rana Request', 'Collect on delivery', 'Received by'])
+    await expect(note.getByText(text).first()).toBeVisible();
+  expect(await pages(page, 'delivery')).toBe(1);
+  // On paper: the sheet alone.
+  await page.emulateMedia({ media: 'print' });
+  await expect(
+    page.getByRole('button', { name: 'Print or save as PDF' }),
+  ).toBeHidden();
+  await expect(page.getByRole('link', { name: 'Forgea — home' })).toBeHidden();
+  await expect(note).toBeVisible();
+  await page.emulateMedia({ media: null });
+  // This copy's words changed by hand.
+  await page.getByRole('button', { name: 'Edit this copy' }).click();
+  await note.getByText('Rana Request').first().click();
+  await page.keyboard.press('End');
+  await page.keyboard.type(' (gift)');
+  await expect(note.getByText(/Rana Request.*\(gift\)/)).toBeVisible();
+  await page.getByRole('button', { name: 'Done editing' }).click();
+
+  await page.getByRole('link', { name: 'Parcel label' }).click();
+  await expect(page.getByRole('article')).toContainText('Handle with care');
+  expect(await pages(page, 'label')).toBe(1);
+  for (const paper of ['LABEL', 'ROLL', 'A5']) {
+    await page.getByLabel('Paper', { exact: true }).selectOption(paper);
+    expect(await pages(page, `label-${paper}`)).toBeLessThanOrEqual(2);
+  }
+
+  // Before its invoice, a proforma; then the invoice, paid, with its receipt.
+  await page.goto(orderPage);
+  await print.getByRole('link', { name: 'Proforma invoice' }).click();
+  await expect(
+    page.getByRole('heading', { name: 'Proforma invoice', level: 2 }),
+  ).toBeVisible();
+  expect(await pages(page, 'proforma')).toBe(1);
+  await page.goto(orderPage);
+  const invoices = page.getByRole('region', { name: 'Invoices' });
+  await invoices.getByRole('button', { name: 'Post the invoice' }).click();
+  await expect(
+    invoices.getByRole('cell', { name: /INV\/\d{4}\/\d{5}/ }),
+  ).toBeVisible();
+  await invoices.getByLabel('How').selectOption('CASH');
+  await invoices.getByRole('button', { name: 'Record the payment' }).click();
+  await expect(invoices.getByText('Paid', { exact: true })).toBeVisible();
+  await print.getByRole('link', { name: /^Invoice INV/ }).click();
+  const invoice = page.getByRole('article', { name: /^Invoice INV/ });
+  await expect(
+    invoice.getByText('Paid', { exact: true }).first(),
+  ).toBeVisible();
+  await expect(invoice.getByText('Amount due')).toBeVisible();
+  expect(await pages(page, 'invoice')).toBe(1);
+  await page.goto(orderPage);
+  await print.getByRole('link', { name: /^Receipt/ }).click();
+  await expect(page.getByRole('article')).toContainText('In words');
+  expect(await pages(page, 'receipt')).toBe(1);
+
+  // The owner makes the invoice theirs.
+  await page.getByRole('link', { name: 'Change this form for good' }).click();
+  await expect(
+    page.getByRole('heading', { name: 'Printed forms', level: 1 }),
+  ).toBeVisible();
+  const sheet = page.getByRole('article');
+  await page.getByLabel('Name', { exact: true }).fill(`Forgea ${tag}`);
+  await expect(sheet.getByText(`Forgea ${tag}`).first()).toBeVisible();
+  await page.getByLabel('Where it is').selectOption('center');
+  await page.getByRole('tab', { name: 'Invoice' }).click();
+  await page.getByText('Every word on it').click();
+  await page
+    .getByRole('textbox', { name: 'Invoice', exact: true })
+    .fill('Facture');
+  await page
+    .getByRole('textbox', { name: /^Words at the bottom/ })
+    .fill('Merci et à bientôt');
+  await page.getByLabel('Unit prices').uncheck();
+  await expect(
+    sheet.getByRole('heading', { name: 'Facture', level: 2 }),
+  ).toBeVisible();
+  await expect(sheet.getByText('Unit price')).toHaveCount(0);
+  await page.getByRole('button', { name: 'Save the forms' }).click();
+  await expect(page.getByText('Saved', { exact: true })).toBeVisible();
+  await page.goto(orderPage);
+  await print.getByRole('link', { name: /^Invoice INV/ }).click();
+  await expect(
+    page.getByRole('heading', { name: 'Facture', level: 2 }),
+  ).toBeVisible();
+  await expect(page.getByText('Merci et à bientôt')).toBeVisible();
+  expect(await pages(page, 'invoice-own')).toBe(1);
+  // And back to the standard ones.
+  await page.goto('/admin/documents');
+  await page.getByRole('button', { name: 'Standard forms' }).click();
+  await page.getByRole('button', { name: 'Yes, put them back' }).click();
+  await expect(page.getByLabel('Name', { exact: true })).toHaveValue(
+    'Forgea Lab',
+  );
+  expect(faults).toEqual([]);
+});

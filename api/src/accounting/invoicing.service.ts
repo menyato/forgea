@@ -5,7 +5,12 @@ import {
   Logger,
   NotFoundException,
 } from '@nestjs/common';
-import type { InvoiceCounts, InvoiceListItem, Page } from '@forgea/types';
+import type {
+  InvoiceCounts,
+  InvoiceListItem,
+  OrderPayment,
+  Page,
+} from '@forgea/types';
 import type {
   CreateInvoiceDto,
   InvoiceDatesDto,
@@ -215,6 +220,58 @@ export class Invoicing {
     });
     if (!entry) throw new NotFoundException('Invoice not found');
     return toInvoiceItem(entry);
+  }
+
+  /** Payments and refunds (an order's, or one), oldest first, with what each settles. */
+  async payments(
+    where: { orderId: string } | { id: string },
+  ): Promise<OrderPayment[]> {
+    const settled = { select: { id: true, number: true } } as const;
+    const entries = await this.prisma.journalEntry.findMany({
+      where: { ...where, type: EntryType.PAYMENT, state: 'POSTED' },
+      orderBy: [{ date: 'asc' }, { createdAt: 'asc' }],
+      include: {
+        journal: { select: { type: true } },
+        lines: {
+          include: {
+            account: { select: { type: true } },
+            asDebit: {
+              include: { creditLine: { select: { entry: settled } } },
+            },
+            asCredit: {
+              include: { debitLine: { select: { entry: settled } } },
+            },
+          },
+        },
+      },
+    });
+    return entries.map((e) => {
+      const receivable = e.lines.filter(
+        (l) => l.account.type === AccountType.RECEIVABLE,
+      );
+      const money = receivable.reduce(
+        (s, l) => s.plus(l.credit).minus(l.debit),
+        D(0),
+      );
+      const documents = new Map<string, string>();
+      for (const l of receivable)
+        for (const d of [
+          ...l.asDebit.map((r) => r.creditLine.entry),
+          ...l.asCredit.map((r) => r.debitLine.entry),
+        ])
+          documents.set(d.id, d.number ?? '');
+      return {
+        id: e.id,
+        number: e.number ?? '',
+        date: isoDay(e.date),
+        type: money.lt(0) ? ('REFUND' as const) : ('PAYMENT' as const),
+        method:
+          e.journal.type === 'CASH' ? ('CASH' as const) : ('BANK' as const),
+        amount: money.abs().toFixed(2),
+        invoiceIds: [...documents.keys()],
+        documents: [...documents.values()],
+      };
+    });
   }
 
   async depositInvoice(

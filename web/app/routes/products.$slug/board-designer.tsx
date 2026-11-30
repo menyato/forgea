@@ -138,6 +138,13 @@ export function BoardDesigner({
       setItems((all) => all.map((i) => (i.id === id ? { ...i, x, y } : i))),
     [],
   );
+  // How tall each thing really is (a trophy keeps everything inside it).
+  const [fitted, setFitted] = useState<Record<string, number>>({});
+  const onSize = useCallback(
+    (id: string, size: number) =>
+      setItems((all) => all.map((i) => (i.id === id ? { ...i, size } : i))),
+    [],
+  );
   const accent =
     items.find((i) => i.colour !== baseColour)?.colour ??
     offer.colours.find((c) => c.id !== baseColour)?.id ??
@@ -206,7 +213,10 @@ export function BoardDesigner({
                   design={design}
                   selected={selected}
                   onSelect={setSelected}
+                  maxSize={maxSize}
                   onMove={onMove}
+                  onSize={onSize}
+                  onFitted={setFitted}
                   onProblem={onProblem}
                 />
               ) : (
@@ -222,7 +232,8 @@ export function BoardDesigner({
           )}
           {view === 'flat' && (
             <p className="pointer-events-none absolute inset-x-0 bottom-3 text-center text-sm text-text-muted">
-              Drag anything to move it · tap one to change it
+              Drag anything to move it · tap one to change it, drag its corners
+              to size it
             </p>
           )}
         </div>
@@ -545,6 +556,7 @@ export function BoardDesigner({
             item={chosen}
             offer={shownOffer}
             maxSize={maxSize}
+            fitted={fitted[chosen.id]}
             onChange={(patch) => change(chosen.id, patch)}
             onRemove={() => {
               setItems((all) => all.filter((i) => i.id !== chosen.id));
@@ -664,6 +676,7 @@ function ItemEditor({
   item,
   offer,
   maxSize,
+  fitted,
   onChange,
   onRemove,
   onDuplicate,
@@ -673,6 +686,8 @@ function ItemEditor({
   item: BoardItem;
   offer: ProductTextOffer;
   maxSize: number;
+  /** How tall it came out, when that is known. */
+  fitted: number | undefined;
   onChange: (patch: Partial<BoardItem>) => void;
   onRemove: () => void;
   onDuplicate: () => void;
@@ -771,6 +786,12 @@ function ItemEditor({
         <label className="grid gap-1 text-sm">
           <span>
             Size: <strong>{item.size} mm</strong>
+            {fitted !== undefined && fitted < item.size - 0.1 && (
+              <span className="text-text-muted">
+                {' '}
+                (fits at {round1(fitted)} mm)
+              </span>
+            )}
           </span>
           <input
             type="range"

@@ -1,4 +1,4 @@
-import { boardLayout } from './board.js';
+import { boardLayout, joinedTo } from './board.js';
 import { difference, grown, union } from './clip.js';
 import {
   BOARD_STYLES,
@@ -6,6 +6,7 @@ import {
   isArabic,
   lettersOf,
   type LogoShape,
+  nearestIn,
   STANDING_STYLES,
   type TextDecor,
   type TextDesign,
@@ -20,6 +21,7 @@ import {
   mapRegions,
   type Point,
   type Region,
+  signedArea,
 } from './outline.js';
 import type { FontSet } from './shaper.js';
 
@@ -36,6 +38,22 @@ export interface Layout {
   parts: Part[];
   /** The whole piece's size, mm. */
   size: { x: number; y: number; z: number };
+  /** A keychain with a name and a logo: the logo as placed, to be dragged and sized. */
+  logo?: MovableLogo;
+}
+
+/** A keychain's logo on its plate, flat (mm, as the parts are). */
+export interface MovableLogo {
+  plate: Region[];
+  name: Region[];
+  /** Drawn around 0, 0 at its size, by colour. */
+  shape: { colour: string; regions: Region[] }[];
+  at: { x: number; y: number };
+  /** Where it sits when nobody moves it, and where its centre may be. */
+  usual: { x: number; y: number };
+  room: Region[];
+  /** The letters' height: `LogoPlace` counts in it. */
+  unit: number;
 }
 
 /** A letter (or a run of text, or a decoration) placed on the piece, in mm. */
@@ -81,9 +99,11 @@ function layoutAt(
   const h = settings.letterHeightMm;
   const margin = Math.max(1.5, h * 0.12);
   let placed: Placed[][];
+  let face: KeychainFace | null = null;
   switch (settings.style) {
     case 'KEYCHAIN':
-      placed = [keychainFace(fonts, design, h, logos)];
+      face = keychainFace(fonts, design, h, logos);
+      placed = [face.placed];
       break;
     case 'NAME':
       placed = [
@@ -131,6 +151,7 @@ function layoutAt(
   const z2 = z1 + settings.letterDepthMm;
   const base = design.baseColour ?? design.textColour;
   const parts: Part[] = [];
+  let logo: MovableLogo | undefined;
   for (const piece of scaled) {
     // A big initial holds its name and decorations itself: no bar along the baseline.
     let backing =
@@ -138,7 +159,50 @@ function layoutAt(
       design.shape &&
       design.shape !== 'OUTLINE'
         ? shapedPlate(piece, margin, design.shape)
-        : backingOf(piece, margin, settings.style !== 'INITIAL_NAME');
+        : backingOf(
+            // A moved logo leaves the bar along the name alone.
+            design.logoPlace && face?.logo ? piece.slice(0, 1) : piece,
+            margin,
+            settings.style !== 'INITIAL_NAME',
+          );
+    if (design.logoPlace && face?.logo) {
+      // Wherever the logo was moved, its backing is one piece with the name's.
+      backing = union([
+        ...backing,
+        ...grown(
+          piece.slice(1).flatMap((p) => p.regions),
+          margin,
+        ),
+      ]);
+      const close = Math.max(1.5, h * 0.25);
+      backing = union([...backing, ...grown(grown(backing, close), -close)]);
+      const area = (r: Region) => Math.abs(signedArea(r.outer));
+      backing = joinedTo(
+        backing,
+        [...backing].sort((a, b) => area(b) - area(a))[0],
+        Math.max(2.5, h * 0.3),
+      );
+    }
+    if (face?.logo && piece.length > 1) {
+      const { at, usual, room } = face.logo;
+      const here = (p: { x: number; y: number }) => ({
+        x: p.x - raw.minX,
+        y: p.y - raw.minY,
+      });
+      const centre = here(at);
+      logo = {
+        plate: backing,
+        name: piece[0]!.regions,
+        shape: piece.slice(1).map((p) => ({
+          colour: p.colour,
+          regions: moved(p.regions, -centre.x, -centre.y),
+        })),
+        at: centre,
+        usual: here(usual),
+        room: moved(room, -raw.minX, -raw.minY),
+        unit: h,
+      };
+    }
     if (settings.style === 'KEYCHAIN') {
       backing = withRing(
         backing,
@@ -174,6 +238,7 @@ function layoutAt(
   return {
     parts: merged,
     size: { x: b.maxX - b.minX, y: b.maxY - b.minY, z: zMax - zMin },
+    ...(logo ? { logo } : {}),
   };
 }
 
@@ -576,45 +641,86 @@ function footOf(
   };
 }
 
+/** A keychain's face (the name first), and its logo's place when it has both. */
+interface KeychainFace {
+  placed: Placed[];
+  logo: {
+    at: { x: number; y: number };
+    usual: { x: number; y: number };
+    room: Region[];
+  } | null;
+}
+
 /**
  * A keychain's face: the name, and a logo after it (the end of the reading, away from the
  * ring), a little taller than the capitals, in the letters' colour or in its own colours; or
- * the logo alone.
+ * the logo alone. A logo the customer moved or sized is where and as big as they made it, kept
+ * touching the name (the plate grows around it).
  */
 function keychainFace(
   fonts: FontSet,
   design: TextDesign,
   h: number,
   logos: ReadonlyMap<string, LogoShape>,
-): Placed[] {
+): KeychainFace {
   const text = design.text.trim();
   const shape = design.logoId ? logos.get(design.logoId) : undefined;
   const logo = shape?.outline;
   const lb = logo && logo.length ? boundsOf(logo) : null;
+  const scale = design.logoPlace?.scale ?? 1;
   if (text === '') {
     // A logo alone (no name): the logo is the face, twice the letters' height.
-    if (!shape || !lb) return [];
-    const k = (h * 2) / Math.max(1e-6, lb.maxY - lb.minY);
-    return logoPlaced(design, shape, (r) =>
-      moved(r, -lb.minX * k, -lb.minY * k, k),
-    );
+    if (!shape || !lb) return { placed: [], logo: null };
+    const k = (h * 2 * scale) / Math.max(1e-6, lb.maxY - lb.minY);
+    return {
+      placed: logoPlaced(design, shape, (r) =>
+        moved(r, -lb.minX * k, -lb.minY * k, k),
+      ),
+      logo: null,
+    };
   }
   const name = run(fonts, design.fontId, text, h, design.textColour);
-  if (!shape || !lb) return [name];
+  if (!shape || !lb) return { placed: [name], logo: null };
   const b = boundsOf(name.regions)!;
-  const k = (h * 1.25) / Math.max(1e-6, lb.maxY - lb.minY);
+  const k = (h * 1.25 * scale) / Math.max(1e-6, lb.maxY - lb.minY);
   const width = (lb.maxX - lb.minX) * k;
+  const height = (lb.maxY - lb.minY) * k;
   const gap = h * 0.35;
   const rightToLeft = isArabic(design.text);
   // Centred on the letters' height, after the last letter.
-  const x = rightToLeft ? b.minX - gap - width : b.maxX + gap;
-  const cy = (b.minY + b.maxY) / 2;
-  return [
-    name,
-    ...logoPlaced(design, shape, (r) =>
-      moved(r, x - lb.minX * k, cy - ((lb.minY + lb.maxY) / 2) * k, k),
-    ),
+  const usual = {
+    x: rightToLeft ? b.minX - gap - width / 2 : b.maxX + gap + width / 2,
+    y: (b.minY + b.maxY) / 2,
+  };
+  // Never further from the name than its usual gap.
+  const [rx, ry] = [
+    (b.maxX - b.minX + width) / 2 + gap,
+    (b.maxY - b.minY + height) / 2 + gap,
   ];
+  const room: Region[] = [
+    {
+      outer: rectangle((b.minX + b.maxX) / 2, usual.y, rx * 2, ry * 2),
+      holes: [],
+    },
+  ];
+  const place = design.logoPlace;
+  const [x, y] = place
+    ? nearestIn([usual.x + place.x * h, usual.y + place.y * h], room)!
+    : [usual.x, usual.y];
+  return {
+    placed: [
+      name,
+      ...logoPlaced(design, shape, (r) =>
+        moved(
+          r,
+          x - ((lb.minX + lb.maxX) / 2) * k,
+          y - ((lb.minY + lb.maxY) / 2) * k,
+          k,
+        ),
+      ),
+    ],
+    logo: { at: { x, y }, usual, room },
+  };
 }
 
 /**

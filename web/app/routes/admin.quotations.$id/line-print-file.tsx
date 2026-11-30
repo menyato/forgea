@@ -19,11 +19,14 @@ export type PrintFileResult =
 export function LinePrintFile({
   index,
   printFile,
+  customRequestId,
   onRead,
   onRemove,
 }: {
   index: number;
   printFile: PrintFile | null;
+  /** The request the quotation answers: its own file may be read. */
+  customRequestId: string | null;
   onRead: (file: QuotationPrintFileView) => void;
   onRemove: () => void;
 }) {
@@ -62,6 +65,7 @@ export function LinePrintFile({
                         intent: 'print-file',
                         key: printFile.fileKey,
                         materialId: e.currentTarget.value,
+                        ...(customRequestId ? { customRequestId } : {}),
                       },
                       { method: 'post' },
                     )

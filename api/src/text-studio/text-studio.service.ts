@@ -324,6 +324,15 @@ export class TextStudio {
       ...(shape ? { shape } : {}),
       ...(logo ? { logoId: logo.id } : {}),
       ...(logoColours ? { logoColours } : {}),
+      ...(logo && design.logoPlace
+        ? {
+            logoPlace: {
+              x: design.logoPlace.x,
+              y: design.logoPlace.y,
+              scale: design.logoPlace.scale,
+            },
+          }
+        : {}),
       ...(standingLogo ? { logoId: standingLogo.id } : {}),
       ...(standingLogo &&
       design.accentColour &&

@@ -8,6 +8,7 @@ import {
 } from '@react-three/fiber';
 import {
   type MutableRefObject,
+  useCallback,
   useEffect,
   useMemo,
   useRef,
@@ -18,9 +19,11 @@ import {
   BufferGeometry,
   Color,
   FrontSide,
+  type Group,
   Mesh,
   type Object3D,
   PerspectiveCamera,
+  Plane as Plane3,
   Vector3,
 } from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
@@ -35,7 +38,14 @@ import {
   studioEnvironment,
   uprightStl,
 } from './model-assets.client';
-import type { ModelExtra, ModelMeasurement, ModelPick } from './model-viewer';
+import type { MovableSlot } from '@forgea/text3d';
+import { nearestIn } from '@forgea/text3d/design';
+import type {
+  ModelExtra,
+  ModelMeasurement,
+  ModelPick,
+  MoveExtra,
+} from './model-viewer';
 import { useSceneColors } from './theme-colors';
 
 export interface SceneProps {
@@ -54,6 +64,9 @@ export interface SceneProps {
   spin: boolean;
   onMeasured?: ((m: ModelMeasurement) => void) | undefined;
   extras?: readonly ModelExtra[] | undefined;
+  /** Extras that can be dragged on the model, kept in their room; `onMove` hears the end. */
+  movable?: readonly MovableSlot[] | undefined;
+  onMove?: MoveExtra | undefined;
   onPick?: ((pick: ModelPick) => void) | undefined;
   /** Pressing on the model and dragging: the spot under the pointer as it moves, then where it was let go. */
   onDrag?: ((pick: ModelPick, done: boolean) => void) | undefined;
@@ -84,6 +97,8 @@ function Stl({
   spin,
   onMeasured,
   extras,
+  movable,
+  onMove,
   onPick,
   onDrag,
 }: SceneProps) {
@@ -108,7 +123,13 @@ function Stl({
           metalness={0.05}
         />
       </mesh>
-      <Extras extras={extras} scale={1} />
+      <Extras
+        extras={extras}
+        scale={1}
+        movable={movable}
+        onMove={onMove}
+        controls={controls}
+      />
     </Framed>
   );
 }
@@ -145,6 +166,8 @@ function Glb({
   spin,
   onMeasured,
   extras,
+  movable,
+  onMove,
   onPick,
   onDrag,
 }: SceneProps) {
@@ -184,7 +207,13 @@ function Glb({
         <primitive object={model} onClick={picker(onPick, 1000)} {...drag} />
       )}
       {/* glTF is in metres: the extras, in millimetres, shrink to match. */}
-      <Extras extras={extras} scale={0.001} />
+      <Extras
+        extras={extras}
+        scale={0.001}
+        movable={movable}
+        onMove={onMove}
+        controls={controls}
+      />
     </Framed>
   );
 }
@@ -196,17 +225,143 @@ function Glb({
 function Extras({
   extras,
   scale,
+  movable,
+  onMove,
+  controls,
 }: {
   extras: readonly ModelExtra[] | undefined;
   scale: number;
+  movable: readonly MovableSlot[] | undefined;
+  onMove: MoveExtra | undefined;
+  controls: MutableRefObject<OrbitControls | null>;
 }) {
-  const { invalidate } = useThree();
-  useEffect(() => invalidate(), [extras, invalidate]);
+  const { gl, invalidate } = useThree();
+  const group = useRef<Group>(null);
+  // The logo being dragged: from where, and how far it is now, along its face.
+  // (Kept in a ref too: a quick press, move and let-go all come before the next render.)
+  const [drag, showDrag] = useState<Drag | null>(null);
+  const now = useRef<Drag | null>(null);
+  const setDrag = useCallback((d: Drag | null) => {
+    now.current = d;
+    showDrag(d);
+  }, []);
+  useEffect(() => invalidate(), [extras, drag, invalidate]);
+  // Made again where it was let go: no longer shifted.
+  useEffect(() => {
+    if (!now.current?.active) setDrag(null);
+  }, [extras, setDrag]);
+  // A finger on a logo drags it; anywhere else it still scrolls the page or turns the model.
+  const held = useRef(false);
+  useEffect(() => {
+    const hold = (e: TouchEvent) => {
+      if (held.current) e.preventDefault();
+    };
+    const el = gl.domElement;
+    el.addEventListener('touchmove', hold, { passive: false });
+    el.addEventListener('touchstart', hold, { passive: false });
+    return () => {
+      el.removeEventListener('touchmove', hold);
+      el.removeEventListener('touchstart', hold);
+    };
+  }, [gl]);
   if (!extras?.length) return null;
+
+  /** Where a pointer is on the logo's face (mm, its flat frame). */
+  const onFace = (e: ThreeEvent<PointerEvent>, m: MovableSlot) => {
+    if (!group.current) return null;
+    const ray = e.ray
+      .clone()
+      .applyMatrix4(group.current.matrixWorld.clone().invert());
+    const origin = new Vector3(...m.frame.origin);
+    const out = new Vector3(...m.frame.out);
+    // Seen from behind (the model turned round), it isn't there to be grabbed.
+    if (ray.direction.dot(out) >= 0) return null;
+    const hit = ray.intersectPlane(
+      new Plane3().setFromNormalAndCoplanarPoint(out, origin),
+      new Vector3(),
+    );
+    if (!hit) return null;
+    hit.sub(origin);
+    return {
+      x: hit.dot(new Vector3(...m.frame.right)),
+      y: hit.dot(new Vector3(...m.frame.up)),
+    };
+  };
+  const handlers = (slotId: string | undefined) => {
+    const m = onMove && movable?.find((one) => one.slotId === slotId);
+    if (!m) return {};
+    return {
+      onPointerOver: () => {
+        gl.domElement.style.cursor = 'grab';
+      },
+      onPointerOut: () => {
+        gl.domElement.style.cursor = '';
+      },
+      onPointerDown: (e: ThreeEvent<PointerEvent>) => {
+        const p = onFace(e, m);
+        if (!p) return;
+        e.stopPropagation();
+        held.current = true;
+        (e.target as Element).setPointerCapture(e.pointerId);
+        // It stays still from now on: what is being arranged must not turn away.
+        if (controls.current) {
+          controls.current.enabled = false;
+          controls.current.autoRotate = false;
+        }
+        setDrag({
+          slotId: m.slotId,
+          grip: { x: p.x - m.at.x, y: p.y - m.at.y },
+          at: { x: m.at.x, y: m.at.y },
+          active: true,
+        });
+      },
+      onPointerMove: (e: ThreeEvent<PointerEvent>) => {
+        const going = now.current;
+        if (!going?.active || going.slotId !== m.slotId) return;
+        const p = onFace(e, m);
+        const to =
+          p && nearestIn([p.x - going.grip.x, p.y - going.grip.y], m.room);
+        if (!to) return;
+        e.stopPropagation();
+        setDrag({ ...going, at: { x: to[0], y: to[1] } });
+      },
+      onPointerUp: (e: ThreeEvent<PointerEvent>) => {
+        held.current = false;
+        const dropped = now.current;
+        if (!dropped?.active) return;
+        e.stopPropagation();
+        if (controls.current) controls.current.enabled = true;
+        if (dropped.at.x === m.at.x && dropped.at.y === m.at.y)
+          return setDrag(null);
+        setDrag({ ...dropped, active: false });
+        onMove(m.slotId, { ...dropped.at, size: m.at.size });
+      },
+      onPointerCancel: () => {
+        held.current = false;
+        if (controls.current) controls.current.enabled = true;
+        setDrag(null);
+      },
+    };
+  };
+  const shift = (slotId: string | undefined): [number, number, number] => {
+    const m = movable?.find((one) => one.slotId === slotId);
+    if (!m || drag?.slotId !== slotId) return [0, 0, 0];
+    const [dx, dy] = [drag!.at.x - m.at.x, drag!.at.y - m.at.y];
+    return m.frame.right.map((r, i) => r * dx + m.frame.up[i]! * dy) as [
+      number,
+      number,
+      number,
+    ];
+  };
   return (
-    <group rotation={[-Math.PI / 2, 0, 0]} scale={scale}>
+    <group ref={group} rotation={[-Math.PI / 2, 0, 0]} scale={scale}>
       {extras.map((e, i) => (
-        <mesh key={i} geometry={e.geometry}>
+        <mesh
+          key={i}
+          geometry={e.geometry}
+          position={shift(e.slotId)}
+          {...handlers(e.slotId)}
+        >
           <meshStandardMaterial
             color={new Color(e.color)}
             roughness={0.5}
@@ -216,6 +371,14 @@ function Extras({
       ))}
     </group>
   );
+}
+
+interface Drag {
+  slotId: string;
+  /** Where it was grabbed, from its centre. */
+  grip: { x: number; y: number };
+  at: { x: number; y: number };
+  active: boolean;
 }
 
 /**

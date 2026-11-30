@@ -268,3 +268,36 @@ or one whose payment also paid something else. Its document numbers are not reus
 - A backup is taken every night and before every update (Settings → **Backups**: download
   copies to your PC from time to time).
 - Updates reach the site only after every test passes on staging first.
+
+## Printing papers for customers
+
+- **On an order** (the *Print* panel): *Delivery note* and *Parcel label* to go with the parcel
+  (the label says what the courier collects, less what was already paid), *Proforma invoice*
+  until the order has its invoice, then each invoice and credit note, and a *Receipt* for every
+  payment or refund.
+- **On an invoice**: *Print*, and its receipts below.
+- *Print or save as PDF* opens the browser's print window; the paper size is set already and can be
+  changed for one copy. *Edit this copy* lets you click any words and type (this copy only).
+- **Settings → Printed forms** changes them for good, beside the paper itself: logo (which one,
+  how big, where), colours, letters, your details and tax number, and for each form its paper, the
+  words above and below, what it shows and every word on it (translate them if you like).
+
+## Quotations, leads and custom requests
+
+- A quotation written from a lead or a custom request shows on both, and each opens the other.
+  One written before is linked from either side (*Link it here*) or from the quotation
+  (*What it is for*).
+- **Send to the customer** works from the lead, the request or the quotation. The lead moves to
+  Quoted and the request becomes *Quote ready*; pressing *Quoted* on a lead with a quotation ready
+  asks whether to send it now.
+- While a quotation is the request's quote, the customer answers it on the quotation, and its
+  price changes there. Accepted, one order is made, the request is accepted and the lead won.
+  Declined, the request is declined and the lead waits for your decision. Cancelled, the request
+  waits for a quote again.
+
+## Logos customers place themselves
+
+Wherever a piece carries a logo, the customer drags it, sizes it by its corners or the slider, and
+it stays inside its place (a trophy's board); on a standing initial the backing grows around it
+instead. For a logo place on a product: *Place it on the model* (so its face is known) and tick
+*Customers may change it*.

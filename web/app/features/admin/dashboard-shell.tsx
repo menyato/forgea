@@ -74,7 +74,7 @@ export function DashboardShell({
   };
 
   return (
-    <div className="flex min-h-[calc(100dvh-4.5rem)]">
+    <div className="flex min-h-[calc(100dvh-4.5rem)] print:block print:min-h-0">
       {drawer && (
         <div
           aria-hidden
@@ -83,7 +83,7 @@ export function DashboardShell({
         />
       )}
       <aside
-        className={`fixed top-[4.5rem] bottom-0 left-0 z-30 w-72 shrink-0 border-r border-border bg-surface transition-[transform,width] duration-200 md:sticky md:z-auto md:h-[calc(100dvh-4.5rem)] md:translate-x-0 ${
+        className={`print:hidden fixed top-[4.5rem] bottom-0 left-0 z-30 w-72 shrink-0 border-r border-border bg-surface transition-[transform,width] duration-200 md:sticky md:z-auto md:h-[calc(100dvh-4.5rem)] md:translate-x-0 ${
           drawer ? 'translate-x-0' : '-translate-x-full max-md:invisible'
         } ${folded ? 'md:w-14' : 'md:w-64'}`}
       >
@@ -133,14 +133,14 @@ export function DashboardShell({
           </div>
         </div>
       </aside>
-      <div className="min-w-0 flex-1 px-4 py-6 sm:px-6 lg:px-10">
+      <div className="min-w-0 flex-1 px-4 py-6 sm:px-6 lg:px-10 print:p-0">
         {/* Phones: open the menu over the page. */}
         <button
           type="button"
           onClick={() => setDrawer(true)}
           aria-expanded={drawer}
           aria-controls="dashboard-menu"
-          className={`${BUTTON} mb-4 md:hidden`}
+          className={`${BUTTON} mb-4 md:hidden print:hidden`}
         >
           <span className="sr-only">Show the menu</span>
           <MenuIcon arrow={false} />

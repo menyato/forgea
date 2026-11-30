@@ -1,6 +1,7 @@
 import {
-  buildSlots,
   type BuiltSlot,
+  type MovableSlot,
+  editableSlots,
   type SlotChoice,
   slotsProblem,
   slotState,
@@ -11,12 +12,16 @@ import { fontsFor } from '~/features/text-studio/font-set.client';
 /**
  * A product's text and logos as chosen, made in the browser by the same code the studio
  * prints from (@forgea/text3d): what the customer sees on the model is what is printed. The
- * problem, when there is one, is in the customer's words.
+ * logos they may move come with their places. The problem, when there is one, is in the customer's words.
  */
 export async function buildOfferSlots(
   offer: ProductSlotsOffer,
   choices: Readonly<Record<string, SlotChoice>>,
-): Promise<{ problem: string | null; built: BuiltSlot[] }> {
+): Promise<{
+  problem: string | null;
+  built: BuiltSlot[];
+  movable: MovableSlot[];
+}> {
   const ids = [
     ...new Set(
       offer.slots.flatMap((s) => {
@@ -28,14 +33,10 @@ export async function buildOfferSlots(
   ];
   const fonts = await fontsFor(offer.fonts, ids);
   const problem = slotsProblem(fonts, offer.slots, choices);
-  if (problem) return { problem, built: [] };
+  if (problem) return { problem, built: [], movable: [] };
+  const logos = new Map(offer.logos.map((l) => [l.id, l]));
   return {
     problem: null,
-    built: buildSlots(
-      fonts,
-      offer.slots,
-      choices,
-      new Map(offer.logos.map((l) => [l.id, l])),
-    ),
+    ...editableSlots(fonts, offer.slots, choices, logos),
   };
 }

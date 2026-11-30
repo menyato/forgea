@@ -56,3 +56,7 @@ export function studioDayPlus(day: string, days: number): string {
     .toISOString()
     .slice(0, 10);
 }
+
+/** The end of a date column's day in the studio: its last moment is still that day. */
+export const studioDayEnd = (day: Date): Date =>
+  studioDayStart(studioDayPlus(day.toISOString().slice(0, 10), 1));

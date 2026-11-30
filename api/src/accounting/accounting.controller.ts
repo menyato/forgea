@@ -18,6 +18,7 @@ import type {
   InvoiceCounts,
   InvoiceListItem,
   JournalEntryView,
+  OrderPayment,
   Page,
   ProfitAndLoss,
 } from '@forgea/types';
@@ -77,6 +78,15 @@ export class AccountingController {
     @Param('orderId', ParseUUIDPipe) orderId: string,
   ): Promise<InvoiceListItem[]> {
     return this.invoicing.forOrder(orderId);
+  }
+
+  /** The payments and refunds on an order (each has a receipt to print). */
+  @RequirePermission('invoices.view')
+  @Get('orders/:orderId/payments')
+  payments(
+    @Param('orderId', ParseUUIDPipe) orderId: string,
+  ): Promise<OrderPayment[]> {
+    return this.invoicing.payments({ orderId });
   }
 
   @RequirePermission('invoices.create')

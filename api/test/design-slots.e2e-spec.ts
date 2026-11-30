@@ -248,6 +248,60 @@ describe('Text and logo slots (e2e)', () => {
       .expect(400);
   });
 
+  it('a customer moves and sizes a logo inside its place, and the cart keeps it', async () => {
+    const face = [[0, 0, 40, 40, 0, 40, 40, 40, 40, 0, 40, 40]];
+    const current = (
+      await as(admin.cookie).get(`/products/manage/${product.id}`).expect(200)
+    ).body as AdminProduct;
+    const save = (with_: object[]) =>
+      http()
+        .put(`/products/${product.id}`)
+        .set(CSRF)
+        .set('Cookie', admin.cookie)
+        .send({ ...editable(current), slots: with_ })
+        .expect(200);
+    const badge = slots()[1]!;
+    await save([
+      slots()[0]!,
+      { ...badge, placement: { ...badge.placement, face } },
+    ]);
+    const at = (place: object) => price([{ slotId: 'badge', place }]);
+    const small = await at({ x: 5, y: 5, size: 8 });
+    const large = await at({ x: 5, y: 5, size: 30 });
+    expect(small).toBeLessThan(large);
+    // Dragged off the model: it stays on it, so the price is a logo's, not less.
+    expect(await at({ x: 900, y: -900, size: 8 })).toBeCloseTo(small, 1);
+    // Bigger than the model: as big as fits.
+    expect(await at({ x: 0, y: 0, size: 200 })).toBeLessThan(large * 2);
+    for (const place of [
+      { x: 0, y: 0, size: 1 },
+      { x: 0, y: 'left', size: 8 },
+      { x: 0, y: 0 },
+      { x: 0, y: 0, size: 8, spin: 1 },
+    ])
+      await http()
+        .post(`/products/${product.slug}/price`)
+        .set(CSRF)
+        .send({ options: [], slots: [{ slotId: 'badge', place }] })
+        .expect(400);
+    const customer = await signedInCustomer(app);
+    await as(customer.cookie)
+      .post('/cart/items', {
+        productId: product.id,
+        quantity: 1,
+        options: [],
+        slots: [{ slotId: 'badge', place: { x: 5, y: 5, size: 8 } }],
+      })
+      .expect(201);
+    const line = await prisma.cartItem.findFirstOrThrow({
+      where: { productId: product.id, cart: { userId: customer.user.id } },
+    });
+    expect(line.slotChoices).toMatchObject({
+      choices: { badge: { place: { x: 5, y: 5, size: 8 } } },
+    });
+    await save(slots());
+  });
+
   it('a logo place offers the studio logos customers pick from, and may print flush', async () => {
     const ring = (
       await http()

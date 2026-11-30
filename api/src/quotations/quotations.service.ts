@@ -8,11 +8,19 @@ import type {
   CheckoutResult,
   Page,
   PrintFile,
+  LinkedQuotations,
+  Permission,
   QuotationContact,
+  QuotationLinkChoice,
   QuotationDetail,
   QuotationListItem,
 } from '@forgea/types';
-import type { QuotationListQuery, SaveQuotationDto } from '@forgea/validation';
+import type {
+  LinkedQuotationsQuery,
+  LinkQuotationDto,
+  QuotationListQuery,
+  SaveQuotationDto,
+} from '@forgea/validation';
 import { QuotationLinkTokens } from '../authorization/quotation-link-tokens.js';
 import { toPage } from '../common/pagination/keyset.js';
 import { Prisma } from '../generated/prisma/client.js';
@@ -23,6 +31,7 @@ import {
 } from '../generated/prisma/enums.js';
 import { Notifications } from '../mail/notifications.service.js';
 import { CheckoutService } from '../orders/checkout.service.js';
+import { RequestQuotations } from '../custom-requests/request-quotations.js';
 import { QuotationPrintFiles } from './quotation-print-files.js';
 import { OrderStatusService } from '../orders/order-status.service.js';
 import { LeadsService } from '../leads/leads.service.js';
@@ -74,6 +83,7 @@ export class QuotationsService {
     private readonly leads: LeadsService,
     private readonly orderStatus: OrderStatusService,
     private readonly printFiles: QuotationPrintFiles,
+    private readonly requestQuotes: RequestQuotations,
   ) {}
 
   counts(): Promise<Partial<Record<QuotationStatus, number>>> {
@@ -108,7 +118,147 @@ export class QuotationsService {
         'A confirmed or cancelled quotation can no longer change',
       );
     }
+    // With the customer as a request's quote: its price and date there follow.
+    await this.requestQuotes.changed(await this.require(id));
     return this.detail(id);
+  }
+
+  /** A lead's or custom request's quotations, and this customer's that are linked to nothing. */
+  async linked(query: LinkedQuotationsQuery): Promise<LinkedQuotations> {
+    const request = query.customRequestId
+      ? await this.quotations.request(query.customRequestId)
+      : null;
+    const lead = query.leadId ? await this.quotations.lead(query.leadId) : null;
+    if (!request && !lead) throw new NotFoundException('Nothing to link to');
+    const emails = [
+      ...new Set(
+        request
+          ? [request.user.email]
+          : [lead!.email, ...(lead!.customer ? [lead!.customer.email] : [])],
+      ),
+    ];
+    const leadId = lead?.id ?? request?.lead?.id;
+    const requestId = request?.id ?? lead?.customRequest?.id;
+    const [linked, others] = await Promise.all([
+      this.quotations.linkedTo({
+        OR: [
+          ...(leadId ? [{ leadId }] : []),
+          ...(requestId ? [{ customRequestId: requestId }] : []),
+        ],
+      }),
+      this.quotations.linkedTo({
+        customerEmail: { in: emails },
+        leadId: null,
+        customRequestId: null,
+        status: { not: QuotationStatus.CANCELLED },
+      }),
+    ]);
+    return { linked: linked.map(toListItem), others: others.map(toListItem) };
+  }
+
+  /** What it may be linked to: its customer's leads and requests the caller may see. */
+  async linkChoices(
+    id: string,
+    permissions: readonly Permission[],
+  ): Promise<QuotationLinkChoice[]> {
+    const q = await this.require(id);
+    const { leads, requests } = await this.quotations.linkChoices(
+      q.customerEmail,
+    );
+    const said = (text: string) =>
+      text.replace(/\s+/g, ' ').trim().slice(0, 60);
+    return [
+      ...(permissions.includes('leads.view')
+        ? leads.map((l) => ({
+            leadId: l.id,
+            customRequestId: l.customRequest?.id ?? null,
+            label: l.customRequest
+              ? `Request ${l.customRequest.requestNumber} and its lead: ${said(l.message)}`
+              : `Lead ${l.name}: ${said(l.message)}`,
+          }))
+        : []),
+      ...(permissions.includes('requests.view')
+        ? requests.map((r) => ({
+            leadId: null,
+            customRequestId: r.id,
+            label: `Request ${r.requestNumber}: ${said(r.title)}`,
+          }))
+        : []),
+    ];
+  }
+
+  /**
+   * Links it to a lead or a custom request (or to nothing), whenever that is noticed: one the
+   * customer already has moves what it is linked to, as sending it would have.
+   */
+  async link(
+    id: string,
+    dto: LinkQuotationDto,
+    actorId: string,
+  ): Promise<QuotationDetail> {
+    const before = await this.require(id);
+    if (before.status === QuotationStatus.CANCELLED)
+      throw new ConflictException('A cancelled quotation is linked to nothing');
+    const links = await this.linksOf(dto, before.customerEmail);
+    if (
+      before.customRequestId &&
+      before.customRequestId !== links.customRequestId
+    )
+      await this.requestQuotes.withdrawn(id, actorId);
+    await this.quotations.setLinks(id, links);
+    const q = await this.require(id);
+    if (q.status === QuotationStatus.SENT)
+      await this.requestQuotes.sent(q, actorId);
+    if (q.leadId && q.leadId !== before.leadId) {
+      if (q.status === QuotationStatus.SENT)
+        await this.leads.quotationChanged(
+          q.leadId,
+          { kind: 'sent', number: q.number, total: q.total.toFixed(2) },
+          actorId,
+        );
+      if (q.status === QuotationStatus.CONFIRMED && q.order)
+        await this.leads.quotationChanged(
+          q.leadId,
+          {
+            kind: 'accepted',
+            number: q.number,
+            orderNumber: q.order.orderNumber,
+          },
+          actorId,
+        );
+    }
+    return this.detail(id);
+  }
+
+  /**
+   * The lead and request it is for, completed from each other: a request's own lead, a lead's own
+   * request when it is the same customer's.
+   */
+  private async linksOf(
+    dto: LinkQuotationDto,
+    customerEmail: string,
+  ): Promise<{ leadId: string | null; customRequestId: string | null }> {
+    const lead = dto.leadId ? await this.quotations.lead(dto.leadId) : null;
+    if (dto.leadId && !lead) throw new BadRequestException('Lead not found');
+    if (dto.customRequestId) {
+      const request = await this.quotations.request(dto.customRequestId);
+      if (!request) throw new BadRequestException('Request not found');
+      if (request.user.email !== customerEmail)
+        throw new BadRequestException(
+          `Request ${request.requestNumber} is ${request.user.email}'s: write the quotation to that address`,
+        );
+      return {
+        customRequestId: request.id,
+        leadId: lead?.id ?? request.lead?.id ?? null,
+      };
+    }
+    return {
+      leadId: lead?.id ?? null,
+      customRequestId:
+        lead?.customRequest?.user.email === customerEmail
+          ? lead.customRequest.id
+          : null,
+    };
   }
 
   /**
@@ -164,6 +314,7 @@ export class QuotationsService {
       ],
       `/admin/quotations/${q.id}`,
     );
+    await this.requestQuotes.sent(q, actorId);
     if (q.leadId)
       await this.leads.quotationChanged(
         q.leadId,
@@ -314,6 +465,7 @@ export class QuotationsService {
     );
     if (!done)
       throw new ConflictException('This quotation is already cancelled');
+    await this.requestQuotes.withdrawn(id, actorId);
     // Withdrawn: the customer only hears of one they were sent.
     if (q.status !== QuotationStatus.DRAFT)
       this.notifications.send('quotationStatus', {
@@ -361,6 +513,7 @@ export class QuotationsService {
           ? 'You already declined this quotation'
           : 'This quotation can no longer be declined',
       );
+    await this.requestQuotes.declined(q.id, actorId, reason);
     this.notifications.send('quotationStatus', {
       to: q.customerEmail,
       name: q.customerName,
@@ -524,14 +677,16 @@ export class QuotationsService {
         `Line ${halfSized + 1}: give all three sizes (width, depth, height) or none`,
       );
     }
-    if (dto.leadId && !(await this.quotations.leadExists(dto.leadId))) {
-      throw new BadRequestException('Lead not found');
-    }
+    const links = await this.linksOf(dto, dto.customerEmail);
     // A line made from a 3MF keeps what the file itself says, read again here.
     const printFiles = await Promise.all(
       dto.lines.map((l) =>
         l.printFileKey && l.printMaterialId
-          ? this.printFiles.forLine(l.printFileKey, l.printMaterialId)
+          ? this.printFiles.forLine(
+              l.printFileKey,
+              l.printMaterialId,
+              links.customRequestId,
+            )
           : null,
       ),
     );
@@ -542,7 +697,7 @@ export class QuotationsService {
     return {
       customerId: customer?.id ?? null,
       customerEmail: dto.customerEmail,
-      leadId: dto.leadId ?? null,
+      ...links,
       validUntil: new Date(dto.validUntil),
       note: dto.note ?? null,
       customerName: dto.customerName,
@@ -631,6 +786,7 @@ function toDetail(q: QuotationRow, team = false): QuotationDetail {
     ...toListItem(q),
     version: q.updatedAt.toISOString(),
     leadId: q.leadId,
+    customRequestId: q.customRequestId,
     note: q.note,
     customerName: q.customerName,
     phone: q.phone,

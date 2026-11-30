@@ -12,6 +12,7 @@ import { UnusedFilesCleaner } from './unused-files-cleaner.js';
 import { CustomRequestsController } from './custom-requests.controller.js';
 import { CustomRequestsRepository } from './custom-requests.repository.js';
 import { CustomRequestsService } from './custom-requests.service.js';
+import { RequestQuotations } from './request-quotations.js';
 import { RequestEstimator } from './request-estimator.js';
 
 /** "Make me something": requests, instant estimates, quotes, and orders from accepted quotes. */
@@ -33,6 +34,9 @@ import { RequestEstimator } from './request-estimator.js';
     RequestEstimator,
     CustomerFilesService,
     UnusedFilesCleaner,
+    RequestQuotations,
   ],
+  // A quotation written for a request is its quote.
+  exports: [RequestQuotations],
 })
 export class CustomRequestsModule {}

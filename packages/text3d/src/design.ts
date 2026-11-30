@@ -1,5 +1,7 @@
 import type { Region } from './outline.js';
 
+export { nearestIn } from './nearest.js';
+
 /**
  * A personalised piece, as the customer designs it and as the studio prints it. This module
  * has no 3D code, so validation and the API's main thread can import it cheaply
@@ -208,9 +210,29 @@ export interface TextDesign {
    * order). Left out: the whole logo prints in the letters' colour.
    */
   logoColours?: string[];
+  /** KEYCHAIN: the logo moved and sized by the customer (none: beside the name, as usual). */
+  logoPlace?: LogoPlace;
   /** STANDING_INITIAL and TROPHY: the items on its face, as the customer placed them. */
   items?: BoardItem[];
 }
+
+/**
+ * A keychain's logo as its customer moved it: how far from its usual place (x to the right, y
+ * up, in letter heights, so it keeps its place in every size) and how many times its usual
+ * size. A logo alone (no name) only takes the size.
+ */
+export interface LogoPlace {
+  x: number;
+  y: number;
+  scale: number;
+}
+
+export const LOGO_PLACE_LIMITS = {
+  /** Letter heights away from its usual place, at most. */
+  reach: 40,
+  minScale: 0.4,
+  maxScale: 4,
+} as const;
 
 /** One colour of a logo: where it is (in the logo's own frame) and the colour it was drawn in. */
 export interface LogoInk {
@@ -546,6 +568,18 @@ export interface SlotChoice {
   logoId?: string;
   /** A logo in its own colours: a colour for each of its colours (`LogoShape.inks`). */
   logoColours?: string[];
+  /**
+   * A logo slot the customer moved or sized: its centre (mm from the slot's own place, x along
+   * it, y up) and height (mm). It always stays on the slot's face, smaller when it must; a slot
+   * without a recorded face takes only the size, up to the owner's.
+   */
+  place?: SlotPlace;
+}
+
+export interface SlotPlace {
+  x: number;
+  y: number;
+  size: number;
 }
 
 export const SLOT_LIMITS = {
@@ -577,6 +611,7 @@ export function slotState(slot: DesignSlot, choice: SlotChoice | undefined) {
         : (own.text ?? slot.defaultText ?? '').trim() !== '',
     colour: own.colour ?? slot.colour,
     logoColours: slot.kind === 'LOGO' ? own.logoColours : undefined,
+    place: slot.kind === 'LOGO' ? own.place : undefined,
   };
 }
 

@@ -54,12 +54,14 @@ export class RelatedRecords {
             customRequest: { select: { id: true, requestNumber: true } },
           },
         },
+        customRequest: { select: { id: true, requestNumber: true } },
         order: { select: { id: true, orderNumber: true } },
       },
     });
     if (!q) throw new NotFoundException('Quotation not found');
     return list([
       lead(q.lead),
+      q.customRequest && request(q.customRequest),
       q.lead?.customRequest && request(q.lead.customRequest),
       q.order && order(q.order),
       customer(q.customerEmail),
@@ -104,6 +106,10 @@ export class RelatedRecords {
       select: {
         user: person,
         order: { select: { id: true, orderNumber: true } },
+        quotations: {
+          orderBy: { createdAt: 'asc' },
+          select: { id: true, number: true },
+        },
         lead: {
           select: {
             id: true,
@@ -119,6 +125,7 @@ export class RelatedRecords {
     if (!r) throw new NotFoundException('Request not found');
     return list([
       lead(r.lead),
+      ...r.quotations.map(quotation),
       ...(r.lead?.quotations ?? []).map(quotation),
       r.order && order(r.order),
       customer(r.user.email),

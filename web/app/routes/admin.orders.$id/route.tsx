@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto';
 import {
   ORDER_STATUS_LABELS,
   type OrderFilaments,
+  type OrderPayment,
   type OrderProduction,
   type OrderRemovalPreview,
   OrderStatus,
@@ -33,6 +34,7 @@ import { relatedOf } from '~/features/admin/related.server';
 import { apiContext } from '~/lib/request.server';
 import { studioDateTime } from '~/lib/studio-time';
 import type { Route } from './+types/route';
+import { PrintPanel } from './print-panel';
 import { InvoicesPanel } from './invoices-panel';
 import { OrderFigures } from './order-figures';
 import { ProductionPanel } from './production-panel';
@@ -42,7 +44,7 @@ import { validateForm } from '~/lib/forms.server';
 
 export async function loader({ params, context }: Route.LoaderArgs) {
   const api = context.get(apiContext);
-  const [r, related, jobs, production, removal, pieces, filaments] =
+  const [r, related, jobs, production, removal, pieces, filaments, payments] =
     await Promise.all([
       api.get<StaffOrder>(`/orders/${encodeURIComponent(params.id)}`),
       relatedOf(api, 'order', params.id),
@@ -65,6 +67,10 @@ export async function loader({ params, context }: Route.LoaderArgs) {
       api.get<OrderFilaments>(
         `/orders/${encodeURIComponent(params.id)}/filaments`,
       ),
+      // Its receipts (invoices.view).
+      api.get<OrderPayment[]>(
+        `/accounting/orders/${encodeURIComponent(params.id)}/payments`,
+      ),
     ]);
   const withFiles = filaments.ok && filaments.data.lines.length > 0;
   if (!r.ok) throw new Response(r.message, { status: r.status });
@@ -74,6 +80,7 @@ export async function loader({ params, context }: Route.LoaderArgs) {
     jobs: jobs.ok ? jobs.data.items : null,
     production: production.ok ? production.data : null,
     removal: removal.ok ? removal.data : null,
+    payments: payments.ok ? payments.data : null,
     pieces: pieces.ok ? pieces.data.items : null,
     filaments: withFiles ? filaments.data : null,
     reels: withFiles ? (await productionChoices(api)).reels : [],
@@ -602,6 +609,7 @@ export default function OrderPage({ loaderData }: Route.ComponentProps) {
               />
             </div>
           )}
+          <PrintPanel order={o} payments={loaderData.payments} />
           <Panel title="History">
             <ol className="grid gap-3 border-l border-border pl-4 text-sm">
               {o.history.map((h) => (

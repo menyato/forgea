@@ -12,9 +12,12 @@ import {
 import { Throttle } from '@nestjs/throttler';
 import type {
   CheckoutResult,
+  LinkedQuotations,
   Page,
+  Permission,
   QuotationContact,
   QuotationDetail,
+  QuotationLinkChoice,
   QuotationListItem,
   QuotationPrintFileView,
 } from '@forgea/types';
@@ -23,6 +26,8 @@ import {
   CustomerEmailQuery,
   AcceptQuotationDto,
   DeclineQuotationDto,
+  LinkedQuotationsQuery,
+  LinkQuotationDto,
   QuotationListQuery,
   QuotationPrintFileDto,
   SaveQuotationDto,
@@ -31,6 +36,7 @@ import type { QuotationStatus } from '../generated/prisma/enums.js';
 import { Audit } from '../audit-log/audit.interceptor.js';
 import type { AuthenticatedUser } from '../authorization/authenticated-user.js';
 import {
+  CallerPermissions,
   CurrentUser,
   Public,
   RequirePermission,
@@ -136,6 +142,13 @@ export class QuotationsController {
     return this.quotations.counts();
   }
 
+  /** A lead's or custom request's quotations, and the customer's others. */
+  @RequirePermission('quotations.view')
+  @Get('linked')
+  linked(@Query() query: LinkedQuotationsQuery): Promise<LinkedQuotations> {
+    return this.quotations.linked(query);
+  }
+
   /** A 3MF for a line: what one piece takes (from the file itself) and its shop price. */
   @RequirePermission('quotations.manage')
   @HttpCode(200)
@@ -143,7 +156,11 @@ export class QuotationsController {
   printFile(
     @Body() dto: QuotationPrintFileDto,
   ): Promise<QuotationPrintFileView> {
-    return this.printFiles.read(dto.key, dto.materialId);
+    return this.printFiles.read(
+      dto.key,
+      dto.materialId,
+      dto.customRequestId ?? null,
+    );
   }
 
   /** Name, phone and address from their account, last order, quotation or lead. */
@@ -177,6 +194,27 @@ export class QuotationsController {
     @Body() dto: SaveQuotationDto,
   ): Promise<QuotationDetail> {
     return this.quotations.update(id, dto);
+  }
+
+  /** Its customer's leads and requests, to link it to one. */
+  @RequirePermission('quotations.manage')
+  @Get(':id/link-choices')
+  linkChoices(
+    @Param('id', ParseUUIDPipe) id: string,
+    @CallerPermissions() permissions: Permission[],
+  ): Promise<QuotationLinkChoice[]> {
+    return this.quotations.linkChoices(id, permissions);
+  }
+
+  @RequirePermission('quotations.manage')
+  @Audit({ action: 'quotation.link', targetType: 'Quotation' })
+  @Put(':id/link')
+  link(
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body() dto: LinkQuotationDto,
+    @CurrentUser() user: AuthenticatedUser,
+  ): Promise<QuotationDetail> {
+    return this.quotations.link(id, dto, user.id);
   }
 
   @RequirePermission('quotations.manage')

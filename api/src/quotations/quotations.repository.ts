@@ -10,6 +10,7 @@ import {
   Role,
   type PaymentMethod,
 } from '../generated/prisma/enums.js';
+import { acceptRequestOf } from '../orders/orders.repository.js';
 import { studioYear } from '../common/studio-day.js';
 
 const withDetail = {
@@ -34,6 +35,7 @@ export interface QuotationData {
   customerId: string | null;
   customerEmail: string;
   leadId: string | null;
+  customRequestId: string | null;
   validUntil: Date;
   note: string | null;
   customerName: string;
@@ -57,6 +59,12 @@ export interface QuotationData {
     printFile: Prisma.InputJsonValue | typeof Prisma.DbNull;
   }[];
 }
+
+const withOwner = {
+  id: true,
+  requestNumber: true,
+  user: { select: { email: true } },
+} as const;
 
 const NUMBER_ATTEMPTS = 5;
 
@@ -119,6 +127,7 @@ export class QuotationsRepository {
           customerId: q.customerId,
           customerEmail: q.customerEmail,
           leadId: q.leadId,
+          customRequestId: q.customRequestId,
           validUntil: q.validUntil,
           note: q.note,
           customerName: q.customerName,
@@ -317,7 +326,74 @@ export class QuotationsRepository {
     });
   }
 
-  leadExists(id: string): Promise<boolean> {
-    return this.prisma.lead.count({ where: { id } }).then((n) => n === 1);
+  /** A lead and the custom request it came from. */
+  lead(id: string) {
+    return this.prisma.lead.findUnique({
+      where: { id },
+      select: {
+        id: true,
+        email: true,
+        customer: { select: { email: true } },
+        customRequest: { select: withOwner },
+      },
+    });
+  }
+
+  /** A custom request, whose it is, and its lead. */
+  request(id: string) {
+    return this.prisma.customRequest.findUnique({
+      where: { id },
+      select: {
+        ...withOwner,
+        fileKey: true,
+        designPreviewKey: true,
+        lead: { select: { id: true } },
+      },
+    });
+  }
+
+  /** A lead's or request's quotations, oldest first. */
+  linkedTo(where: Prisma.QuotationWhereInput): Promise<QuotationRow[]> {
+    return this.prisma.quotation.findMany({
+      where,
+      orderBy: { createdAt: 'asc' },
+      take: 100,
+      include: withDetail,
+    });
+  }
+
+  setLinks(
+    id: string,
+    links: { leadId: string | null; customRequestId: string | null },
+  ): Promise<unknown> {
+    return this.prisma.$transaction(async (tx) => {
+      await tx.quotation.update({ where: { id }, data: links });
+      // Already an order: the request becomes it.
+      await acceptRequestOf(tx, id);
+    });
+  }
+
+  /** The customer's leads and custom requests, newest first. */
+  async linkChoices(email: string) {
+    const [leads, requests] = await Promise.all([
+      this.prisma.lead.findMany({
+        where: { OR: [{ email }, { customer: { email } }] },
+        orderBy: { createdAt: 'desc' },
+        take: 50,
+        select: {
+          id: true,
+          name: true,
+          message: true,
+          customRequest: { select: { id: true, requestNumber: true } },
+        },
+      }),
+      this.prisma.customRequest.findMany({
+        where: { user: { email }, lead: { is: null } },
+        orderBy: { createdAt: 'desc' },
+        take: 50,
+        select: { id: true, requestNumber: true, title: true },
+      }),
+    ]);
+    return { leads, requests };
   }
 }

@@ -26,6 +26,12 @@ model Quotation {
   customer      User?           @relation("QuotationCustomer", fields: [customerId], references: [id], onDelete: Restrict)
   leadId        String?         @db.Uuid
   lead          Lead?           @relation(fields: [leadId], references: [id], onDelete: SetNull)
+  /// The custom request it answers (its customer's own): sending it quotes the request, its order
+  /// accepts it.
+  customRequestId String?       @db.Uuid
+  customRequest CustomRequest?  @relation("RequestQuotations", fields: [customRequestId], references: [id], onDelete: SetNull)
+  /// The request whose quote it is now (CustomRequest.quotationId).
+  standsFor     CustomRequest[] @relation("RequestQuote")
   validUntil    DateTime        @db.Date
   /// Shown to the customer under the lines.
   note          String?
@@ -54,6 +60,8 @@ model Quotation {
   @@index([status, id])
   @@index([customerId])
   @@index([customerEmail])
+  @@index([leadId])
+  @@index([customRequestId])
   @@map("quotations")
 }
 

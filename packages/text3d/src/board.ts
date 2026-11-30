@@ -17,6 +17,7 @@ import {
   type Region,
   signedArea,
 } from './outline.js';
+import { keptInside } from './room.js';
 import type { FontSet } from './shaper.js';
 
 /** One colour of a piece: flat regions (mm) extruded from z0 to z1 (as layout.ts's Part). */
@@ -34,8 +35,22 @@ export interface BoardPart {
  */
 export interface BoardShapes {
   base: Region[];
-  items: { id: string; colour: string; regions: Region[] }[];
+  items: BoardShape[];
 }
+
+interface BoardShape {
+  id: string;
+  colour: string;
+  regions: Region[];
+  /** Where its centre is and how tall it is (mm): as asked, or as kept inside a trophy. */
+  at: { x: number; y: number; size: number };
+  /** A trophy: where its centre may be, at its size (other pieces: anywhere within reach). */
+  room: Region[] | null;
+}
+
+/** How far inside a trophy's edge everything on it keeps, mm. */
+const trophyEdgeMm = (settings: TextSettings) =>
+  Math.max(2, settings.letterHeightMm * 0.02);
 
 export function boardShapes(
   fonts: FontSet,
@@ -47,17 +62,49 @@ export function boardShapes(
   const own =
     settings.style === 'STANDING_LOGO' ? logoOf(design, settings, logos) : [];
   const ownColour = design.accentColour ?? design.textColour;
+  const base = own.length
+    ? standingBase(own, settings)
+    : baseOf(fonts, design, settings);
+  // A trophy's plaque is its shape: nothing on it reaches past its edge (an initial grows a
+  // backing behind what does).
+  const within =
+    settings.style === 'TROPHY' ? grown(base, -trophyEdgeMm(settings)) : null;
   return {
-    base: own.length
-      ? standingBase(own, settings)
-      : baseOf(fonts, design, settings),
+    base,
     items: [
-      ...(own.length ? [{ id: 'logo', colour: ownColour, regions: own }] : []),
-      ...(design.items ?? []).flatMap((item) => {
-        const regions = itemRegions(fonts, design, item, logos);
-        return regions.length
-          ? [{ id: item.id, colour: item.colour, regions }]
-          : [];
+      ...(own.length
+        ? [
+            {
+              id: 'logo',
+              colour: ownColour,
+              regions: own,
+              at: { x: 0, y: 0, size: settings.letterHeightMm },
+              room: null,
+            },
+          ]
+        : []),
+      ...(design.items ?? []).flatMap((item): BoardShape[] => {
+        const shape = itemRegions(
+          fonts,
+          design,
+          { ...item, x: 0, y: 0 },
+          logos,
+        );
+        if (shape.length === 0) return [];
+        const kept = within
+          ? keptInside(within, shape, 1, [item.x, item.y])
+          : { k: 1, x: item.x, y: item.y, room: null };
+        if (!kept) return [];
+        const { k, x, y, room } = kept;
+        return [
+          {
+            id: item.id,
+            colour: item.colour,
+            regions: mapRegions(shape, ([px, py]) => [px * k + x, py * k + y]),
+            at: { x, y, size: item.size * k },
+            room,
+          },
+        ];
       }),
     ],
   };
@@ -223,7 +270,15 @@ function joined(frame: Region[], base: Bounds, width: number): Region[] {
       b.maxY >= base.maxY - e
     );
   };
-  const main = frame.find(holds);
+  return joinedTo(frame, frame.find(holds), width);
+}
+
+/** Every other island joined to the main one by a stem `width` wide. */
+export function joinedTo(
+  frame: Region[],
+  main: Region | undefined,
+  width: number,
+): Region[] {
   if (!main || frame.length < 2) return frame;
   const stems = frame
     .filter((r) => r !== main)

@@ -29,6 +29,11 @@ import { RequestFileView } from '~/features/custom-requests/request-file-view';
 import { RequestTimeline } from '~/features/custom-requests/request-timeline';
 import { StatusBar } from '~/features/admin/views';
 import { relatedOf } from '~/features/admin/related.server';
+import { LinkedQuotations } from '~/features/quotations/linked-quotations';
+import {
+  linkedQuotations,
+  quotationAction,
+} from '~/features/quotations/linked-quotations.server';
 import { validateForm } from '~/lib/forms.server';
 import { apiContext } from '~/lib/request.server';
 import type { Route } from './+types/route';
@@ -38,11 +43,12 @@ export { unlessAsking as shouldRevalidate } from '~/lib/revalidate';
 
 export async function loader({ params, context }: Route.LoaderArgs) {
   const api = context.get(apiContext);
-  const [r, related] = await Promise.all([
+  const [r, related, quotations] = await Promise.all([
     api.get<StaffCustomRequest>(
       `/custom-requests/${encodeURIComponent(params.id)}`,
     ),
     relatedOf(api, 'request', params.id),
+    linkedQuotations(api, { customRequestId: params.id }),
   ]);
   if (!r.ok) throw new Response(r.message, { status: r.status });
   // Only what their permissions allow is offered (the API checks it too).
@@ -50,6 +56,7 @@ export async function loader({ params, context }: Route.LoaderArgs) {
   return {
     request: r.data,
     related,
+    quotations,
     canQuote: can(staff, 'requests.quote'),
     canDesign: can(staff, 'requests.design'),
     // The price's lines show the studio's costs.
@@ -57,12 +64,18 @@ export async function loader({ params, context }: Route.LoaderArgs) {
   };
 }
 
-/** design (upload) | preview (the price, nothing saved) | quote | cancel */
+/** send-, link- or unlink-quotation | design (upload) | preview (the price, nothing saved) | quote | cancel */
 export async function action({ request, params, context }: Route.ActionArgs) {
   const api = context.get(apiContext);
   const base = `/custom-requests/${encodeURIComponent(params.id)}`;
   const form = await request.formData();
   const intent = form.get('intent');
+  if (
+    intent === 'send-quotation' ||
+    intent === 'link-quotation' ||
+    intent === 'unlink-quotation'
+  )
+    return quotationAction(api, form, { customRequestId: params.id });
   if (intent === 'design') {
     const file = form.get('file');
     if (!(file instanceof File) || file.size === 0) {
@@ -116,12 +129,15 @@ export async function action({ request, params, context }: Route.ActionArgs) {
 }
 
 export default function RequestAdmin({ loaderData }: Route.ComponentProps) {
-  const { request: r, canQuote, canDesign, canPrice } = loaderData;
+  const { request: r, quotations, canQuote, canDesign, canPrice } = loaderData;
   // A price worked out in the price panel, put in the quote form.
   const [suggested, setSuggested] = useState<string | null>(null);
   const open =
     r.status === CustomRequestStatus.SUBMITTED ||
     r.status === CustomRequestStatus.QUOTED;
+  // A quotation is its quote: priced, answered and cancelled there.
+  const byQuotation =
+    r.status === CustomRequestStatus.QUOTED && r.quotationNumber !== null;
 
   return (
     <>
@@ -220,12 +236,25 @@ export default function RequestAdmin({ loaderData }: Route.ComponentProps) {
               </WhatsAppLink>
             )}
           </Panel>
+          {quotations && (
+            <LinkedQuotations
+              quotations={quotations}
+              writeTo={`/admin/quotations/new?request=${r.id}`}
+            />
+          )}
           {r.quote && (
             <Panel title="Quote sent">
               <p className="text-2xl font-bold">
                 <Money amount={r.quote.price} />
               </p>
               {r.quote.note && <p className="text-sm">{r.quote.note}</p>}
+              {r.quotationNumber && (
+                <p className="text-sm">
+                  By quotation{' '}
+                  <span className="font-mono">{r.quotationNumber}</span>: the
+                  customer answers it there, and its price changes there.
+                </p>
+              )}
               <p className="text-sm text-text-muted">
                 {r.expired ? 'Expired' : 'Open until'}{' '}
                 {new Date(r.quote.expiresAt).toLocaleString('en-GB')}
@@ -240,20 +269,20 @@ export default function RequestAdmin({ loaderData }: Route.ComponentProps) {
               </p>
             </Panel>
           )}
-          {open && canPrice && r.printFigures && (
+          {open && !byQuotation && canPrice && r.printFigures && (
             <PricePanel
               key={JSON.stringify(r.printFigures)}
               onUse={setSuggested}
             />
           )}
-          {open && canQuote && (
+          {open && !byQuotation && canQuote && (
             <QuoteForm
               key={suggested ?? ''}
               quoted={r.quote !== null}
               price={suggested}
             />
           )}
-          {open && canQuote && <CancelForm />}
+          {open && !byQuotation && canQuote && <CancelForm />}
           <Panel title="History">
             <RequestTimeline history={r.history} />
           </Panel>

@@ -3,6 +3,8 @@ import {
   boardShapes,
   buildDesign,
   designProblem,
+  type MovableLogo,
+  type MovableSlot,
   type Region,
 } from '@forgea/text3d';
 import type { SlotChoice } from '@forgea/text3d/design';
@@ -39,18 +41,31 @@ export type Task =
 
 export interface SlotsResult {
   problem: string | null;
-  solids: Solid[];
+  /** Each with its slot's id (`slotId`), in the order they were made. */
+  solids: (Solid & { slotId: string })[];
+  /** The logos the customer may move and size on their faces. */
+  movable: MovableSlot[];
 }
 export interface DesignResult {
   problem: string | null;
   solids: Solid[];
   size: { x: number; y: number; z: number } | null;
+  /** A keychain's logo beside its name, which the customer may move and size. */
+  logo: MovableLogo | null;
 }
 /** The flat board view: the base, and each item's shape drawn at the middle. */
 export interface BoardResult {
   problem: string | null;
   base: Region[];
-  items: [string, Region[]][];
+  items: BoardThing[];
+}
+export interface BoardThing {
+  id: string;
+  /** Drawn around 0, 0, at its size (a trophy's is made to fit inside it). */
+  regions: Region[];
+  at: { x: number; y: number; size: number };
+  /** A trophy: where its centre may be. */
+  room: Region[] | null;
 }
 export type Result<T extends Task> = T['kind'] extends 'slots'
   ? SlotsResult
@@ -84,8 +99,18 @@ export async function run(
   task: Task,
 ): Promise<SlotsResult | DesignResult | BoardResult> {
   if (task.kind === 'slots') {
-    const { problem, built } = await buildOfferSlots(task.offer, task.choices);
-    return { problem, solids: built.map((b) => solid(b.colour, b.geometry)) };
+    const { problem, built, movable } = await buildOfferSlots(
+      task.offer,
+      task.choices,
+    );
+    return {
+      problem,
+      movable,
+      solids: built.map((b) => ({
+        ...solid(b.colour, b.geometry),
+        slotId: b.slotId,
+      })),
+    };
   }
   const { offer, design: d } = task;
   const set = await fontsFor(offer.fonts, fontIds(d));
@@ -93,12 +118,13 @@ export async function run(
   const problem = designProblem(set, d, settings);
   const logos = new Map(offer.logos.map((l) => [l.id, l]));
   if (task.kind === 'design') {
-    if (problem) return { problem, solids: [], size: null };
+    if (problem) return { problem, solids: [], size: null, logo: null };
     const built = buildDesign(set, d, settings, logos);
     return {
       problem: null,
       solids: built.parts.map((p) => solid(p.colour, p.geometry, p.volumeMm3)),
       size: { x: built.size.x, y: built.size.y, z: built.size.z },
+      logo: built.logo ?? null,
     };
   }
   if (problem) return { problem, base: [], items: [] };
@@ -106,17 +132,21 @@ export async function run(
   const base = layout.parts
     .filter((p) => p.colour === d.textColour && p.z0 <= 0)
     .flatMap((p) => p.regions);
-  // Each item at the middle: the screen moves it, so a drag reshapes nothing.
-  const still = boardShapes(
-    set,
-    { ...d, items: (d.items ?? []).map((i) => ({ ...i, x: 0, y: 0 })) },
-    settings,
-    logos,
-  );
+  // Each item drawn at the middle: the screen moves it, so a drag reshapes nothing.
   return {
     problem: null,
     base,
-    items: still.items.map((i) => [i.id, i.regions]),
+    items: boardShapes(set, d, settings, logos).items.map((i) => ({
+      id: i.id,
+      regions: i.regions.map((r) => ({
+        outer: r.outer.map(([x, y]) => [x - i.at.x, y - i.at.y] as const),
+        holes: r.holes.map((hole) =>
+          hole.map(([x, y]) => [x - i.at.x, y - i.at.y] as const),
+        ),
+      })),
+      at: i.at,
+      room: i.room,
+    })),
   };
 }
 

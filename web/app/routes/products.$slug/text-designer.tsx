@@ -6,6 +6,8 @@ import {
   PER_LETTER_STYLES,
   KEYCHAIN_SHAPE_LABELS,
   type KeychainShape,
+  LOGO_PLACE_LIMITS,
+  type LogoPlace,
   nearestColour,
   SUBTITLE_MAX_CHARS,
   SUBTITLE_STYLES,
@@ -13,6 +15,7 @@ import {
   TEXT_DECORS,
   type TextDecor,
 } from '@forgea/text3d/design';
+import type { MovableLogo } from '@forgea/text3d';
 import type {
   ProductDetail,
   ProductTextOffer,
@@ -38,6 +41,7 @@ import {
   fontFamilyOf,
   useFontFaces,
 } from '~/features/text-studio/use-font-faces';
+import { KeychainLogo } from './keychain-logo';
 import { useLivePrice } from './use-live-price';
 import {
   TEXT_INPUT,
@@ -161,6 +165,9 @@ export function TextDesigner({
             textColour,
         )
       : null;
+  // The logo moved or sized on its keychain, and as it sits there now (the preview says).
+  const [logoPlace, setLogoPlace] = useState<LogoPlace | null>(null);
+  const [placed, setPlaced] = useState<MovableLogo | null>(null);
   // Something to make: a text, or on a keychain a logo alone.
   const designed = typed !== '' || (keychain && logoId !== '');
   const [quantity, setQuantity] = useState(1);
@@ -184,6 +191,7 @@ export function TextDesigner({
     ...(shape !== 'OUTLINE' ? { shape } : {}),
     ...(logoId ? { logoId } : {}),
     ...(logoColours ? { logoColours } : {}),
+    ...(logoId && logoPlace ? { logoPlace } : {}),
     ...(perLetter
       ? {
           letters: chars.map((_, i) => {
@@ -234,6 +242,7 @@ export function TextDesigner({
                 label={`3D preview of ${product.name}: ${typed || (designed ? 'your logo' : 'a sample')}. Drag to turn it.`}
                 onProblem={onProblem}
                 onMeasured={designed ? onMeasured : undefined}
+                onLogo={setPlaced}
               />
             </Suspense>
           ) : (
@@ -556,7 +565,10 @@ export function TextDesigner({
                     name="design-logo"
                     className="sr-only"
                     checked={logoId === l.id}
-                    onChange={() => setLogoId(l.id)}
+                    onChange={() => {
+                      setLogoId(l.id);
+                      setLogoPlace(null);
+                    }}
                   />
                   {l.name}
                 </label>
@@ -579,6 +591,7 @@ export function TextDesigner({
                         ],
                   );
                   setLogoId(logo.id);
+                  setLogoPlace(null);
                 }}
               />
             )}
@@ -587,6 +600,40 @@ export function TextDesigner({
                 Your logo prints beside your name, or alone if you leave the
                 name empty.
               </p>
+            )}
+            {keychain && logoId && typed && placed && (
+              <KeychainLogo
+                logo={placed}
+                offer={offer}
+                design={design}
+                place={logoPlace}
+                onPlace={setLogoPlace}
+              />
+            )}
+            {keychain && logoId && !typed && (
+              <label className="grid gap-1 text-sm">
+                <span>
+                  Logo size:{' '}
+                  <strong>{Math.round((logoPlace?.scale ?? 1) * 100)}%</strong>
+                </span>
+                <input
+                  type="range"
+                  name="design-logo-scale"
+                  autoComplete="off"
+                  min={LOGO_PLACE_LIMITS.minScale}
+                  max={LOGO_PLACE_LIMITS.maxScale}
+                  step={0.05}
+                  value={logoPlace?.scale ?? 1}
+                  onChange={(e) =>
+                    setLogoPlace({
+                      x: logoPlace?.x ?? 0,
+                      y: logoPlace?.y ?? 0,
+                      scale: Number(e.currentTarget.value),
+                    })
+                  }
+                  className="accent-accent"
+                />
+              </label>
             )}
             {keychain && inks && (
               <div className="grid gap-3 rounded-md border border-border p-3">

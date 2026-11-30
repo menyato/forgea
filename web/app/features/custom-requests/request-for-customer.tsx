@@ -1,5 +1,6 @@
 import {
   CUSTOM_REQUEST_STATUS_LABELS,
+  CustomRequestStatus,
   type CustomRequestView,
   type StoreSettings,
 } from '@forgea/types';
@@ -7,6 +8,7 @@ import type { ReactNode } from 'react';
 import { Link } from 'react-router';
 import { PAGE_WIDTH } from '~/components/layout/page-width';
 import { Money } from '~/components/money';
+import { buttonClass } from '~/components/ui/button';
 import { WhatsAppLink } from '~/features/contact/whatsapp-link';
 import { RequestFileView } from './request-file-view';
 import { RequestTimeline } from './request-timeline';
@@ -122,6 +124,14 @@ export function RequestForCustomer({
                 })}
               </p>
             </div>
+          )}
+          {r.quotationNumber && r.status === CustomRequestStatus.QUOTED && (
+            <Link
+              to={`/quotations/${r.quotationNumber}`}
+              className={buttonClass('primary', 'justify-self-start')}
+            >
+              Open quotation {r.quotationNumber} to accept it
+            </Link>
           )}
           {r.orderNumber && (
             <p>

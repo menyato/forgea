@@ -197,9 +197,19 @@ function CatalogProduct({
       },
     [product.slots, ownLogos],
   );
-  const { extras, problem: slotProblem } = useSlotExtras(
-    slotsOffer,
-    slotChoices,
+  const {
+    extras,
+    movable,
+    problem: slotProblem,
+  } = useSlotExtras(slotsOffer, slotChoices);
+  // A logo dragged on the model itself.
+  const moveSlot = useCallback(
+    (slotId: string, place: NonNullable<SlotChoice['place']>) =>
+      setSlotChoices((all) => ({
+        ...all,
+        [slotId]: { ...all[slotId], place },
+      })),
+    [],
   );
 
   // Re-price as choices change; typing a name waits for a pause.
@@ -258,6 +268,10 @@ function CatalogProduct({
             color={color ?? undefined}
             recolour={recolour}
             extras={extras}
+            movable={movable}
+            onMove={moveSlot}
+            // A logo to place: it must not turn away from whoever is placing it.
+            still={movable.length > 0}
             className="sm:rounded-lg lg:aspect-auto lg:h-[min(78dvh,52rem)]"
           />
         ) : (
@@ -318,6 +332,7 @@ function CatalogProduct({
           <SlotInputs
             offer={slotsOffer}
             choices={slotChoices}
+            movable={movable}
             onChange={setSlotChoices}
             onLogo={addOwnLogo}
           />

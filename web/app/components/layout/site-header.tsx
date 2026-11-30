@@ -23,7 +23,7 @@ export function SiteHeader(props: HeaderProps) {
   const { cartCount } = props;
   const inDashboard = useLocation().pathname.startsWith('/admin');
   return (
-    <header className="sticky top-0 z-20 border-b border-border bg-background/90 backdrop-blur">
+    <header className="print:hidden sticky top-0 z-20 border-b border-border bg-background/90 backdrop-blur">
       <div
         className={`${PAGE_WIDTH} flex h-[4.5rem] items-center justify-between gap-6`}
       >

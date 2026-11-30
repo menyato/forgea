@@ -3,7 +3,9 @@ import { Matrix4, Vector3 } from 'three';
 import {
   type DesignSlot,
   type LogoShape,
+  SLOT_LIMITS,
   type SlotChoice,
+  type SlotPlace,
   slotState,
   slotTextProblem,
 } from './design.js';
@@ -23,6 +25,7 @@ import {
   pointInPolygon,
   type Region,
 } from './outline.js';
+import { keptInside, roomFor } from './room.js';
 import type { FontSet } from './shaper.js';
 
 /** How far a slot reaches into the surface under it, so the two print as one piece (mm). */
@@ -73,17 +76,27 @@ export function buildSlots(
   choices: Readonly<Record<string, SlotChoice>>,
   logos: ReadonlyMap<string, LogoShape>,
 ): BuiltSlot[] {
-  const built: BuiltSlot[] = [];
-  // Each slot as placed (flat, in its own frame), for the ones after it to keep their gap from.
-  const placed: { slot: DesignSlot; regions: Region[] }[] = [];
-  for (const slot of slots) {
-    const state = slotState(slot, choices[slot.id]);
-    if (!state.on) continue;
-    const flat = slotRegions(fonts, slot, state, logos, before(slot, placed));
-    if (!flat) continue;
-    placed.push({ slot, regions: flat.flatMap((f) => f.regions) });
-    for (const { colour, regions } of flat) {
-      if (regions.length === 0) continue;
+  return solidsOf(layoutSlots(fonts, slots, choices, logos));
+}
+
+/**
+ * The slots as `buildSlots` makes them, with the logos the customer may drag and size on their
+ * faces (the shop's editor).
+ */
+export function editableSlots(
+  fonts: FontSet,
+  slots: readonly DesignSlot[],
+  choices: Readonly<Record<string, SlotChoice>>,
+  logos: ReadonlyMap<string, LogoShape>,
+): { built: BuiltSlot[]; movable: MovableSlot[] } {
+  const laid = layoutSlots(fonts, slots, choices, logos);
+  return { built: solidsOf(laid), movable: movableOf(laid) };
+}
+
+function solidsOf(laid: readonly LaidSlot[]): BuiltSlot[] {
+  return laid.flatMap(({ slot, parts }) =>
+    parts.flatMap(({ colour, regions }) => {
+      if (regions.length === 0) return [];
       // Raised: from just under the surface (so they print as one piece) to its height.
       // Flush: sunk into the surface, its top a hair above it (so the view shows it, not the
       // surface it shares; 0.01 mm prints the same).
@@ -95,27 +108,185 @@ export function buildSlots(
         z1: flush ? 0.01 : slot.depthMm,
       });
       geometry.applyMatrix4(placementMatrix(slot));
-      built.push({
-        slotId: slot.id,
-        colour,
-        geometry,
-        volumeMm3: volumeMm3(geometry),
-      });
-    }
-  }
-  return built;
+      return [
+        {
+          slotId: slot.id,
+          colour,
+          geometry,
+          volumeMm3: volumeMm3(geometry),
+        },
+      ];
+    }),
+  );
+}
+
+/** A slot laid flat in its own frame, as it prints. */
+interface LaidSlot {
+  slot: DesignSlot;
+  parts: { colour: string; regions: Region[] }[];
+  /** Where its centre is and its height (mm). */
+  at: SlotPlace;
+  /** What it must stay inside (its face less what stands in front and the slots before it). */
+  face: Region[] | null;
 }
 
 /**
- * The slots placed before this one on the same face (same plane, same way out), in this one's
- * flat frame, grown by its gap; none when it has no gap set or no face recorded.
+ * The slots that show, flat, in the list's order. A logo the customer moved is laid last, so
+ * the rest stay where the owner put them and it keeps clear of them.
+ */
+function layoutSlots(
+  fonts: FontSet,
+  slots: readonly DesignSlot[],
+  choices: Readonly<Record<string, SlotChoice>>,
+  logos: ReadonlyMap<string, LogoShape>,
+): LaidSlot[] {
+  const shown = slots.flatMap((slot) => {
+    const state = slotState(slot, choices[slot.id]);
+    return state.on ? [{ slot, state }] : [];
+  });
+  const isMoved = ({ slot, state }: (typeof shown)[number]) =>
+    state.place !== undefined && slot.placement.face !== undefined;
+  // Each slot as placed, for the ones after it to keep their gap from.
+  const placed: { slot: DesignSlot; regions: Region[] }[] = [];
+  const laid = new Map<string, LaidSlot>();
+  for (const one of [
+    ...shown.filter((s) => !isMoved(s)),
+    ...shown.filter(isMoved),
+  ]) {
+    const { slot, state } = one;
+    const gap = slot.gapMm ?? (isMoved(one) ? MOVED_GAP_MM : undefined);
+    const flat = slotRegions(
+      fonts,
+      slot,
+      state,
+      logos,
+      before(slot, placed, gap),
+    );
+    if (!flat) continue;
+    placed.push({ slot, regions: flat.parts.flatMap((f) => f.regions) });
+    laid.set(slot.id, { slot, ...flat });
+  }
+  return slots.flatMap((s) => laid.get(s.id) ?? []);
+}
+
+/** A moved logo's gap from the other text and logos when the owner set none, mm. */
+const MOVED_GAP_MM = 1;
+
+/** A logo slot the customer may move: where it is, where it may go and what is around it. */
+export interface MovableSlot {
+  slotId: string;
+  /** The face it sits on (its outer edge), in the slot's flat frame (mm, y up). */
+  face: Region[];
+  /** Where its centre may be, at its size. */
+  room: Region[];
+  /** The other text and logos on that face, by colour. */
+  others: { colour: string; regions: Region[] }[];
+  /** The logo drawn around 0, 0 at its size, by colour. */
+  shape: { colour: string; regions: Region[] }[];
+  at: SlotPlace;
+  /** The largest height worth asking for: the face's own (it is kept inside anyway). */
+  maxSize: number;
+  /** The slot's own frame in the model's (mm, Z up): to drag it on the model itself. */
+  frame: {
+    origin: [number, number, number];
+    right: [number, number, number];
+    up: [number, number, number];
+    out: [number, number, number];
+  };
+}
+
+/**
+ * The editable logos that show, ready to be dragged and sized on their faces: what the shop's
+ * editor draws and keeps them inside, worked out as they print.
+ */
+function movableOf(laid: readonly LaidSlot[]): MovableSlot[] {
+  return laid.flatMap((one): MovableSlot[] => {
+    const { slot, parts, at, face } = one;
+    if (slot.kind !== 'LOGO' || !slot.editable || !face) return [];
+    const gap = slot.gapMm ?? MOVED_GAP_MM;
+    const whole = faceRegions(
+      slot.placement,
+      slot.placement.face,
+      slot.edgeMm,
+      slot.gapMm ?? 0,
+    );
+    if (!whole) return [];
+    // Clear of every other slot on its face: once moved, it is laid last.
+    const rest = laid.filter((l) => l !== one);
+    const clear = before(
+      slot,
+      rest.map((l) => ({
+        slot: l.slot,
+        regions: l.parts.flatMap((p) => p.regions),
+      })),
+      gap,
+    );
+    const shape = parts.map((p) => ({
+      colour: p.colour,
+      regions: mapRegions(p.regions, ([x, y]) => [x - at.x, y - at.y]),
+    }));
+    const flat = shape.flatMap((s) => s.regions);
+    const b = boundsOf(flat);
+    const fb = boundsOf(whole);
+    if (!b || !fb) return [];
+    const aspect = (b.maxX - b.minX) / (b.maxY - b.minY);
+    const { origin, r, u, n } = slotFrame(slot.placement);
+    return [
+      {
+        slotId: slot.id,
+        face:
+          faceRegions(
+            { ...slot.placement, blocked: [] },
+            slot.placement.face,
+            0,
+          ) ?? whole,
+        room: roomFor(clear.length ? difference(whole, clear) : whole, flat),
+        others: rest.flatMap((l) =>
+          l.parts.flatMap((p) => {
+            const regions = onFace(slot, [
+              { slot: l.slot, regions: p.regions },
+            ]);
+            return regions.length ? [{ colour: p.colour, regions }] : [];
+          }),
+        ),
+        shape,
+        at,
+        maxSize: Math.min(
+          fb.maxY - fb.minY,
+          (fb.maxX - fb.minX) / aspect,
+          SLOT_LIMITS.maxHeightMm,
+        ),
+        frame: {
+          origin: origin.toArray(),
+          right: r.toArray(),
+          up: u.toArray(),
+          out: n.toArray(),
+        },
+      },
+    ];
+  });
+}
+
+/**
+ * What the slots placed before this one on the same face take of it, in this one's flat frame,
+ * grown by its gap; none when it has no gap set or no face recorded.
  */
 function before(
   slot: DesignSlot,
   placed: readonly { slot: DesignSlot; regions: Region[] }[],
+  gapMm: number | undefined,
 ): Region[] {
-  if (!slot.placement.face || slot.gapMm === undefined || placed.length === 0)
+  if (!slot.placement.face || gapMm === undefined || placed.length === 0)
     return [];
+  const out = onFace(slot, placed);
+  return out.length ? grown(union(out), gapMm) : [];
+}
+
+/** Other slots' outlines in this one's flat frame: those on its face (same plane, same way out). */
+function onFace(
+  slot: DesignSlot,
+  placed: readonly { slot: DesignSlot; regions: Region[] }[],
+): Region[] {
   const mine = slotFrame(slot.placement);
   const out: Region[] = [];
   for (const other of placed) {
@@ -134,7 +305,7 @@ function before(
       }),
     );
   }
-  return out.length ? grown(union(out), slot.gapMm) : [];
+  return out;
 }
 
 /**
@@ -148,7 +319,7 @@ function slotRegions(
   state: ReturnType<typeof slotState>,
   logos: ReadonlyMap<string, LogoShape>,
   others: readonly Region[] = [],
-): { colour: string; regions: Region[] }[] | null {
+): Omit<LaidSlot, 'slot'> | null {
   let regions: Region[];
   let unitHeight: number;
   let inks: Region[][] = [];
@@ -216,7 +387,21 @@ function slotRegions(
       spans.reduce((w, s_) => (s_.maxX - s_.minX > w.maxX - w.minX ? s_ : w));
     return (span.minX + span.maxX) / 2;
   };
-  if (face && slot.centred) dx = across(0, k, 0);
+  if (state.place && face) {
+    // Where the customer put it and as tall as they made it, kept inside the face.
+    const unit = mapRegions(regions, ([x, y]) => [x - cx, y - cy]);
+    const kept = keptInside(face, unit, state.place.size / unitHeight, [
+      state.place.x,
+      state.place.y,
+    ]);
+    if (!kept) return null;
+    [k, dx, dy] = [kept.k, kept.x, kept.y];
+  } else if (state.place) {
+    // No face recorded: smaller only.
+    k = Math.min(k, state.place.size / unitHeight);
+  }
+  const auto = state.place === undefined;
+  if (face && slot.centred && auto) dx = across(0, k, 0);
   // Whether the outline, at this size where it is now (dx, dy), fits on the face: the test the
   // search below repeats hundreds of times, so both outlines are Clipper paths once, each move
   // maps the points as `at` does, and a test already made is remembered.
@@ -238,7 +423,7 @@ function slotRegions(
     }
     return ok;
   };
-  if (face && !fits(k)) {
+  if (face && auto && !fits(k)) {
     const largest = (ox: number, oy: number, steps: number) => {
       [dx, dy] = [ox, oy];
       let [lo, hi] = [0, k];
@@ -282,18 +467,31 @@ function slotRegions(
     k = best.s;
   }
   const place = (r: readonly Region[]) => at(r, k);
+  const laid = {
+    at: { x: dx, y: dy, size: k * unitHeight },
+    face: face ?? null,
+  };
   if (inks.length === 0)
-    return [{ colour: state.colour, regions: place(regions) }];
+    return {
+      ...laid,
+      parts: [{ colour: state.colour, regions: place(regions) }],
+    };
   // Each colour over the ones before it (as the logo is drawn).
   const placed = inks.map(place);
   const colours = state.logoColours!;
-  return [
-    { colour: colours[0]!, regions: difference(place(regions), placed.flat()) },
-    ...placed.map((r, i) => ({
-      colour: colours[i + 1]!,
-      regions: difference(r, placed.slice(i + 1).flat()),
-    })),
-  ];
+  return {
+    ...laid,
+    parts: [
+      {
+        colour: colours[0]!,
+        regions: difference(place(regions), placed.flat()),
+      },
+      ...placed.map((r, i) => ({
+        colour: colours[i + 1]!,
+        regions: difference(r, placed.slice(i + 1).flat()),
+      })),
+    ],
+  };
 }
 
 /**

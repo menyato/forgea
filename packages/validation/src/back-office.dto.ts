@@ -296,6 +296,11 @@ export class QuotationPrintFileDto {
   @IsOptional()
   @IsUUID('all', { message: 'Choose a material' })
   materialId?: string;
+
+  /** A file of the custom request the quotation answers, rather than one uploaded for it. */
+  @IsOptional()
+  @IsUUID()
+  customRequestId?: string;
 }
 
 export class SaveQuotationDto {
@@ -309,6 +314,11 @@ export class SaveQuotationDto {
   @IsOptional()
   @IsUUID()
   leadId?: string;
+
+  /** The custom request it answers (its customer's own). */
+  @IsOptional()
+  @IsUUID()
+  customRequestId?: string;
 
   @Matches(DATE_ONLY, day)
   validUntil!: string;
@@ -355,6 +365,28 @@ export class SaveQuotationDto {
   @ValidateNested({ each: true })
   @Type(() => QuotationLineDto)
   lines!: QuotationLineDto[];
+}
+
+/** Whose quotations: a lead's or a custom request's (one of them). */
+export class LinkedQuotationsQuery {
+  @IsOptional()
+  @IsUUID()
+  leadId?: string;
+
+  @IsOptional()
+  @IsUUID()
+  customRequestId?: string;
+}
+
+/** What a quotation is for: a lead, a custom request, both (the request's own lead) or nothing. */
+export class LinkQuotationDto {
+  @IsOptional()
+  @IsUUID()
+  leadId?: string;
+
+  @IsOptional()
+  @IsUUID()
+  customRequestId?: string;
 }
 
 export class QuotationListQuery extends CursorPageQuery {

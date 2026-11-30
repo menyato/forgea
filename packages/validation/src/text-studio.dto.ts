@@ -27,7 +27,9 @@ import {
   type BoardMotif,
   KEYCHAIN_SHAPES,
   type KeychainShape,
+  LOGO_PLACE_LIMITS,
   MAX_LOGO_INKS,
+  SLOT_LIMITS,
   SLOT_RELIEFS,
   type SlotRelief,
   SUBTITLE_MAX_CHARS,
@@ -101,6 +103,42 @@ export class BoardItemDto {
 
   @IsUUID('all', { message: 'Choose one of the colours offered' })
   colour!: string;
+}
+
+/** A keychain's logo as moved (letter heights from its usual place) and sized (times usual). */
+export class LogoPlaceDto {
+  @IsNumber({ allowNaN: false, allowInfinity: false })
+  @Min(-LOGO_PLACE_LIMITS.reach)
+  @Max(LOGO_PLACE_LIMITS.reach)
+  x!: number;
+
+  @IsNumber({ allowNaN: false, allowInfinity: false })
+  @Min(-LOGO_PLACE_LIMITS.reach)
+  @Max(LOGO_PLACE_LIMITS.reach)
+  y!: number;
+
+  @IsNumber({ allowNaN: false, allowInfinity: false })
+  @Min(LOGO_PLACE_LIMITS.minScale)
+  @Max(LOGO_PLACE_LIMITS.maxScale)
+  scale!: number;
+}
+
+/** A logo slot as moved (mm from its own place on its face) and sized (its height, mm). */
+export class SlotPlaceDto {
+  @IsNumber({ allowNaN: false, allowInfinity: false })
+  @Min(-1000)
+  @Max(1000)
+  x!: number;
+
+  @IsNumber({ allowNaN: false, allowInfinity: false })
+  @Min(-1000)
+  @Max(1000)
+  y!: number;
+
+  @IsNumber({ allowNaN: false, allowInfinity: false })
+  @Min(SLOT_LIMITS.minHeightMm)
+  @Max(SLOT_LIMITS.maxHeightMm)
+  size!: number;
 }
 
 /**
@@ -179,6 +217,13 @@ export class TextDesignDto {
   @ArrayMaxSize(MAX_LOGO_INKS)
   @IsUUID('all', { each: true, message: 'Choose one of the colours offered' })
   logoColours?: string[];
+
+  /** The keychain's logo, moved and sized by the customer. */
+  @IsOptional()
+  @ValidateNested()
+  @Type(() => LogoPlaceDto)
+  logoPlace?: LogoPlaceDto;
+
   /** Standing initials and trophies: what is on its face, where the customer put it. */
   @IsOptional()
   @IsArray()
@@ -527,6 +572,12 @@ export class SlotChoiceDto {
   @ArrayMaxSize(MAX_LOGO_INKS)
   @IsUUID('all', { each: true, message: 'Choose one of the colours offered' })
   logoColours?: string[];
+
+  /** A logo: where the customer moved it on its face, and how tall they made it. */
+  @IsOptional()
+  @ValidateNested()
+  @Type(() => SlotPlaceDto)
+  place?: SlotPlaceDto;
 }
 
 /** A logo's name and order, or switched off (a logo is never deleted once used). */

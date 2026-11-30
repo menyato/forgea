@@ -159,6 +159,7 @@ const DASHBOARD = [
   '/admin/catalog',
   '/admin/audit',
   '/admin/settings',
+  '/admin/documents',
 ] as const;
 
 test('nothing on the shop pages spills out of its box', async ({ page }) => {

@@ -109,7 +109,9 @@ export default function RequestPage({
     );
   }
 
-  const open = r.status === CustomRequestStatus.QUOTED && !r.expired && r.quote;
+  const quoted = r.status === CustomRequestStatus.QUOTED;
+  // Quoted by a quotation: answered on it.
+  const open = quoted && !r.expired && r.quote && !r.quotationNumber;
 
   return (
     <RequestForCustomer
@@ -126,7 +128,7 @@ export default function RequestPage({
       actions={
         <>
           {message && <p className="text-sm text-danger">{message}</p>}
-          {r.status === CustomRequestStatus.QUOTED && (
+          {quoted && !r.quotationNumber && (
             <CloseForm intent="decline" label="Decline the quote" />
           )}
           {r.status === CustomRequestStatus.SUBMITTED && (

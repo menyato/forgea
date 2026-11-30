@@ -4,6 +4,7 @@ import type {
   DesignSlot,
   KeychainShape,
   LogoInk,
+  LogoPlace,
   Region,
 } from '@forgea/text3d/design';
 import type { Money } from './lists.js';
@@ -103,7 +104,10 @@ export interface TextDesignInput {
   shape?: KeychainShape;
   logoId?: string;
   /** The logo in its own colours: a colour (option value id) for each of its `inks`. */
-  logoColours?: string[]; /** Standing initials and trophies: the items on its face, as placed (colours are ids). */
+  logoColours?: string[];
+  /** Name keychains: the logo moved and sized (none: beside the name, as usual). */
+  logoPlace?: LogoPlace;
+  /** Standing initials and trophies: the items on its face, as placed (colours are ids). */
   items?: BoardItem[];
 }
 

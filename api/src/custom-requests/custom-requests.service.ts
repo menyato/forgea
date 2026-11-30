@@ -157,6 +157,7 @@ export class CustomRequestsService {
     if (r.status !== CustomRequestStatus.QUOTED) {
       throw new BadRequestException('Only a quote can be declined');
     }
+    if (r.quotation) throw new ConflictException(answerThere(r.quotation));
     const view = await this.closed(
       r.id,
       [CustomRequestStatus.QUOTED],
@@ -165,6 +166,11 @@ export class CustomRequestsService {
       note,
     );
     this.tellBoth(r, CustomRequestStatus.DECLINED, note, 'declined the quote');
+    await this.leads.requestQuoteChanged(
+      r.id,
+      { kind: 'declined', number: r.requestNumber, reason: note ?? null },
+      userId,
+    );
     return view;
   }
 
@@ -208,6 +214,7 @@ export class CustomRequestsService {
     }
     // An accepted request still goes through checkout: a repeated submit (same key) gets
     // its order back, and any other is refused there, inside the order's transaction.
+    if (r.quotation) throw new ConflictException(answerThere(r.quotation));
     const answerable =
       r.status === CustomRequestStatus.QUOTED ||
       r.status === CustomRequestStatus.ACCEPTED;
@@ -220,7 +227,7 @@ export class CustomRequestsService {
         'The studio updated this quote. Check the new price, then accept again.',
       );
     }
-    return this.checkout.acceptQuote(dto, userId, {
+    const result = await this.checkout.acceptQuote(dto, userId, {
       id: r.id,
       requestNumber: r.requestNumber,
       title: r.title,
@@ -232,6 +239,18 @@ export class CustomRequestsService {
         return figures ? timesPieces(figures.file, r.quantity) : null;
       })(),
     });
+    // Accepted now (a repeated submit gets its order back): its lead is won.
+    if (r.status === CustomRequestStatus.QUOTED)
+      await this.leads.requestQuoteChanged(
+        r.id,
+        {
+          kind: 'accepted',
+          number: r.requestNumber,
+          orderNumber: result.orderNumber,
+        },
+        userId,
+      );
+    return result;
   }
 
   counts(): Promise<Partial<Record<CustomRequestStatus, number>>> {
@@ -292,6 +311,11 @@ export class CustomRequestsService {
       `Quote sent for ${r.requestNumber}: ${r.title}`,
       [`${r.customer.email} was quoted $${dto.price} for "${r.title}".`],
       `/admin/requests/${r.id}`,
+    );
+    await this.leads.requestQuoteChanged(
+      r.id,
+      { kind: 'sent', number: r.requestNumber, total: dto.price },
+      actorId,
     );
     return r;
   }
@@ -442,6 +466,10 @@ export class CustomRequestsService {
   private async explainRefusal(id: string, verb: string): Promise<never> {
     const r = await this.requests.findById(id);
     if (!r) throw new NotFoundException('Request not found');
+    if (r.quotation && r.status === CustomRequestStatus.QUOTED)
+      throw new ConflictException(
+        `Quotation ${r.quotation.number} is this request's quote: change or cancel it there`,
+      );
     throw new ConflictException(
       `A request that is ${r.status.toLowerCase()} can't be ${verb}`,
     );
@@ -480,6 +508,10 @@ function timesPieces(p: PrintFile, pieces: number): PrintFile {
   };
 }
 
+/** The customer answers the quotation itself. */
+const answerThere = (q: { number: string }) =>
+  `Quotation ${q.number} answers this request: open it to accept or decline it`;
+
 const fileView = (key: string | null): CustomRequestView['file'] =>
   key ? { key, kind: MODEL_FILE.test(key) ? 'model' : 'image' } : null;
 
@@ -508,6 +540,7 @@ function toView(r: RequestRow): CustomRequestView {
             expiresAt: r.quoteExpiresAt.toISOString(),
           }
         : null,
+    quotationNumber: r.quotation?.number ?? null,
     orderNumber: r.order?.orderNumber ?? null,
     history: r.statusHistory.map((h) => ({
       status: h.status,

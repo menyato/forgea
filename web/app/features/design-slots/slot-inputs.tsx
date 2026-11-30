@@ -1,6 +1,8 @@
+import type { MovableSlot } from '@forgea/text3d';
 import type { SlotChoice } from '@forgea/text3d/design';
-import { nearestColour, slotState } from '@forgea/text3d/design';
+import { nearestColour, SLOT_LIMITS, slotState } from '@forgea/text3d/design';
 import type { CustomerLogoView, ProductSlotsOffer } from '@forgea/types';
+import { PlaceLogo } from '~/features/placing/place-logo';
 import { OwnLogoField } from '~/features/own-logo/own-logo-field';
 import {
   fontFamilyOf,
@@ -15,10 +17,13 @@ import {
 export function SlotInputs({
   offer,
   choices,
+  movable,
   onChange,
   onLogo,
 }: {
   offer: ProductSlotsOffer;
+  /** The logos as they sit now, which the customer may move and size. */
+  movable: readonly MovableSlot[];
   choices: Readonly<Record<string, SlotChoice>>;
   onChange: (next: Record<string, SlotChoice>) => void;
   /** A logo the customer brought: the page shows it in 3D. */
@@ -180,6 +185,23 @@ export function SlotInputs({
                   fallback={state.colour}
                   onChange={(logoColours) => set(s.id, { logoColours })}
                 />
+                <LogoPlace
+                  field={field}
+                  label={s.label}
+                  movable={
+                    state.on
+                      ? movable.find((m) => m.slotId === s.id)
+                      : undefined
+                  }
+                  colours={offer.colours}
+                  moved={choices[s.id]?.place !== undefined}
+                  onPlace={(place) => set(s.id, { place })}
+                  onReset={() => {
+                    const { place: _moved, ...rest } = choices[s.id] ?? {};
+                    void _moved;
+                    onChange({ ...choices, [s.id]: rest });
+                  }}
+                />
               </>
             )}
             {offer.colours.length > 1 && !state.logoColours?.length && (
@@ -217,6 +239,49 @@ export function SlotInputs({
         );
       })}
     </section>
+  );
+}
+
+/** Where the logo is on its place: dragged and sized, kept inside it (as it prints). */
+function LogoPlace({
+  field,
+  label,
+  movable: m,
+  colours,
+  moved,
+  onPlace,
+  onReset,
+}: {
+  field: string;
+  label: string;
+  movable: MovableSlot | undefined;
+  colours: ProductSlotsOffer['colours'];
+  moved: boolean;
+  onPlace: (place: NonNullable<SlotChoice['place']>) => void;
+  onReset: () => void;
+}) {
+  if (!m) return null;
+  const hex = (id: string) =>
+    colours.find((c) => c.id === id)?.swatchHex ?? '#888888';
+  const painted = (parts: MovableSlot['shape']) =>
+    parts.map((p) => ({ hex: hex(p.colour), regions: p.regions }));
+  return (
+    <PlaceLogo
+      id={field}
+      label={label}
+      piece={m}
+      place={{ hex: undefined, regions: m.face }}
+      around={painted(m.others)}
+      shape={painted(m.shape)}
+      at={m.at}
+      room={m.room}
+      size={m.at.size}
+      min={SLOT_LIMITS.minHeightMm}
+      max={m.maxSize}
+      moved={moved}
+      onPlace={onPlace}
+      onReset={onReset}
+    />
   );
 }
 

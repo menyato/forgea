@@ -43,6 +43,7 @@ model User {
   ratesSet            ExchangeRate[]
   storeSettingsEdits  StoreSettings[]
   themeEdits          SiteTheme[]
+  documentEdits       DocumentSettings[]
   customRequests      CustomRequest[]              @relation("CustomRequestOwner")
   quotesSent          CustomRequest[]              @relation("CustomRequestQuotedBy")
   requestChanges      CustomRequestStatusHistory[]

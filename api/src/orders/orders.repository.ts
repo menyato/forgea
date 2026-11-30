@@ -269,6 +269,8 @@ export class OrdersRepository {
               data: { status: QuotationStatus.CONFIRMED, orderId: order.id },
             });
             if (count !== 1) throw new QuoteNoLongerOpenError();
+            // The custom request it answers is accepted with it.
+            await acceptRequestOf(tx, o.source.quotationId);
           }
           return order;
         });
@@ -438,6 +440,44 @@ export class OrdersRepository {
         }),
     );
   }
+}
+
+/**
+ * The custom request a confirmed quotation answers becomes its order's: accepted at the
+ * quotation's price (unless it already became another order).
+ */
+export async function acceptRequestOf(
+  tx: Prisma.TransactionClient,
+  quotationId: string,
+): Promise<void> {
+  const q = await tx.quotation.findUnique({
+    where: { id: quotationId },
+    select: { customRequestId: true, total: true, orderId: true },
+  });
+  if (!q?.customRequestId || !q.orderId || q.total.lte(0)) return;
+  const now = new Date();
+  await tx.customRequest.updateMany({
+    where: {
+      id: q.customRequestId,
+      orderId: null,
+      status: {
+        in: [
+          CustomRequestStatus.SUBMITTED,
+          CustomRequestStatus.QUOTED,
+          CustomRequestStatus.DECLINED,
+        ],
+      },
+    },
+    data: {
+      status: CustomRequestStatus.ACCEPTED,
+      orderId: q.orderId,
+      quotationId,
+      quotedPrice: q.total,
+      quoteNote: null,
+      quotedAt: now,
+      quoteExpiresAt: new Date(now.getTime() + 86_400_000),
+    },
+  });
 }
 
 /** The studio's day (Beirut): a quotation valid until today can still be confirmed today. */
