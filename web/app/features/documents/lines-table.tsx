@@ -96,9 +96,12 @@ export function LinesTable({
 export function Totals({
   rows,
   strong,
+  after = [],
 }: {
   rows: readonly { label: string; amount: string; muted?: boolean }[];
   strong: { label: string; amount: string; note?: string | null };
+  /** How the strong amount is shared, below it. */
+  after?: readonly { label: string; amount: string }[];
 }) {
   return (
     <div className="ml-auto w-full max-w-[24em] break-inside-avoid">
@@ -123,6 +126,15 @@ export function Totals({
             {strong.note}
           </p>
         )}
+        {after.map((r) => (
+          <div
+            key={r.label}
+            className="flex justify-between gap-[1em] px-[0.9em] pt-[0.4em]"
+          >
+            <dt>{r.label}</dt>
+            <dd className="font-semibold tabular-nums">{r.amount}</dd>
+          </div>
+        ))}
       </dl>
     </div>
   );

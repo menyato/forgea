@@ -213,8 +213,14 @@ if they choose it, is paid as usual.
   **Confirm**, **Start production**. Each line gets a print run: open it (Orders →
   **Production**), choose the printer and the reel, then **Printing** and **Done** with the
   grams and hours the slicer gave. A piece in several filaments: **Plan another print for this
-  order** for each other reel (its hours 0, so time counts once). The order's figures show
-  what it took and what it cost.
+  order** for each other reel (its hours 0, so time counts once), all of them **before the last
+  is Done**. The order's figures show what it took and what it cost.
+- **The order follows its prints:** Confirmed, it goes **In production** when its first run is
+  *Printing*; it is **Ready** (and the customer told) when the last run is Done with every piece
+  right. A run still waiting, or failed and not printed again, keeps it in production: its page
+  and its card say "2 of 3 runs printed", or *All printed: mark it ready*. **Back to production**
+  on a ready order prints something again (no filament is taken twice, no email). Switch it off
+  in Settings → *Orders and delivery*.
 - **A print that failed:** Filament stock → **Failed print** (a product), or **Failed** on its
   print run: the filament is counted as lost.
 - **Printed on:** both forms take the day it really came off the printer (today by default).
@@ -235,7 +241,9 @@ made it, and an order's page shows where its pieces are.
 
 ## 6. Checking
 
-- **Business** (Accounting): revenue, estimated production cost and profit for any period.
+- **Business** (Accounting): revenue, estimated production cost and profit for any period. Sales
+  count on their invoice's date, paid or not: *What the revenue is made of* lists each one, for
+  whom, and what is still owed.
 - **Filament stock**: what is left per reel, what to buy and when.
 - **Production results**: what was made, lost and left on the shelf.
 - **Audit log** (Settings): who changed what.
@@ -275,6 +283,12 @@ or one whose payment also paid something else. Its document numbers are not reus
   (the label says what the courier collects, less what was already paid), *Proforma invoice*
   until the order has its invoice, then each invoice and credit note, and a *Receipt* for every
   payment or refund.
+- **What the courier collects** is yours to say on the order (*Delivery money*): automatic (cash
+  on delivery: what is unpaid; transfer: nothing), *already paid*, *not paid yet, but collect
+  nothing*, or an amount. Below it, who keeps the delivery fee: Forgea or the delivery company
+  (Settings → *Orders and delivery* sets what new orders start with). The delivery note and the
+  label follow: what to collect, what the company keeps, what it hands you. When the order is
+  delivered, exactly that cash is recorded, and a fee they keep is booked as a delivery cost.
 - **On an invoice**: *Print*, and its receipts below.
 - *Print or save as PDF* opens the browser's print window; the paper size is set already and can be
   changed for one copy. *Edit this copy* lets you click any words and type (this copy only).

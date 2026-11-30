@@ -119,7 +119,14 @@ const COLUMNS: ListColumn<OrderListItem>[] = [
   {
     key: 'status',
     label: 'Status',
-    cell: (o) => ORDER_STATUS_LABELS[o.status].title,
+    cell: (o) => (
+      <span className="grid">
+        {ORDER_STATUS_LABELS[o.status].title}
+        <span className="text-xs">
+          <Printing order={o} />
+        </span>
+      </span>
+    ),
   },
   {
     key: 'deposit',
@@ -151,6 +158,21 @@ const COLUMNS: ListColumn<OrderListItem>[] = [
     ),
   },
 ];
+
+/** "2 of 3 printed" while it is made; "Printed" once nothing is left to print. */
+function Printing({ order: o }: { order: OrderListItem }) {
+  if (o.prints.runs === 0 || o.status !== OrderStatus.IN_PRODUCTION)
+    return null;
+  return o.prints.complete ? (
+    <span className="font-semibold text-success">
+      All printed: mark it ready
+    </span>
+  ) : (
+    <span className="text-text-muted">
+      {o.prints.done} of {o.prints.runs} runs printed
+    </span>
+  );
+}
 
 const href = (o: OrderListItem) => `/admin/orders/${o.id}`;
 
@@ -213,6 +235,7 @@ export default function Orders({ loaderData }: Route.ComponentProps) {
             <>
               <span>{o.customerName}</span>
               <span className="text-text-muted">{whatOrdered(o)}</span>
+              <Printing order={o} />
               <span className="flex justify-between">
                 <Money amount={o.total} />
                 {Number(o.depositRequired) > 0 && !o.depositPaid && (

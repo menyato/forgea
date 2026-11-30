@@ -31,6 +31,7 @@ export default function PrintLabelPage({ loaderData }: Route.ComponentProps) {
       back={{ to: `/admin/orders/${orderId}`, label: 'Back to the order' }}
       also={[
         { to: `/admin/print/delivery/${orderId}`, label: 'Delivery note' },
+        { to: `/admin/orders/${orderId}#courier`, label: 'What to collect' },
       ]}
     >
       {(paper) => <LabelSheet p={p} paper={paper} />}

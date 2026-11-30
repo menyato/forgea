@@ -1,4 +1,5 @@
 import {
+  ORDER_STATUS_LABELS,
   type Page,
   PRINT_JOB_STATUS_LABELS,
   type PrinterView,
@@ -139,6 +140,11 @@ const COLUMNS: ListColumn<PrintJobListItem>[] = [
   },
   { key: 'what', label: 'Prints', cell: what },
   {
+    key: 'orderStatus',
+    label: 'Order is',
+    cell: (j) => ORDER_STATUS_LABELS[j.orderStatus].title,
+  },
+  {
     key: 'reel',
     label: 'Reel',
     cell: (j) => <span className={j.reel ? '' : 'text-danger'}>{reel(j)}</span>,
@@ -271,6 +277,9 @@ export default function Production({ loaderData }: Route.ComponentProps) {
           card={(j) => (
             <>
               <span>{what(j)}</span>
+              <span className="text-text-muted">
+                Order: {ORDER_STATUS_LABELS[j.orderStatus].title}
+              </span>
               <span className="text-text-muted">
                 {reel(j)} · {j.actualGrams ?? j.grams} g ·{' '}
                 {formatHours(j.actualHours ?? j.hours)}

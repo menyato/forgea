@@ -28,6 +28,7 @@ import { PrintJobStatus } from '../generated/prisma/enums.js';
 import { GoogleCalendar } from '../google/google-calendar.js';
 import { ProductionEstimator } from '../stock/production-estimator.js';
 import { between } from '../stock/stock.repository.js';
+import { PrintRunEvents } from './print-run-events.js';
 import {
   type NewPrintJob,
   type PrintJobChange,
@@ -60,6 +61,7 @@ export class PrintJobsService {
     private readonly estimator: ProductionEstimator,
     private readonly prisma: PrismaService,
     private readonly board: PiecesRepository,
+    private readonly events: PrintRunEvents,
   ) {}
 
   async list(query: PrintJobListQuery): Promise<Page<PrintJobListItem>> {
@@ -244,7 +246,11 @@ export class PrintJobsService {
     // An order line off the printer goes on the "Where it is" board (once per line).
     if (data.status === PrintJobStatus.DONE && job.orderItemId)
       await this.board.forOrderLine(job.orderItemId);
-    return toItem(await this.syncCalendar(updated));
+    const item = toItem(await this.syncCalendar(updated));
+    // Its order follows (in production, ready); never blocks the run's own step.
+    if (data.status)
+      await this.events.changed({ orderId: job.orderId, actorId });
+    return item;
   }
 
   /**
@@ -586,6 +592,7 @@ function toItem(j: PrintJobRow): PrintJobListItem {
     id: j.id,
     orderId: j.orderId,
     orderNumber: j.order.orderNumber,
+    orderStatus: j.order.status,
     item: j.orderItem ? { id: j.orderItem.id, name: j.orderItem.name } : null,
     printer: j.printer ? { id: j.printer.id, name: j.printer.name } : null,
     reel: j.stockItem

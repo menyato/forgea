@@ -1,6 +1,7 @@
 import { type DragEvent, type ReactNode, useState } from 'react';
 import { Link, useFetcher } from 'react-router';
 import { useRememberRecords } from './breadcrumbs';
+import { ScrollingColumns } from './scrolling-columns';
 import type { SaveResult } from './staff.server';
 
 const CARD = 'application/x-forgea-card';
@@ -111,7 +112,7 @@ export function KanbanView<T extends { id: string }>({
     });
 
   return (
-    <div className="grid gap-3">
+    <div className="grid grid-cols-1 gap-3">
       <p aria-live="polite" className="text-sm text-danger empty:hidden">
         {fetcher.state === 'idle' ? (fetcher.data?.error ?? '') : ''}
       </p>
@@ -120,7 +121,7 @@ export function KanbanView<T extends { id: string }>({
           {shown.flatMap((c) => cards(c.items, c.key))}
         </div>
       ) : (
-        <div className="grid gap-3 overflow-x-auto pb-2 lg:grid-flow-col lg:auto-cols-[minmax(9rem,1fr)]">
+        <ScrollingColumns>
           {shown.map((c) => (
             <section
               key={c.key}
@@ -136,7 +137,7 @@ export function KanbanView<T extends { id: string }>({
               }
               onDragLeave={move ? () => setOver(null) : undefined}
               onDrop={move ? drop(c.key) : undefined}
-              className={`grid min-w-0 grid-cols-1 content-start gap-3 rounded-lg p-2 ${
+              className={`grid min-w-0 snap-start grid-cols-1 content-start gap-3 rounded-lg p-2 ${
                 over === c.key
                   ? 'bg-accent/15 outline-2 outline-dashed outline-accent'
                   : 'bg-surface/60'
@@ -155,7 +156,7 @@ export function KanbanView<T extends { id: string }>({
               )}
             </section>
           ))}
-        </div>
+        </ScrollingColumns>
       )}
     </div>
   );

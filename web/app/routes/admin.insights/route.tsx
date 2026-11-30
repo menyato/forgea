@@ -10,6 +10,7 @@ import { FormAlert } from '~/components/ui/field';
 import { AdminHeader, Panel } from '~/features/admin/admin-ui';
 import { formatRange, PeriodPicker } from '~/features/admin/period-picker';
 import { apiContext } from '~/lib/request.server';
+import { Sales } from './sales';
 import type { Route } from './+types/route';
 import { FigureTile } from './figure-tile';
 import { RevenueChart } from './revenue-chart';
@@ -83,8 +84,11 @@ export default function Business({ loaderData }: Route.ComponentProps) {
             note={
               <>
                 <Money amount={now.revenueWithTax} /> with taxes (
-                <Money amount={now.tax} /> tax). What was delivered and
-                invoiced, less credit notes.
+                <Money amount={now.tax} /> tax). Counted when invoiced, paid or
+                not, less credit notes.{' '}
+                <a href="#sales" className="underline">
+                  What it is made of
+                </a>
               </>
             }
           />
@@ -222,6 +226,19 @@ export default function Business({ loaderData }: Route.ComponentProps) {
           )}
         </Panel>
       </div>
+
+      <section
+        id="sales"
+        aria-labelledby="sales-title"
+        className="mb-8 grid scroll-mt-24 grid-cols-1 gap-4"
+      >
+        <h2 id="sales-title" className="font-display text-xl font-bold">
+          What the revenue is made of
+        </h2>
+        <Panel>
+          <Sales sales={i.sales} />
+        </Panel>
+      </section>
 
       <section aria-labelledby="sellers" className="mb-8 grid gap-4">
         <h2 id="sellers" className="font-display text-xl font-bold">

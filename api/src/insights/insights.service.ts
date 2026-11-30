@@ -5,10 +5,12 @@ import {
   type DateRange,
   granularityFor,
   type InsightsGranularity,
+  type InsightsSale,
   type InsightsTotals,
   previousRange,
 } from '@forgea/types';
 import { Books } from '../accounting/books.service.js';
+import { Invoicing } from '../accounting/invoicing.service.js';
 import type { Amount } from '../accounting/ledger-math.js';
 import { Prisma } from '../generated/prisma/client.js';
 import type { Catalog } from '../stock/production-estimate.js';
@@ -37,6 +39,7 @@ export class InsightsService {
   constructor(
     private readonly insights: InsightsRepository,
     private readonly books: Books,
+    private readonly invoicing: Invoicing,
     private readonly estimator: ProductionEstimator,
     private readonly stock: StockService,
     private readonly stockRows: StockRepository,
@@ -46,11 +49,12 @@ export class InsightsService {
     const previous = previousRange(range);
     const granularity = granularityFor(range);
     const taxRate = await this.insights.salesTaxRate();
-    const [current, before, series, extra] = await Promise.all([
+    const [current, before, series, extra, sales] = await Promise.all([
       this.totals(range, granularity, taxRate),
       this.totals(previous, granularity, taxRate),
       this.insights.incomeSeries(range, granularity),
       this.activity(range, today),
+      this.sales(range),
     ]);
     const income = new Map(series.map((s) => [s.bucket, s.income]));
     const products = [...current.lines.byProduct.entries()]
@@ -87,6 +91,7 @@ export class InsightsService {
       granularity,
       current: current.totals,
       before: before.totals,
+      sales,
       expenses: current.expenses,
       series: bucketStarts(range, granularity).map((start) => {
         const revenue = D(income.get(start) ?? 0);
@@ -112,6 +117,45 @@ export class InsightsService {
         .sort((a, b) => D(b.revenue).comparedTo(a.revenue)),
       ...extra,
     };
+  }
+
+  /** What the revenue is made of: each entry's income lines, and what is still owed on it. */
+  private async sales(range: DateRange): Promise<InsightsSale[]> {
+    const entries = await this.insights.sales(range);
+    const invoices = await this.invoicing.forOrders([
+      ...new Set(entries.flatMap((e) => (e.orderId ? [e.orderId] : []))),
+    ]);
+    const owed = new Map(
+      [...invoices.values()]
+        .flat()
+        .filter((i) => i.type === 'INVOICE')
+        .map((i) => [i.id, i.residual]),
+    );
+    return entries.map((e) => {
+      const lines = e.lines.map((l) => ({
+        account: `${l.account.code} ${l.account.name}`,
+        label: l.label,
+        amount: money(l.credit.minus(l.debit)),
+      }));
+      return {
+        entryId: e.id,
+        invoice: e.type === 'INVOICE' || e.type === 'CREDIT_NOTE',
+        number: e.number ?? '',
+        date: e.date.toISOString().slice(0, 10),
+        customer:
+          e.order?.customerName ??
+          e.customer?.name ??
+          e.customer?.email ??
+          null,
+        order:
+          e.orderId && e.order
+            ? { id: e.orderId, number: e.order.orderNumber }
+            : null,
+        lines,
+        amount: money(lines.reduce((s, l) => s.plus(l.amount), D(0))),
+        owed: money(owed.get(e.id) ?? 0),
+      };
+    });
   }
 
   /** The headline figures of one period, and what the products and chart need from it. */

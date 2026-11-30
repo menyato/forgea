@@ -1,10 +1,15 @@
 import { Body, Controller, Get, Put } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import type { EnvironmentVariables } from '../config/environment.js';
-import type { QuotationEmailSettings, StoreSettings } from '@forgea/types';
+import type {
+  OrderRules,
+  QuotationEmailSettings,
+  StoreSettings,
+} from '@forgea/types';
 import {
   UpdateQuotationEmailDto,
   DeliveryAreasDto,
+  OrderRulesDto,
   UpdateRequestSettingsDto,
   UpdateStoreSettingsDto,
 } from '@forgea/validation';
@@ -99,6 +104,27 @@ export class StoreSettingsController {
     @CurrentUser() user: AuthenticatedUser,
   ): Promise<StoreSettings> {
     return this.storeSettings.updateRequestRules(dto, user.id);
+  }
+
+  @RequirePermission('store.manage')
+  @Get('orders')
+  orderRules(): Promise<OrderRules> {
+    return this.storeSettings.orderRules();
+  }
+
+  /** Whether orders follow their prints, and who keeps the delivery fee. Audit-logged. */
+  @RequirePermission('store.manage')
+  @Audit({
+    action: 'store-settings.orders.update',
+    targetType: 'StoreSettings',
+    targetId: 'store',
+  })
+  @Put('orders')
+  updateOrderRules(
+    @Body() dto: OrderRulesDto,
+    @CurrentUser() user: AuthenticatedUser,
+  ): Promise<OrderRules> {
+    return this.storeSettings.updateOrderRules(dto, user.id);
   }
 
   @RequirePermission('store.manage')

@@ -53,6 +53,8 @@ export interface OrderListItem {
   totalInCurrency: string;
   depositRequired: Money;
   depositPaid: boolean;
+  /** How far its printing is. */
+  prints: import('./order-status.js').PrintProgress;
   createdAt: string;
 }
 
@@ -61,6 +63,7 @@ export interface PrintJobListItem {
   id: string;
   orderId: string;
   orderNumber: string;
+  orderStatus: OrderStatus;
   /** The order line it prints; null for work added by hand that isn't one line. */
   item: { id: string; name: string } | null;
   /** Null until chosen: a job can't be scheduled or started without one. */

@@ -243,7 +243,7 @@ export async function placeOrder(
   return order;
 }
 
-/** Moves an order through these statuses, one at a time, as staff. */
+/** Moves an order through these statuses, one at a time, as staff (one it already has passed). */
 export async function moveOrder(
   app: NestExpressApplication,
   staffCookie: string,
@@ -251,6 +251,11 @@ export async function moveOrder(
   statuses: string[],
 ) {
   for (const status of statuses) {
+    // Already there: it followed its prints.
+    const now = await app.get(PrismaService).order.findUniqueOrThrow({
+      where: { id: orderId },
+    });
+    if (now.status === status) continue;
     await request(app.getHttpServer())
       .patch(`/orders/${orderId}/status`)
       .set(CSRF)

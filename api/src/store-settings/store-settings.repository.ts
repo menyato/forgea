@@ -51,6 +51,16 @@ export class StoreSettingsRepository {
     });
   }
 
+  updateOrderRules(
+    data: Pick<StoreSettings, 'ordersFollowPrints' | 'courierKeepsFee'>,
+    updatedByUserId: string,
+  ): Promise<StoreSettings> {
+    return this.prisma.storeSettings.update({
+      where: SINGLETON,
+      data: { ...data, updatedByUserId },
+    });
+  }
+
   updateQuotationEmail(
     data: Pick<
       StoreSettings,

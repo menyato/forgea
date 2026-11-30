@@ -34,6 +34,9 @@ export interface OrderSummary {
  * reports); order, request, quotation and lead figures by when they were created, over the
  * same UTC days.
  */
+/** How many of a period's sales its page lists. */
+const SALES_SHOWN = 100;
+
 @Injectable()
 export class InsightsRepository {
   constructor(private readonly prisma: PrismaService) {}
@@ -105,6 +108,42 @@ export class InsightsRepository {
       JOIN accounts a ON a.id = l."accountId"
     `;
     return row!;
+  }
+
+  /** The period's entries with income in them, newest first. */
+  sales(range: DateRange) {
+    return this.prisma.journalEntry.findMany({
+      where: {
+        state: 'POSTED',
+        date: {
+          gte: new Date(`${range.from}T00:00:00Z`),
+          lte: new Date(`${range.to}T00:00:00Z`),
+        },
+        lines: { some: { account: { type: 'INCOME' } } },
+      },
+      orderBy: [{ date: 'desc' }, { createdAt: 'desc' }],
+      take: SALES_SHOWN,
+      select: {
+        id: true,
+        type: true,
+        number: true,
+        date: true,
+        label: true,
+        orderId: true,
+        order: { select: { orderNumber: true, customerName: true } },
+        customer: { select: { name: true, email: true } },
+        lines: {
+          where: { account: { type: 'INCOME' } },
+          orderBy: { id: 'asc' },
+          select: {
+            label: true,
+            debit: true,
+            credit: true,
+            account: { select: { code: true, name: true } },
+          },
+        },
+      },
+    });
   }
 
   async orders(range: DateRange): Promise<OrderSummary> {

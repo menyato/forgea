@@ -1,16 +1,19 @@
-import { OrderStatus } from '@forgea/types';
+import { OrderCollect, OrderStatus } from '@forgea/types';
 import { Type } from 'class-transformer';
 import {
   ArrayMaxSize,
   IsArray,
+  IsBoolean,
   IsIn,
   IsOptional,
   IsString,
   IsUUID,
+  Matches,
   MaxLength,
+  ValidateIf,
   ValidateNested,
 } from 'class-validator';
-import { STATUS_NOTE_MAX_LENGTH } from './constants.js';
+import { MONEY_PATTERN, STATUS_NOTE_MAX_LENGTH } from './constants.js';
 import { Trim } from './email.js';
 import { CursorPageQuery } from './pagination.dto.js';
 
@@ -29,6 +32,22 @@ export class ChangeOrderStatusDto {
   @IsOptional()
   @IsIn(Object.values(OrderStatus))
   expectedStatus?: OrderStatus;
+}
+
+/** What the courier does with an order's money, as the studio decides it. */
+export class OrderCourierDto {
+  @IsIn(Object.values(OrderCollect))
+  collect!: OrderCollect;
+
+  /** What to collect, with AMOUNT only. */
+  @ValidateIf((o: OrderCourierDto) => o.collect === OrderCollect.AMOUNT)
+  @Matches(MONEY_PATTERN, { message: 'Enter an amount, e.g. 25.00' })
+  amount?: string;
+
+  /** Whether the delivery company keeps the delivery fee; left out: the settings decide. */
+  @IsOptional()
+  @IsBoolean()
+  keepsFee?: boolean;
 }
 
 /** "My Orders": newest first, paged. */

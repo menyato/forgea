@@ -12,6 +12,7 @@ import { UsersModule } from '../users/users.module.js';
 import { OffersModule } from '../offers/offers.module.js';
 import { CheckoutService } from './checkout.service.js';
 import { CustomerOrdersService } from './customer-orders.service.js';
+import { OrderFollowsPrints } from './order-follows-prints.js';
 import { OrderFilamentsService } from './order-filaments.service.js';
 import { OrderRemoval } from './order-removal.service.js';
 import { OrderStatusService } from './order-status.service.js';
@@ -44,6 +45,7 @@ import { ReorderService } from './reorder.service.js';
     ReorderService,
     OrderRemoval,
     OrderFilamentsService,
+    OrderFollowsPrints,
   ],
   // Custom requests place an order when their quote is accepted.
   // Quotations: a confirmed one cancelled cancels its order too.

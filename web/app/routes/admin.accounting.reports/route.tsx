@@ -4,7 +4,7 @@ import type {
   ProfitAndLoss,
   ReportLine,
 } from '@forgea/types';
-import { Form, useSearchParams } from 'react-router';
+import { Form, Link, useSearchParams } from 'react-router';
 import { Money } from '~/components/money';
 import { buttonClass } from '~/components/ui/button';
 import { Field } from '~/components/ui/field';
@@ -95,6 +95,15 @@ export default function Reports({ loaderData }: Route.ComponentProps) {
       <div className="grid gap-6 lg:grid-cols-2">
         {pnl && (
           <Panel title={`Profit and loss, ${pnl.from} to ${pnl.to}`}>
+            <p className="text-sm text-text-muted">
+              Sales count once invoiced, paid or not.{' '}
+              <Link
+                to={`/admin/insights?from=${pnl.from}&to=${pnl.to}#sales`}
+                className="underline"
+              >
+                See each sale
+              </Link>
+            </p>
             <p className="text-sm font-semibold">Income</p>
             <Lines lines={pnl.income} />
             <Total label="Total income" amount={pnl.totalIncome} />

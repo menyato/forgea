@@ -47,12 +47,15 @@ export function Sheet({
   label,
   children,
   footer,
+  tight = false,
 }: {
   settings: DocumentSettings;
   paper: Paper;
   label: string;
   children: ReactNode;
   footer?: ReactNode;
+  /** A small paper that must fit one page: less room above the foot. */
+  tight?: boolean;
 }) {
   const { width, height, margin } = PAPERS[paper];
   const { look } = settings;
@@ -95,7 +98,11 @@ export function Sheet({
                 style={{ minHeight: `${height - 2 * margin - 1}mm` }}
               >
                 {children}
-                {footer && <div className="mt-auto pt-[2em]">{footer}</div>}
+                {footer && (
+                  <div className={`mt-auto ${tight ? '' : 'pt-[2em]'}`}>
+                    {footer}
+                  </div>
+                )}
               </div>
             </td>
           </tr>
@@ -154,9 +161,11 @@ export function SheetHeader({
         </div>
       )}
       <div className="text-[0.85em] text-[var(--forgea-color-text-muted)]">
-        <p className="font-display text-[1.15em] font-bold text-[var(--forgea-color-text)]">
-          {business.name}
-        </p>
+        {business.name && (
+          <p className="font-display text-[1.15em] font-bold text-[var(--forgea-color-text)]">
+            {business.name}
+          </p>
+        )}
         {business.tagline && <p>{business.tagline}</p>}
         {business.address && (
           <p className="whitespace-pre-line">{business.address}</p>

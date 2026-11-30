@@ -1,9 +1,10 @@
 import { describe, expect, it } from 'vitest';
-import { OrderStatus } from './generated/prisma/enums.js';
+import { OrderStatus, PrintJobStatus } from './generated/prisma/enums.js';
 import {
   canChangeOrderStatus,
   ORDER_STATUS_FLOW,
   ORDER_STATUS_LABELS,
+  printProgress,
 } from './order-status.js';
 
 describe('order status flow', () => {
@@ -47,5 +48,31 @@ describe('order status flow', () => {
         OrderStatus.IN_PRODUCTION,
       ),
     ).toBe(false);
+  });
+});
+
+describe("an order's printing", () => {
+  const lines = [{ id: 'a', quantity: 2 }];
+  const run = (
+    status: PrintJobStatus,
+    goodPieces: number | null = null,
+    reprinted = false,
+    itemId: string | null = 'a',
+  ) => ({ itemId, status, goodPieces, reprinted });
+
+  it('is complete once every line has its pieces and nothing waits', () => {
+    const { DONE, QUEUED, PRINTING, FAILED, CANCELLED } = PrintJobStatus;
+    const complete = (...runs: ReturnType<typeof run>[]) =>
+      printProgress(lines, runs).complete;
+    expect(complete()).toBe(false);
+    expect(complete(run(PRINTING))).toBe(false);
+    expect(complete(run(DONE, 1))).toBe(false);
+    expect(complete(run(DONE, 2))).toBe(true);
+    expect(complete(run(DONE, 1), run(DONE, 1))).toBe(true);
+    expect(complete(run(DONE, 2), run(QUEUED, null, false, null))).toBe(false);
+    // A failure counts until it is printed again; a cancelled run never.
+    expect(complete(run(DONE, 2), run(FAILED))).toBe(false);
+    expect(complete(run(FAILED, null, true), run(DONE, 2))).toBe(true);
+    expect(complete(run(CANCELLED), run(DONE, 2))).toBe(true);
   });
 });

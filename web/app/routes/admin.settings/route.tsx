@@ -1,4 +1,5 @@
 import {
+  type OrderRules,
   QUOTATION_EMAIL_DEFAULTS,
   type QuotationEmailSettings,
   type StoreSettings,
@@ -6,6 +7,7 @@ import {
 import {
   UpdateQuotationEmailDto,
   DeliveryAreasDto,
+  OrderRulesDto,
   UpdateRequestSettingsDto,
   UpdateStoreSettingsDto,
 } from '@forgea/validation';
@@ -25,13 +27,17 @@ import type { Route } from './+types/route';
 
 export async function loader({ context }: Route.LoaderArgs) {
   const api = context.get(apiContext);
-  const [r, email] = await Promise.all([
+  const [r, email, rules] = await Promise.all([
     api.get<StoreSettings>('/store-settings'),
     api.get<QuotationEmailSettings>('/store-settings/quotation-email'),
+    api.get<OrderRules>('/store-settings/orders'),
   ]);
   if (!r.ok) throw new Response(r.message, { status: r.status });
   return {
     settings: r.data,
+    rules: rules.ok
+      ? rules.data
+      : { ordersFollowPrints: true, courierKeepsFee: false },
     email: email.ok
       ? email.data
       : { subject: null, intro: null, closing: null },
@@ -50,6 +56,16 @@ export async function action({ request, context }: Route.ActionArgs) {
       },
       (dto) =>
         context.get(apiContext).put('/store-settings/quotation-email', dto),
+    );
+  }
+  if (form.get('intent') === 'orders') {
+    return save(
+      OrderRulesDto,
+      {
+        ordersFollowPrints: checked(form, 'ordersFollowPrints'),
+        courierKeepsFee: checked(form, 'courierKeepsFee'),
+      },
+      (dto) => context.get(apiContext).put('/store-settings/orders', dto),
     );
   }
   if (form.get('intent') === 'areas') {
@@ -141,6 +157,7 @@ export default function Settings({ loaderData }: Route.ComponentProps) {
         </fetcher.Form>
       </Panel>
       <DeliveryAreas areas={settings.deliveryAreas} />
+      <OrderRulesForm rules={loaderData.rules} />
       <RequestRules settings={settings} />
       <QuotationEmail email={loaderData.email} />
     </>
@@ -171,6 +188,35 @@ function DeliveryAreas({ areas }: { areas: string[] }) {
           Save the areas
         </Button>
         <SaveStatus state={fetcher.state} result={fetcher.data} />
+      </fetcher.Form>
+    </Panel>
+  );
+}
+
+function OrderRulesForm({ rules }: { rules: OrderRules }) {
+  const fetcher = useFetcher<SaveResult>();
+  return (
+    <Panel title="Orders and delivery" className="mt-6">
+      <fetcher.Form method="post" className="grid max-w-xl gap-4">
+        <input type="hidden" name="intent" value="orders" />
+        <CheckboxField
+          label="Orders follow their prints"
+          name="ordersFollowPrints"
+          defaultChecked={rules.ordersFollowPrints}
+          hint="A confirmed order goes into production when its first run starts printing, and becomes ready when the last one is done; the customer is told, as when you press the button yourself. Off: you move each order yourself."
+        />
+        <CheckboxField
+          label="The delivery company keeps the delivery fee"
+          name="courierKeepsFee"
+          defaultChecked={rules.courierKeepsFee}
+          hint="What each new delivery starts with; change it on any order. Kept by them, the fee is booked as a delivery cost when the order is delivered."
+        />
+        <div className="flex items-center gap-3">
+          <Button type="submit" disabled={fetcher.state !== 'idle'}>
+            Save orders and delivery
+          </Button>
+          <SaveStatus state={fetcher.state} result={fetcher.data} />
+        </div>
       </fetcher.Form>
     </Panel>
   );

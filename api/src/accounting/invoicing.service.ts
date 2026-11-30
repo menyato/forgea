@@ -24,8 +24,8 @@ import {
   EntryType,
   InvoiceKind,
   OrderStatus,
-  PaymentMethod,
 } from '../generated/prisma/enums.js';
+import { courierMoney, paidOn } from './courier.js';
 import { InvoiceListRepository } from './invoice-list.repository.js';
 import { paymentState, splitTaxIncluded, type Amount } from './ledger-math.js';
 import { Ledger, type NewLine } from './ledger.service.js';
@@ -133,15 +133,17 @@ export class Invoicing {
         const order = await this.prisma.order.findUniqueOrThrow({
           where: { id: orderId },
         });
-        // Cash on delivery: the courier collected the rest.
-        if (
-          order.paymentMethod === PaymentMethod.COD &&
-          D(invoice.residual).gt(0)
-        ) {
+        // What the studio said the courier collects (cash on delivery: the rest).
+        const collected = Prisma.Decimal.min(
+          courierMoney(order, paidOn(await this.forOrder(orderId)), false)
+            .collect,
+          invoice.residual,
+        );
+        if (collected.gt(0)) {
           await this.recordPayment(
             {
               invoiceId: invoice.id,
-              amount: invoice.residual,
+              amount: collected.toFixed(2),
               method: 'CASH',
               date: today().toISOString().slice(0, 10),
             },
@@ -154,6 +156,55 @@ export class Invoicing {
       // create it by hand (e.g. after moving the lock date).
       this.logger.warn(
         `Invoicing for order ${orderId} after ${to}: ${String(error)}`,
+      );
+    }
+  }
+
+  /**
+   * The delivery company kept the delivery fee of a delivered order: a delivery cost, out of
+   * the cash box (it handed over that much less). Never blocks; without an account for it
+   * nothing is booked.
+   */
+  async courierFee(
+    orderId: string,
+    keepsByDefault: boolean,
+    actorId: string,
+  ): Promise<void> {
+    try {
+      const [order, settings] = await Promise.all([
+        this.prisma.order.findUniqueOrThrow({ where: { id: orderId } }),
+        this.prisma.accountingSettings.findUniqueOrThrow({
+          where: { id: 1 },
+          select: {
+            courierAccountId: true,
+            cashJournal: { select: { id: true, defaultAccountId: true } },
+          },
+        }),
+      ]);
+      const { keeps } = courierMoney(order, D(0), keepsByDefault);
+      if (D(keeps).isZero() || !settings.courierAccountId) return;
+      const label = `Delivery fee kept by the delivery company, ${order.orderNumber}`;
+      await this.ledger.post(
+        {
+          type: EntryType.ENTRY,
+          journalId: settings.cashJournal.id,
+          date: today(),
+          label,
+          orderId,
+          lines: [
+            { accountId: settings.courierAccountId, label, debit: keeps },
+            {
+              accountId: settings.cashJournal.defaultAccountId,
+              label,
+              credit: keeps,
+            },
+          ],
+        },
+        actorId,
+      );
+    } catch (error) {
+      this.logger.warn(
+        `The delivery fee of order ${orderId}: ${String(error)}`,
       );
     }
   }

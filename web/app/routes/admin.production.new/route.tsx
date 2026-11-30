@@ -27,9 +27,9 @@ export async function loader({ url, context }: Route.LoaderArgs) {
   const api = context.get(apiContext);
   const chosen = url.searchParams.get('order');
   const [orders, choices, order] = await Promise.all([
-    // Only orders being produced, however old: print runs are made for those.
+    // Orders being produced, or ready (something printed again), however old.
     api.get<Page<OrderListItem>>(
-      '/orders?limit=100&statuses=CONFIRMED,IN_PRODUCTION',
+      '/orders?limit=100&statuses=CONFIRMED,IN_PRODUCTION,READY',
     ),
     productionChoices(api),
     chosen && /^[0-9a-f-]{36}$/.test(chosen)

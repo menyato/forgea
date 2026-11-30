@@ -34,6 +34,7 @@ model Account {
   asRush          AccountingSettings[] @relation("SettingsRush")
   asDeposit       AccountingSettings[] @relation("SettingsDeposit")
   asPurchases     AccountingSettings[] @relation("SettingsPurchases")
+  settingsCourier AccountingSettings[] @relation("SettingsCourier")
 
   @@map("accounts")
 }
@@ -231,6 +232,9 @@ model AccountingSettings {
   /// Where filament and material purchases are booked (an expense); null = not booked.
   purchasesAccountId     String?   @db.Uuid
   purchasesAccount       Account?  @relation("SettingsPurchases", fields: [purchasesAccountId], references: [id], onDelete: Restrict)
+  /// Where a delivery fee the delivery company keeps is booked (an expense); null = not booked.
+  courierAccountId       String?   @db.Uuid
+  courierAccount         Account?  @relation("SettingsCourier", fields: [courierAccountId], references: [id], onDelete: Restrict)
   /// The tax included in shop prices; null = no tax (the owner's decision, with their accountant).
   salesTaxId             String?   @db.Uuid
   salesTax               Tax?      @relation(fields: [salesTaxId], references: [id], onDelete: Restrict)

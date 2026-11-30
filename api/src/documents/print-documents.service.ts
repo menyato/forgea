@@ -7,14 +7,11 @@ import type {
   PrintParty,
   PrintReceipt,
 } from '@forgea/types';
+import { courierMoney, paidOn } from '../accounting/courier.js';
 import { Invoicing } from '../accounting/invoicing.service.js';
 import { studioDay } from '../common/studio-day.js';
 import { Prisma } from '../generated/prisma/client.js';
-import {
-  AccountType,
-  InvoiceKind,
-  PaymentMethod,
-} from '../generated/prisma/enums.js';
+import { AccountType, InvoiceKind } from '../generated/prisma/enums.js';
 import { StoreSettingsService } from '../store-settings/store-settings.service.js';
 import { DocumentSettingsService } from './document-settings.service.js';
 import {
@@ -99,14 +96,12 @@ export class PrintDocuments {
 
   async delivery(orderId: string): Promise<Printable<PrintDelivery>> {
     const o = await this.order(orderId);
-    // Cash on delivery: what nobody has paid yet. A transfer is never the courier's to collect.
-    const collect =
-      o.paymentMethod === PaymentMethod.COD
-        ? Prisma.Decimal.max(
-            0,
-            o.total.minus(paidOn(await this.invoicing.forOrder(orderId))),
-          )
-        : D(0);
+    const [invoices, rules] = await Promise.all([
+      this.invoicing.forOrder(orderId),
+      this.store.orderRules(),
+    ]);
+    const courier = courierMoney(o, paidOn(invoices), rules.courierKeepsFee);
+    const collect = D(courier.collect);
     const currency = currencyOf(o, collect);
     return this.printable({
       orderNumber: o.orderNumber,
@@ -121,7 +116,10 @@ export class PrintDocuments {
       charges: chargesOf(o),
       total: o.total.toFixed(2),
       pieces: o.items.reduce((n, i) => n + i.quantity, 0),
-      collect: collect.toFixed(2),
+      collect: courier.collect,
+      collectState: courier.state,
+      keeps: courier.keeps,
+      toStudio: courier.toStudio,
       collectInCurrency:
         currency && collect.gt(0)
           ? { code: currency.code, amount: currency.total }
@@ -173,15 +171,6 @@ function chargesOf(o: PrintOrderRow): { label: string; amount: string }[] {
   return lines
     .filter((l) => l.kind === 'rush-fee' || l.kind === 'delivery-fee')
     .map((l) => ({ label: l.label, amount: D(l.amount).toFixed(2) }));
-}
-
-/** What the customer has paid on an order: its invoices' settled part (credited ones aside). */
-function paidOn(invoices: readonly InvoiceListItem[]): Prisma.Decimal {
-  return invoices
-    .filter(
-      (i) => i.type === 'INVOICE' && i.state === 'POSTED' && !i.creditedBy,
-    )
-    .reduce((s, i) => s.plus(D(i.total).minus(i.residual)), D(0));
 }
 
 /** An amount in the order's currency, at its own rate (null: it is paid in dollars). */

@@ -107,7 +107,10 @@ export const DOCUMENT_WORDS = {
     packed: 'Packed',
     pieces: 'Pieces',
     collect: 'Collect on delivery',
-    nothingToCollect: 'Nothing to collect',
+    nothingToCollect: 'Paid: nothing to collect',
+    payLater: 'Nothing to collect: paid to us by transfer',
+    keeps: 'The delivery company keeps',
+    toStudio: 'To hand to Forgea',
     notes: 'Delivery notes',
     rush: 'Rush',
     preparedBy: 'Prepared by',
@@ -122,6 +125,9 @@ export const DOCUMENT_WORDS = {
     pieces: 'Pieces',
     collect: 'Collect',
     nothingToCollect: 'Paid: nothing to collect',
+    payLater: 'Nothing to collect',
+    keeps: 'Delivery keeps',
+    toStudio: 'To Forgea',
     notes: 'Notes',
     rush: 'Rush',
     handle: 'Handle with care',
@@ -165,6 +171,7 @@ export const DOCUMENT_PARTS = {
     prices: ['Prices', false],
     packed: ['A box to tick for each item', true],
     collect: ['What the courier collects', true],
+    share: ['What the delivery company keeps of it', true],
     notes: ["The customer's delivery notes", true],
     signature: ['Lines to sign', true],
     footer: ['Words at the bottom', true],
@@ -175,6 +182,7 @@ export const DOCUMENT_PARTS = {
     pieces: ['How many pieces', true],
     items: ['What is inside', true],
     collect: ['What the courier collects', true],
+    share: ['What the delivery company keeps of it', true],
     notes: ["The customer's delivery notes", true],
     handle: ['“Handle with care”', true],
     footer: ['Words at the bottom', false],
@@ -457,8 +465,13 @@ export interface PrintDelivery {
   charges: { label: string; amount: Money }[];
   total: Money;
   pieces: number;
-  /** Cash on delivery: what the courier collects ("0.00": nothing). */
+  /** What the courier collects, as the studio decided on the order ("0.00": nothing). */
   collect: Money;
+  /** PAID: nothing more to pay; LATER: what is due is paid to the studio, not the courier. */
+  collectState: 'COLLECT' | 'PAID' | 'LATER';
+  /** Of what is collected: the delivery company's fee it keeps, and what comes to the studio. */
+  keeps: Money;
+  toStudio: Money;
   /** The same in the currency they pay in. */
   collectInCurrency: { code: string; amount: string } | null;
 }

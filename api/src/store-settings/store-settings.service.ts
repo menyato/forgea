@@ -1,8 +1,13 @@
 import { deliveryArea } from '@forgea/types';
 import { BadRequestException } from '@nestjs/common';
 import { Injectable } from '@nestjs/common';
-import type { QuotationEmailSettings, StoreSettings } from '@forgea/types';
 import type {
+  OrderRules,
+  QuotationEmailSettings,
+  StoreSettings,
+} from '@forgea/types';
+import type {
+  OrderRulesDto,
   UpdateQuotationEmailDto,
   UpdateRequestSettingsDto,
   UpdateStoreSettingsDto,
@@ -64,6 +69,26 @@ export class StoreSettingsService {
     return toView(await this.settings.updateRequestRules(dto, adminId));
   }
 
+  /** How orders follow their prints and the delivery fee's default. Never shown publicly. */
+  async orderRules(): Promise<OrderRules> {
+    return toRules(await this.settings.get());
+  }
+
+  async updateOrderRules(
+    dto: OrderRulesDto,
+    adminId: string,
+  ): Promise<OrderRules> {
+    return toRules(
+      await this.settings.updateOrderRules(
+        {
+          ordersFollowPrints: dto.ordersFollowPrints,
+          courierKeepsFee: dto.courierKeepsFee,
+        },
+        adminId,
+      ),
+    );
+  }
+
   /** The quotation email's own words (null: the standard wording). Never shown publicly. */
   async quotationEmail(): Promise<QuotationEmailSettings> {
     return toEmail(await this.settings.get());
@@ -86,6 +111,13 @@ export class StoreSettingsService {
       ),
     );
   }
+}
+
+function toRules(row: StoreSettingsRow): OrderRules {
+  return {
+    ordersFollowPrints: row.ordersFollowPrints,
+    courierKeepsFee: row.courierKeepsFee,
+  };
 }
 
 function toEmail(row: StoreSettingsRow): QuotationEmailSettings {

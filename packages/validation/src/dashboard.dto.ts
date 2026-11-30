@@ -175,6 +175,15 @@ export class UpdateRequestSettingsDto {
   autoQuoteSlicedFiles: boolean = true;
 }
 
+/** How orders move with their prints, and what the delivery company keeps. */
+export class OrderRulesDto {
+  @IsBoolean()
+  ordersFollowPrints!: boolean;
+
+  @IsBoolean()
+  courierKeepsFee!: boolean;
+}
+
 const TEAM_ROLES = [Role.STAFF, Role.DESIGNER, Role.ADMIN] as const;
 
 /** Adds a Workspace account to the team; they sign in with Google the first time. */

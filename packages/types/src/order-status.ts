@@ -1,4 +1,4 @@
-import { OrderStatus } from './generated/prisma/enums.js';
+import { OrderStatus, PrintJobStatus } from './generated/prisma/enums.js';
 
 /**
  * Which status may follow which. Enforced by the API when staff change an order, and used
@@ -22,6 +22,8 @@ export const ORDER_STATUS_FLOW: Readonly<
   [OrderStatus.READY]: [
     OrderStatus.OUT_FOR_DELIVERY,
     OrderStatus.DELIVERED,
+    // Something has to be printed again.
+    OrderStatus.IN_PRODUCTION,
     OrderStatus.CANCELLED,
   ],
   [OrderStatus.OUT_FOR_DELIVERY]: [OrderStatus.DELIVERED],
@@ -73,3 +75,49 @@ export const ORDER_STATUS_LABELS: Readonly<
     detail: 'This order was cancelled.',
   },
 };
+
+/** How far an order's printing is. */
+export interface PrintProgress {
+  /** Runs that count: every one not cancelled, nor failed and printed again. */
+  runs: number;
+  done: number;
+  /** One is, or was, on a printer. */
+  started: boolean;
+  /** Nothing left to print: every line has its good pieces, and no run waits or failed. */
+  complete: boolean;
+}
+
+/** One order's printing, from its lines and their runs. */
+export function printProgress(
+  lines: readonly { id: string; quantity: number }[],
+  runs: readonly {
+    itemId: string | null;
+    status: PrintJobStatus;
+    goodPieces: number | null;
+    reprinted: boolean;
+  }[],
+): PrintProgress {
+  const counted = runs.filter(
+    (r) =>
+      r.status !== PrintJobStatus.CANCELLED &&
+      !(r.status === PrintJobStatus.FAILED && r.reprinted),
+  );
+  const done = counted.filter((r) => r.status === PrintJobStatus.DONE);
+  return {
+    runs: counted.length,
+    done: done.length,
+    started:
+      done.length > 0 ||
+      counted.some((r) => r.status === PrintJobStatus.PRINTING),
+    complete:
+      done.length > 0 &&
+      done.length === counted.length &&
+      lines.every((l) => {
+        const own = done.filter((r) => r.itemId === l.id);
+        return (
+          own.length === 0 ||
+          own.reduce((n, r) => n + (r.goodPieces ?? 0), 0) >= l.quantity
+        );
+      }),
+  };
+}

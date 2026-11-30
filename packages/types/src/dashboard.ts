@@ -10,6 +10,27 @@ import type { Money } from './lists.js';
 import type { PriceLine } from './custom-requests.js';
 import type { DesignSummary } from './text-studio.js';
 
+/** What the studio decided the courier does with an order's money (PUT /orders/:id/courier). */
+export interface OrderCourier {
+  choice: import('./generated/prisma/enums.js').OrderCollect;
+  /** With AMOUNT only. */
+  amount: Money | null;
+  /** Still to be paid on the order. */
+  unpaid: Money;
+  /** What the courier collects ("0.00": nothing). */
+  collect: Money;
+  /** COLLECT: there is money to take; PAID: it is paid; LATER: they pay the studio otherwise. */
+  state: 'COLLECT' | 'PAID' | 'LATER';
+  /** The order's delivery fee. */
+  fee: Money;
+  /** Whether the delivery company keeps it: the order's own choice (null: the default). */
+  keepsFee: boolean | null;
+  keepsByDefault: boolean;
+  /** What the delivery company keeps, and what it hands to the studio. */
+  keeps: Money;
+  toStudio: Money;
+}
+
 /** GET /orders/:id — everything staff need to prepare, deliver and get paid for an order. */
 export interface StaffOrder {
   id: string;
@@ -65,6 +86,10 @@ export interface StaffOrder {
    * without permission to see invoices: the API leaves them out.
    */
   invoices: import('./crm.js').InvoiceListItem[] | null;
+  /** What the courier collects, and what of it the delivery company keeps. */
+  courier: OrderCourier;
+  /** How far its printing is. */
+  prints: import('./order-status.js').PrintProgress;
   /** When the order came from accepting a custom request's quote. */
   customRequestNumber: string | null;
   createdAt: string;

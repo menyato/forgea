@@ -32,6 +32,7 @@ export {
 } from './checkout.dto.js';
 export {
   ChangeOrderStatusDto,
+  OrderCourierDto,
   SaveOrderFilamentsDto,
   MyOrdersQuery,
   RemoveTestOrderDto,
@@ -58,6 +59,7 @@ export {
   UpdatePrintJobDto,
   UpdateQuotationEmailDto,
   UpdateRequestSettingsDto,
+  OrderRulesDto,
   UpdateTeamMemberDto,
   UserListQuery,
 } from './dashboard.dto.js';

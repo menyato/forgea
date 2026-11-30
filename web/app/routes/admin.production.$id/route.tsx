@@ -1,4 +1,5 @@
 import {
+  ORDER_STATUS_LABELS,
   PRINT_JOB_FLOW,
   PRINT_JOB_STATUS_LABELS,
   type PrintJobListItem,
@@ -188,6 +189,9 @@ export default function PrintJobPage({ loaderData }: Route.ComponentProps) {
                 {job.orderNumber}
               </Link>
               {job.item && ` · ${job.item.name}`}
+              <span className="block text-text-muted">
+                {ORDER_STATUS_LABELS[job.orderStatus].title}
+              </span>
             </dd>
             <dt className="text-text-muted">Pieces</dt>
             <dd>{job.quantity}</dd>

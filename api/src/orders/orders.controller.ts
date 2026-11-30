@@ -28,6 +28,7 @@ import {
   ChangeOrderStatusDto,
   CheckoutDto,
   MyOrdersQuery,
+  OrderCourierDto,
   OrderListQuery,
   RemoveTestOrderDto,
   SaveOrderFilamentsDto,
@@ -171,6 +172,18 @@ export class OrdersController {
     @CurrentUser() user: AuthenticatedUser,
   ): Promise<OrderFilaments> {
     return this.filaments.save(id, dto, user.id);
+  }
+
+  /** What the courier collects, and whether the delivery company keeps the fee. Audit-logged. */
+  @RequirePermission('orders.manage')
+  @Audit({ action: 'order.courier', targetType: 'Order' })
+  @Put(':id/courier')
+  async saveCourier(
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body() dto: OrderCourierDto,
+  ): Promise<{ saved: true }> {
+    await this.orders.saveCourier(id, dto);
+    return { saved: true };
   }
 
   /** Staff move an order along its status flow. Audit-logged; history written by the database. */

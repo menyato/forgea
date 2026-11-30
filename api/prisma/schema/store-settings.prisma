@@ -22,6 +22,12 @@ model StoreSettings {
   /// A customer's sliced 3MF (the slicer's own grams and time) is quoted at once at its exact
   /// price, so they can order straight away; off: the studio quotes every request.
   autoQuoteSlicedFiles    Boolean  @default(true)
+  // Orders.
+  /// Orders follow their print runs: in production when the first starts printing, ready when
+  /// all of it is printed (the customer hears of it, as when the team marks it).
+  ordersFollowPrints      Boolean  @default(true)
+  /// Whether the delivery company keeps the delivery fee, unless an order says otherwise.
+  courierKeepsFee         Boolean  @default(false)
   // The quotation email in the owner's words; empty means the standard wording
   // (QUOTATION_EMAIL_DEFAULTS in @forgea/types). {name}, {number}, {total} and {validUntil} are
   // filled in; the lines, sizes and totals always follow the introduction.

@@ -14,6 +14,14 @@ export interface RequestSettings {
   autoQuoteSlicedFiles: boolean;
 }
 
+/** How orders move and what the delivery company keeps (GET /store-settings/orders). */
+export interface OrderRules {
+  /** In production when a print run starts, ready when everything is printed. */
+  ordersFollowPrints: boolean;
+  /** The delivery company keeps the delivery fee, unless an order says otherwise. */
+  courierKeepsFee: boolean;
+}
+
 /** Shop-wide settings (GET /store-settings), editable by the admin. */
 export interface StoreSettings {
   transferPhone: string;

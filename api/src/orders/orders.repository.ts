@@ -13,27 +13,45 @@ import { PrismaService } from '../database/prisma.service.js';
 import { type Order, Prisma } from '../generated/prisma/client.js';
 import {
   CustomRequestStatus,
-  type OrderStatus,
+  OrderStatus,
   QuotationStatus,
 } from '../generated/prisma/enums.js';
 import { catchUpOrderSequences, nextOrderNumber } from './order-number.js';
 import { studioToday } from '../common/studio-day.js';
 
-/** How many of an order's lines its row in the staff's list names. */
-const LIST_ITEMS_SHOWN = 3;
-
 const withCustomer = {
   user: { select: { email: true } },
 } as const satisfies Prisma.OrderInclude;
-/** A row of the staff's list: who, and the first few things ordered with how many there are. */
+/** What an order's printing is measured from (printProgress). */
+const withPrints = {
+  printJobs: {
+    select: {
+      orderItemId: true,
+      status: true,
+      goodPieces: true,
+      _count: { select: { reprints: true } },
+    },
+  },
+} as const satisfies Prisma.OrderInclude;
+type PrintsRow = Prisma.OrderGetPayload<{ include: typeof withPrints }>;
+
+/** An order's runs, for printProgress. */
+export const runsOf = (o: Pick<PrintsRow, 'printJobs'>) =>
+  o.printJobs.map((j) => ({
+    itemId: j.orderItemId,
+    status: j.status,
+    goodPieces: j.goodPieces,
+    reprinted: j._count.reprints > 0,
+  }));
+
+/** A row of the staff's list: who, what, and how far its printing is. */
 const withListView = {
   ...withCustomer,
   items: {
-    select: { name: true, quantity: true },
+    select: { id: true, name: true, quantity: true },
     orderBy: { id: 'asc' },
-    take: LIST_ITEMS_SHOWN,
   },
-  _count: { select: { items: true } },
+  ...withPrints,
 } as const satisfies Prisma.OrderInclude;
 type OrderListRow = Prisma.OrderGetPayload<{
   include: typeof withListView;
@@ -82,6 +100,7 @@ const withStaffView = {
     include: { changedBy: { select: { email: true } } },
   },
   customRequest: { select: { requestNumber: true } },
+  ...withPrints,
 } as const satisfies Prisma.OrderInclude;
 export type StaffOrderRow = Prisma.OrderGetPayload<{
   include: typeof withStaffView;
@@ -332,6 +351,37 @@ export class OrdersRepository {
     return o
       ? { email: o.user.email, phone: o.phone, orderNumber: o.orderNumber }
       : null;
+  }
+
+  /** Its status, lines and print runs: whether it follows them. */
+  async printsOf(id: string) {
+    const o = await this.prisma.order.findUnique({
+      where: { id },
+      select: {
+        status: true,
+        items: { select: { id: true, quantity: true } },
+        ...withPrints,
+      },
+    });
+    return o && { status: o.status, lines: o.items, runs: runsOf(o) };
+  }
+
+  /** Saves the studio's decision on what the courier does; false once the order is closed. */
+  async saveCourier(
+    id: string,
+    data: Pick<
+      Prisma.OrderUncheckedUpdateManyInput,
+      'collect' | 'collectAmount' | 'courierKeepsFee'
+    >,
+  ): Promise<boolean> {
+    const { count } = await this.prisma.order.updateMany({
+      where: {
+        id,
+        status: { notIn: [OrderStatus.DELIVERED, OrderStatus.CANCELLED] },
+      },
+      data,
+    });
+    return count === 1;
   }
 
   findStatus(

@@ -223,6 +223,22 @@ export interface InsightsMaterial {
   needsRestock: boolean;
 }
 
+/** One sale (or credit note) the revenue of a period is made of, from the books. */
+export interface InsightsSale {
+  entryId: string;
+  /** An invoice or credit note has its own page; other entries are in the books. */
+  invoice: boolean;
+  number: string;
+  date: string;
+  customer: string | null;
+  order: { id: string; number: string } | null;
+  /** What was sold and for how much (taxes excluded; a credit note's are negative). */
+  lines: { account: string; label: string; amount: Money }[];
+  amount: Money;
+  /** Still owed on it today (a credited invoice owes nothing). */
+  owed: Money;
+}
+
 /** GET /insights?from=&to= */
 export interface BusinessInsights {
   range: DateRange;
@@ -230,6 +246,8 @@ export interface BusinessInsights {
   granularity: InsightsGranularity;
   current: InsightsTotals;
   before: InsightsTotals;
+  /** What the revenue is made of, newest first (the books' income lines). */
+  sales: InsightsSale[];
   /** The current period's expenses by account. */
   expenses: ReportLine[];
   series: InsightsSeriesPoint[];

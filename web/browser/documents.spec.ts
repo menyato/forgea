@@ -53,6 +53,9 @@ test('an order is printed: delivery note, label, invoice and receipt, as the own
   await shopper.getByLabel('Phone').fill('70 123 456');
   await shopper.getByLabel('Delivery area').selectOption('Beirut');
   await shopper.getByLabel('Street, building, floor').fill('Cedar street 4');
+  await shopper
+    .getByLabel('Directions for the courier (optional)')
+    .fill('Second floor, call before you come up');
   await shopper.getByLabel('Cash on delivery').check();
   await shopper.getByRole('button', { name: 'Place order' }).click();
   await expect(shopper.getByText('Order placed')).toBeVisible();
@@ -97,6 +100,40 @@ test('an order is printed: delivery note, label, invoice and receipt, as the own
     await page.getByLabel('Paper', { exact: true }).selectOption(paper);
     expect(await pages(page, `label-${paper}`)).toBeLessThanOrEqual(2);
   }
+
+  // The studio decides what the courier collects and who keeps the fee: the papers follow.
+  await page.getByRole('link', { name: 'What to collect' }).click();
+  const money = page.getByRole('region', { name: 'Delivery money' });
+  await expect(money.getByText(/The courier collects \$/)).toBeVisible();
+  const decide = async (what: string, keeps: string) => {
+    await money.getByLabel('What to collect').selectOption({ label: what });
+    if (what.startsWith('Collect'))
+      await money.getByLabel('Amount to collect (USD)').fill('12.00');
+    await money.getByLabel(/^Who keeps the/).selectOption({ label: keeps });
+    await money.getByRole('button', { name: 'Save' }).click();
+  };
+  await decide('Collect this amount…', 'The delivery company');
+  await expect(money.getByText('The courier collects $12.00')).toBeVisible();
+  await expect(money.getByText(/The delivery company keeps/)).toBeVisible();
+  await print.getByRole('link', { name: 'Delivery note' }).click();
+  for (const text of [
+    '$12.00',
+    'The delivery company keeps',
+    'To hand to Forgea',
+  ])
+    await expect(note.getByText(text).first()).toBeVisible();
+  expect(await pages(page, 'delivery-share')).toBe(1);
+  await page.getByRole('link', { name: 'Parcel label' }).click();
+  await expect(page.getByRole('article')).toContainText('To Forgea');
+  expect(await pages(page, 'label-share')).toBe(1);
+  await page.goto(orderPage);
+  await decide('Already paid: nothing to collect', 'Forgea');
+  await expect(
+    money.getByText('Paid: nothing to collect', { exact: true }),
+  ).toBeVisible();
+  await print.getByRole('link', { name: 'Delivery note' }).click();
+  await expect(note.getByText('Paid: nothing to collect')).toBeVisible();
+  await page.goto(orderPage);
 
   // Before its invoice, a proforma; then the invoice, paid, with its receipt.
   await page.goto(orderPage);

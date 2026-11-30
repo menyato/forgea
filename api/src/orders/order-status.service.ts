@@ -14,6 +14,7 @@ import { Invoicing } from '../accounting/invoicing.service.js';
 import { Notifications } from '../mail/notifications.service.js';
 import { PrintJobsService } from '../print-jobs/print-jobs.service.js';
 import { OrderStock } from '../stock/order-stock.service.js';
+import { StoreSettingsService } from '../store-settings/store-settings.service.js';
 import { OrderFilamentsService } from './order-filaments.service.js';
 import { OrdersRepository } from './orders.repository.js';
 
@@ -36,6 +37,7 @@ export class OrderStatusService {
     private readonly stock: OrderStock,
     private readonly printJobs: PrintJobsService,
     private readonly filaments: OrderFilamentsService,
+    private readonly store: StoreSettingsService,
   ) {}
 
   async change(
@@ -71,14 +73,15 @@ export class OrderStatusService {
         ? { depositPaid: true }
         : {};
 
+    // Back from ready: something is printed again. Its filament was taken the first time, and
+    // the customer, told it is ready, hears from the studio itself.
+    const again =
+      to === OrderStatus.IN_PRODUCTION && order.status === OrderStatus.READY;
+    const starts = to === OrderStatus.IN_PRODUCTION && !again;
     // A 3MF line goes into production only once each colour of its file has its reel.
-    if (to === OrderStatus.IN_PRODUCTION)
-      await this.filaments.requireComplete(orderId);
+    if (starts) await this.filaments.requireComplete(orderId);
     // Going into production takes the order's filament out of stock, with the status change.
-    const stock =
-      to === OrderStatus.IN_PRODUCTION
-        ? await this.stock.plan(orderId, actorUserId)
-        : null;
+    const stock = starts ? await this.stock.plan(orderId, actorUserId) : null;
     const changed = await this.orders.changeStatus(
       orderId,
       order.status,
@@ -117,13 +120,18 @@ export class OrderStatusService {
       );
     // The invoices and payments that follow (deposit received, delivered); never blocks this.
     // Going into production: a print job for each line (never blocks the change).
-    if (to === OrderStatus.IN_PRODUCTION)
-      await this.printJobs.createForOrder(orderId);
+    if (starts) await this.printJobs.createForOrder(orderId);
     // Cancelled runs come off the studio's calendar (never blocks).
     if (to === OrderStatus.CANCELLED)
       await this.printJobs.unscheduleCancelled(orderId);
     await this.invoicing.onOrderStatus(orderId, order.status, to, actorUserId);
-    const contact = await this.orders.contactOf(orderId);
+    if (to === OrderStatus.DELIVERED)
+      await this.invoicing.courierFee(
+        orderId,
+        (await this.store.orderRules()).courierKeepsFee,
+        actorUserId,
+      );
+    const contact = again ? null : await this.orders.contactOf(orderId);
     if (contact) {
       this.notifications.send('orderStatus', {
         to: contact.email,

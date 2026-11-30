@@ -15,6 +15,15 @@ enum PaymentMethod {
   TRANSFER
 }
 
+/// What the courier collects for an order, as the studio decided on it. AUTO: cash on delivery
+/// collects what is still unpaid, a transfer nothing.
+enum OrderCollect {
+  AUTO
+  PAID
+  NOTHING
+  AMOUNT
+}
+
 /// Every order belongs to a customer account (browsing and the cart need no account).
 /// `status` is the latest OrderStatusHistory row; a database trigger writes that history
 /// row on every insert and status change.
@@ -49,6 +58,12 @@ model Order {
   /// 50% of custom/quote items; 0 when the order has none.
   depositRequired Decimal @default(0) @db.Decimal(12, 2)
   depositPaid     Boolean @default(false)
+
+  /// What the courier collects (the amount with AMOUNT only), and whether the delivery company
+  /// keeps the delivery fee out of it (null: as the store's settings say).
+  collect         OrderCollect @default(AUTO)
+  collectAmount   Decimal?     @db.Decimal(12, 2)
+  courierKeepsFee Boolean?
 
   /// The currency the customer pays in, and the rate used at checkout (1 for USD).
   currencyCode      String   @default("USD") @db.Char(3)

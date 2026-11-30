@@ -66,6 +66,9 @@ export function samples(
     total: '69.00',
     pieces: 11,
     collect: '35.00',
+    collectState: 'COLLECT',
+    keeps: '5.00',
+    toStudio: '30.00',
     collectInCurrency: null,
   };
   return {

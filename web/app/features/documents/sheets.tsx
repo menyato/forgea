@@ -5,6 +5,7 @@ import {
   type DocumentWord,
   dollarsInWords,
   type Paper,
+  PAPERS,
   PAYMENT_METHOD_LABELS,
   type Printable,
   type PrintDelivery,
@@ -365,7 +366,22 @@ export function DeliverySheet({ p, paper }: SheetProps<PrintDelivery>) {
                         )
                       : null,
                   }
-                : { label: w('nothingToCollect'), amount: usd('0.00') }
+                : {
+                    label: w(
+                      d.collectState === 'LATER'
+                        ? 'payLater'
+                        : 'nothingToCollect',
+                    ),
+                    amount: usd('0.00'),
+                  }
+            }
+            after={
+              on('share') && Number(d.collect) > 0 && Number(d.keeps) > 0
+                ? [
+                    { label: w('keeps'), amount: usd(d.keeps) },
+                    { label: w('toStudio'), amount: usd(d.toStudio) },
+                  ]
+                : []
             }
           />
         )}
@@ -387,6 +403,7 @@ export function LabelSheet({ p, paper }: SheetProps<PrintDelivery>) {
         look: { ...look, logoAlign: 'center' },
       }}
       paper={paper}
+      tight
       label={`${w('deliverTo')} ${d.customer.name}`}
       footer={
         <>
@@ -408,9 +425,21 @@ export function LabelSheet({ p, paper }: SheetProps<PrintDelivery>) {
           ...p,
           settings: {
             ...settings,
+            // Room for the address and what to collect: a smaller logo, which says the name.
+            look: {
+              ...look,
+              logoWidthMm: Math.min(
+                look.logoWidthMm,
+                PAPERS[paper].width * 0.38,
+              ),
+            },
             // Who it comes from is said once, below the address.
             business: on('from')
-              ? business
+              ? {
+                  ...business,
+                  tagline: '',
+                  name: look.logo === 'full' ? '' : business.name,
+                }
               : {
                   name: '',
                   tagline: '',
@@ -476,11 +505,30 @@ export function LabelSheet({ p, paper }: SheetProps<PrintDelivery>) {
                   )}
                 </>
               ) : (
-                <p className="font-semibold">{w('nothingToCollect')}</p>
+                <p className="font-semibold">
+                  {w(
+                    d.collectState === 'LATER'
+                      ? 'payLater'
+                      : 'nothingToCollect',
+                  )}
+                </p>
               )}
             </section>
           )}
         </div>
+        {on('collect') &&
+          on('share') &&
+          Number(d.collect) > 0 &&
+          Number(d.keeps) > 0 && (
+            <p className="-mt-[0.4em] flex flex-wrap justify-between gap-x-[1em] text-[0.9em] leading-tight tabular-nums">
+              <span>
+                {w('keeps')} {usd(d.keeps)}
+              </span>
+              <span className="font-semibold">
+                {w('toStudio')} {usd(d.toStudio)}
+              </span>
+            </p>
+          )}
         {on('from') && (
           <p className="sr-only">
             {w('from')}: {business.name} {business.phone || store.phone}

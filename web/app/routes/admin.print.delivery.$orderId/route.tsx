@@ -31,7 +31,10 @@ export default function PrintDeliveryPage({
       title={`Print the delivery note of ${p.document.orderNumber}`}
       paper={p.settings.forms.DELIVERY.paper}
       back={{ to: `/admin/orders/${orderId}`, label: 'Back to the order' }}
-      also={[{ to: `/admin/print/label/${orderId}`, label: 'Parcel label' }]}
+      also={[
+        { to: `/admin/print/label/${orderId}`, label: 'Parcel label' },
+        { to: `/admin/orders/${orderId}#courier`, label: 'What to collect' },
+      ]}
     >
       {(paper) => <DeliverySheet p={p} paper={paper} />}
     </PrintPage>

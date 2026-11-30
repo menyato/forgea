@@ -15,6 +15,7 @@ import {
 } from '@forgea/types';
 import {
   ChangeOrderStatusDto,
+  OrderCourierDto,
   RecordPaymentDto,
   RemoveTestOrderDto,
   SaveOrderFilamentsDto,
@@ -34,6 +35,7 @@ import { relatedOf } from '~/features/admin/related.server';
 import { apiContext } from '~/lib/request.server';
 import { studioDateTime } from '~/lib/studio-time';
 import type { Route } from './+types/route';
+import { CourierPanel } from './courier-panel';
 import { PrintPanel } from './print-panel';
 import { InvoicesPanel } from './invoices-panel';
 import { OrderFigures } from './order-figures';
@@ -169,6 +171,18 @@ export async function action({ request, params, context }: Route.ActionArgs) {
       ? data<SaveResult>({ ok: true })
       : data<SaveResult>({ error: r.message }, { status: r.status });
   }
+  if (intent === 'courier') {
+    const keeps = form.get('keepsFee');
+    return save(
+      OrderCourierDto,
+      {
+        collect: text(form, 'collect'),
+        amount: text(form, 'amount'),
+        ...(keeps === null ? {} : { keepsFee: keeps === 'yes' }),
+      },
+      (dto) => api.put(`/orders/${encodeURIComponent(params.id)}/courier`, dto),
+    );
+  }
   if (intent === 'payment') {
     return save(
       RecordPaymentDto,
@@ -287,6 +301,9 @@ export default function OrderPage({ loaderData }: Route.ComponentProps) {
   const { order: o } = loaderData;
   const fetcher = useFetcher<SaveResult>();
   const can = useCan();
+  // From ready, production is a step back: something is printed again.
+  const backToPrint = (s: OrderStatus) =>
+    o.status === OrderStatus.READY && s === OrderStatus.IN_PRODUCTION;
   const waitingForDeposit = o.status === OrderStatus.AWAITING_DEPOSIT;
 
   return (
@@ -573,6 +590,20 @@ export default function OrderPage({ loaderData }: Route.ComponentProps) {
               // Keyed by status: once a step is saved its note is cleared, never sent with the next.
               <fetcher.Form key={o.status} method="post" className="grid gap-3">
                 <input type="hidden" name="expectedStatus" value={o.status} />
+                {o.status === OrderStatus.IN_PRODUCTION &&
+                  o.prints.runs > 0 && (
+                    <p
+                      className={`rounded-md border-l-4 bg-surface p-3 text-sm ${
+                        o.prints.complete
+                          ? 'border-success font-semibold'
+                          : 'border-border text-text-muted'
+                      }`}
+                    >
+                      {o.prints.complete
+                        ? 'Everything is printed: mark it as ready.'
+                        : `${o.prints.done} of ${o.prints.runs} print runs done`}
+                    </p>
+                  )}
                 <TextAreaField
                   label="Note for the customer (optional)"
                   name="note"
@@ -587,13 +618,17 @@ export default function OrderPage({ loaderData }: Route.ComponentProps) {
                     name="status"
                     value={s}
                     variant={
-                      s === OrderStatus.CANCELLED ? 'secondary' : 'primary'
+                      s === OrderStatus.CANCELLED || backToPrint(s)
+                        ? 'secondary'
+                        : 'primary'
                     }
                     disabled={fetcher.state !== 'idle'}
                   >
                     {waitingForDeposit && s === OrderStatus.CONFIRMED
                       ? 'Deposit received, confirm'
-                      : ACTION_LABELS[s]}
+                      : backToPrint(s)
+                        ? 'Back to production'
+                        : ACTION_LABELS[s]}
                   </Button>
                 ))}
                 <SaveStatus state={fetcher.state} result={fetcher.data} />
@@ -608,6 +643,13 @@ export default function OrderPage({ loaderData }: Route.ComponentProps) {
                 requestKey={loaderData.requestKey}
               />
             </div>
+          )}
+          {o.status !== OrderStatus.CANCELLED && (
+            <CourierPanel
+              key={`${o.courier.choice}:${o.courier.amount}:${o.courier.keepsFee}`}
+              order={o}
+              mayChange={can('orders.manage')}
+            />
           )}
           <PrintPanel order={o} payments={loaderData.payments} />
           <Panel title="History">
