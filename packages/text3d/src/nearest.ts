@@ -6,7 +6,7 @@ import {
 } from './outline.js';
 
 /** Whether a point is in one of the regions (and in none of its holes). */
-const inside = (p: Point, regions: readonly Region[]): boolean =>
+export const inside = (p: Point, regions: readonly Region[]): boolean =>
   regions.some(
     (r) =>
       pointInPolygon(p, r.outer) && !r.holes.some((h) => pointInPolygon(p, h)),
@@ -36,4 +36,20 @@ export function nearestIn(p: Point, regions: readonly Region[]): Point | null {
   };
   for (const r of regions) for (const c of [r.outer, ...r.holes]) along(c);
   return best;
+}
+
+/**
+ * Where a logo dragged to `p` goes: there, when it fits (`room`); to the nearest place it fits
+ * when that is close (`half` its size: it slides along an edge); else there all the same when
+ * a smaller one fits (`reach`: it is then made smaller); else the nearest place.
+ */
+export function draggedTo(
+  p: Point,
+  room: readonly Region[],
+  reach: readonly Region[],
+  half: number,
+): Point | null {
+  const q = nearestIn(p, room);
+  if (q && Math.hypot(q[0] - p[0], q[1] - p[1]) <= half) return q;
+  return inside(p, reach) ? p : (q ?? nearestIn(p, reach));
 }

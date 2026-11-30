@@ -599,6 +599,20 @@ describe('a logo the customer moves and sizes', () => {
     }
   });
 
+  it('goes into a spot where only a smaller one fits, made smaller there; what stands in front is kept clear', () => {
+    // A tall part stands before the middle of the board: 15 mm are free on its left.
+    const blocked = [[18, -5, 0, 90, -5, 0, 90, -5, 60, 18, -5, 60]];
+    const wall = { ...logo, placement: { ...board, blocked }, gapMm: 1 };
+    const spot = boxOf({ x: -41.5, y: 0, size: 20 }, [wall]);
+    expect(spot.min.x).toBeGreaterThanOrEqual(2 - 0.06);
+    expect(spot.max.x).toBeLessThanOrEqual(17.1);
+    expect((spot.min.x + spot.max.x) / 2).toBeCloseTo(8.5, 0);
+    expect(spot.max.z - spot.min.z).toBeGreaterThan(10);
+    const { movable } = editableSlots(fonts, [wall], {}, logos);
+    expect(movable[0]!.blocked).toHaveLength(1);
+    expect(movable[0]!.reach.length).toBeGreaterThan(0);
+  });
+
   it('keeps its gap from the name, which stays where the owner put it', () => {
     const still = buildSlots(fonts, [title], {}, logos)[0]!;
     // Listed before the name: it is still the logo that makes way.

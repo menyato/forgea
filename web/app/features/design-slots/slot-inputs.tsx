@@ -271,10 +271,23 @@ function LogoPlace({
       label={label}
       piece={m}
       place={{ hex: undefined, regions: m.face }}
-      around={painted(m.others)}
+      around={[
+        // What stands in front of it: seen, and kept clear of.
+        ...(m.blocked.length
+          ? [{ hex: 'var(--forgea-color-border)', regions: m.blocked }]
+          : []),
+        ...painted(m.others),
+      ]}
       shape={painted(m.shape)}
       at={m.at}
       room={m.room}
+      reach={m.reach}
+      half={m.half}
+      stays={
+        m.blocked.length
+          ? 'It stays on its place, clear of the parts in front of it (grey); in a tight spot it is made smaller.'
+          : 'It stays inside its place.'
+      }
       size={m.at.size}
       min={SLOT_LIMITS.minHeightMm}
       max={m.maxSize}

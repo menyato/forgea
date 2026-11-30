@@ -1,6 +1,6 @@
 import type { Region } from './outline.js';
 
-export { nearestIn } from './nearest.js';
+export { draggedTo, nearestIn } from './nearest.js';
 
 /**
  * A personalised piece, as the customer designs it and as the studio prints it. This module

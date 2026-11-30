@@ -1,4 +1,4 @@
-import { nearestIn, type Region } from '@forgea/text3d/design';
+import { draggedTo, type Region } from '@forgea/text3d/design';
 import { useEffect, useRef, useState } from 'react';
 import { boxOf, mmAt, pathOf, round1 } from './flat';
 import { ResizeHandles } from './resize-handles';
@@ -28,6 +28,8 @@ export function PlaceLogo({
   shape,
   at: made,
   room,
+  reach = [],
+  half = Infinity,
   size: madeSize,
   min,
   max,
@@ -49,6 +51,9 @@ export function PlaceLogo({
   shape: readonly Painted[];
   at: { x: number; y: number };
   room: readonly Region[];
+  /** Where a smaller one fits, and how far it slides before it is made smaller (`draggedTo`). */
+  reach?: readonly Region[];
+  half?: number;
   size: number;
   min: number;
   max: number;
@@ -93,7 +98,7 @@ export function PlaceLogo({
   const middle = (bounds.minX + bounds.maxX) / 2;
   // While it is sized (and until it is made), what is drawn stays inside its place too.
   const drawn = (c: { x: number; y: number }) => {
-    if (place.hex || scale === 1) return c;
+    if (place.hex) return c;
     const inside = (v: number, lo: number, hi: number, a: number, b: number) =>
       lo - a > hi - b ? (lo + hi - a - b) / 2 : clamp(v, lo - a, hi - b);
     return {
@@ -117,7 +122,7 @@ export function PlaceLogo({
 
   const kept = (x: number, y: number) => {
     const snapped = Math.abs(x - middle) < SNAP_MM ? middle : x;
-    const p = nearestIn([snapped, y], room);
+    const p = draggedTo([snapped, y], room, reach, half);
     return p ? { x: p[0], y: p[1] } : at;
   };
   const send = (p: { x: number; y: number }, s = size) => {
@@ -130,7 +135,7 @@ export function PlaceLogo({
     onPlace(next);
   };
   const nudge = (dx: number, dy: number) => {
-    const p = nearestIn([at.x + dx, at.y + dy], room);
+    const p = draggedTo([at.x + dx, at.y + dy], room, reach, half);
     if (p) send({ x: p[0], y: p[1] });
   };
 

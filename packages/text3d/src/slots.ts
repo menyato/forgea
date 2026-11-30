@@ -17,7 +17,12 @@ import {
   intersection,
   union,
 } from './clip.js';
-import { faceRegions, FITS_WITHIN_MM2, slotFrame } from './face.js';
+import {
+  blockedRegions,
+  faceRegions,
+  FITS_WITHIN_MM2,
+  slotFrame,
+} from './face.js';
 import { partGeometry, volumeMm3 } from './geometry.js';
 import {
   boundsOf,
@@ -25,7 +30,7 @@ import {
   pointInPolygon,
   type Region,
 } from './outline.js';
-import { keptInside, roomFor } from './room.js';
+import { halfOf, keptInside, reachFor, roomFor } from './room.js';
 import type { FontSet } from './shaper.js';
 
 /** How far a slot reaches into the surface under it, so the two print as one piece (mm). */
@@ -177,8 +182,13 @@ export interface MovableSlot {
   slotId: string;
   /** The face it sits on (its outer edge), in the slot's flat frame (mm, y up). */
   face: Region[];
-  /** Where its centre may be, at its size. */
+  /** Parts of the model standing in front of it (a trophy's sculpture before its board). */
+  blocked: Region[];
+  /** Where its centre may be, at its size; and a smaller one's (made smaller there). */
   room: Region[];
+  reach: Region[];
+  /** Half its larger side, mm: it slides this far along an edge (`draggedTo`). */
+  half: number;
   /** The other text and logos on that face, by colour. */
   others: { colour: string; regions: Region[] }[];
   /** The logo drawn around 0, 0 at its size, by colour. */
@@ -229,18 +239,20 @@ function movableOf(laid: readonly LaidSlot[]): MovableSlot[] {
     const b = boundsOf(flat);
     const fb = boundsOf(whole);
     if (!b || !fb) return [];
+    const free = clear.length ? difference(whole, clear) : whole;
     const aspect = (b.maxX - b.minX) / (b.maxY - b.minY);
     const { origin, r, u, n } = slotFrame(slot.placement);
+    const outline =
+      faceRegions({ ...slot.placement, blocked: [] }, slot.placement.face, 0) ??
+      whole;
     return [
       {
         slotId: slot.id,
-        face:
-          faceRegions(
-            { ...slot.placement, blocked: [] },
-            slot.placement.face,
-            0,
-          ) ?? whole,
-        room: roomFor(clear.length ? difference(whole, clear) : whole, flat),
+        face: outline,
+        blocked: intersection(outline, union(blockedRegions(slot.placement))),
+        room: roomFor(free, flat),
+        reach: reachFor(free, flat),
+        half: halfOf(flat),
         others: rest.flatMap((l) =>
           l.parts.flatMap((p) => {
             const regions = onFace(slot, [

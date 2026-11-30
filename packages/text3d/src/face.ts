@@ -209,14 +209,18 @@ export function faceRegions(
   }));
   let inside = grown(outer, -edgeMm);
   if (placement.blocked?.length && inside.length) {
-    const blocked = flatten(placement, placement.blocked).map((k) => ({
-      outer: k,
-      holes: [],
-    }));
+    const blocked = blockedRegions(placement);
     inside = difference(inside, gapMm > 0 ? grown(blocked, gapMm) : blocked);
   }
   return inside.length ? inside : null;
 }
+
+/** What stands in front of a face, in the slot's flat frame (none recorded: nothing). */
+export const blockedRegions = (placement: SlotPlacement): Region[] =>
+  flatten(placement, placement.blocked ?? []).map((k) => ({
+    outer: k,
+    holes: [],
+  }));
 
 /** What may stick out of a face and still count as inside it: a speck (mm², `slots.ts`). */
 export const FITS_WITHIN_MM2 = 0.05;

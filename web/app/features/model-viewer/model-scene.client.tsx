@@ -39,7 +39,7 @@ import {
   uprightStl,
 } from './model-assets.client';
 import type { MovableSlot } from '@forgea/text3d';
-import { nearestIn } from '@forgea/text3d/design';
+import { draggedTo } from '@forgea/text3d/design';
 import type {
   ModelExtra,
   ModelMeasurement,
@@ -320,7 +320,13 @@ function Extras({
         if (!going?.active || going.slotId !== m.slotId) return;
         const p = onFace(e, m);
         const to =
-          p && nearestIn([p.x - going.grip.x, p.y - going.grip.y], m.room);
+          p &&
+          draggedTo(
+            [p.x - going.grip.x, p.y - going.grip.y],
+            m.room,
+            m.reach,
+            m.half,
+          );
         if (!to) return;
         e.stopPropagation();
         setDrag({ ...going, at: { x: to[0], y: to[1] } });
