@@ -53,6 +53,7 @@ export function KeychainLogo({
       at={logo.at}
       room={logo.room}
       size={scale * 100}
+      stretch={place?.stretch}
       min={LOGO_PLACE_LIMITS.minScale * 100}
       max={LOGO_PLACE_LIMITS.maxScale * 100}
       unitLabel="%"
@@ -62,18 +63,19 @@ export function KeychainLogo({
           : 'It stays beside the name, and the plate follows it.'
       }
       moved={place !== null}
-      onPlace={({ x, y, size }) => {
+      onPlace={({ x, y, size, stretch }) => {
         // Sized in place: its centre stays where it is, though its usual place moves with it.
         const next = size / 100;
         const usualX = name
           ? logo.usual.x
           : logo.usual.x +
-            ((next - scale) / scale) *
+            ((next * (stretch ?? 1)) / (scale * (place?.stretch ?? 1)) - 1) *
               (halfWidth(logo) * (logo.usual.x < nameCentre(logo) ? -1 : 1));
         onPlace({
           x: round3((x - usualX) / logo.unit),
           y: round3((y - logo.usual.y) / logo.unit),
           scale: next,
+          ...(stretch === undefined ? {} : { stretch }),
         });
       }}
       onReset={() => onPlace(null)}

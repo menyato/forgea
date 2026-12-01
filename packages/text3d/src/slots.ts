@@ -145,10 +145,12 @@ function layoutSlots(
   choices: Readonly<Record<string, SlotChoice>>,
   logos: ReadonlyMap<string, LogoShape>,
 ): LaidSlot[] {
-  const shown = slots.flatMap((slot) => {
-    const state = slotState(slot, choices[slot.id]);
-    return state.on ? [{ slot, state }] : [];
-  });
+  const shown = slots
+    .map((s) => settled(s, slots))
+    .flatMap((slot) => {
+      const state = slotState(slot, choices[slot.id]);
+      return state.on ? [{ slot, state }] : [];
+    });
   const isMoved = ({ slot, state }: (typeof shown)[number]) =>
     state.place !== undefined && slot.placement.face !== undefined;
   // Each slot as placed, for the ones after it to keep their gap from.
@@ -196,6 +198,41 @@ function layoutSlots(
     laid.set(slot.id, { slot, ...flat });
   }
   return slots.flatMap((s) => laid.get(s.id) ?? []);
+}
+
+/** A place this near another's face (mm) is meant to be on it. */
+const ON_FACE_MM = 1.5;
+
+/**
+ * A slot placed on no face of the model (over a plate, on the model's own top) settles on the
+ * face of another slot of the product it stands over: it prints on the surface, never above it,
+ * and may move on it.
+ */
+function settled(slot: DesignSlot, slots: readonly DesignSlot[]): DesignSlot {
+  if (slot.placement.face) return slot;
+  const mine = slotFrame(slot.placement);
+  for (const other of slots) {
+    const face = other.placement.face;
+    if (!face) continue;
+    const theirs = slotFrame(other.placement);
+    if (theirs.n.dot(mine.n) < 0.99) continue;
+    const off = mine.origin.clone().sub(theirs.origin).dot(theirs.n);
+    if (Math.abs(off) > ON_FACE_MM) continue;
+    const origin = mine.origin.clone().addScaledVector(theirs.n, -off);
+    const placement = {
+      ...slot.placement,
+      origin: origin.toArray() as [number, number, number],
+      face,
+      ...(other.placement.blocked ? { blocked: other.placement.blocked } : {}),
+    };
+    if (
+      faceRegions(placement, face, 0)?.some((g) =>
+        pointInPolygon([0, 0], g.outer),
+      )
+    )
+      return { ...slot, placement };
+  }
+  return slot;
 }
 
 /** A moved text's or logo's gap from the other text and logos when the owner set none, mm. */
@@ -376,6 +413,12 @@ function slotRegions(
     )
       inks = logo.inks.slice(1).map((i) => i.regions);
   }
+  // Widened or narrowed by the customer, its height kept.
+  const stretch = state.place?.stretch ?? 1;
+  const wide = (r: readonly Region[]) =>
+    stretch === 1 ? [...r] : mapRegions(r, ([x, y]) => [x * stretch, y]);
+  regions = wide(regions);
+  inks = inks.map(wide);
   const b = boundsOf(regions);
   if (!b || unitHeight <= 0) return null;
   let k = slot.heightMm / unitHeight;
@@ -503,7 +546,12 @@ function slotRegions(
   }
   const place = (r: readonly Region[]) => at(r, k);
   const laid = {
-    at: { x: dx, y: dy, size: k * unitHeight },
+    at: {
+      x: dx,
+      y: dy,
+      size: k * unitHeight,
+      ...(stretch === 1 ? {} : { stretch }),
+    },
     face: face ?? null,
   };
   if (inks.length === 0)

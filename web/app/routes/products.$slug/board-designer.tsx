@@ -1,5 +1,6 @@
 import {
   BOARD_LIMITS,
+  STRETCH_LIMITS,
   BOARD_MOTIF_LABELS,
   BOARD_MOTIFS,
   type BoardItem,
@@ -802,6 +803,24 @@ function ItemEditor({
             step={0.5}
             value={item.size}
             onChange={(e) => onChange({ size: Number(e.currentTarget.value) })}
+            className="accent-accent"
+          />
+        </label>
+        <label className="grid gap-1 text-sm">
+          <span>
+            Stretch: <strong>{Math.round((item.stretch ?? 1) * 100)}%</strong>
+          </span>
+          <input
+            type="range"
+            name="design-item-stretch"
+            autoComplete="off"
+            min={STRETCH_LIMITS.min}
+            max={STRETCH_LIMITS.max}
+            step={0.05}
+            value={item.stretch ?? 1}
+            onChange={(e) =>
+              onChange({ stretch: Number(e.currentTarget.value) })
+            }
             className="accent-accent"
           />
         </label>

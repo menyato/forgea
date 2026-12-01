@@ -340,7 +340,7 @@ function Extras({
         if (dropped.at.x === m.at.x && dropped.at.y === m.at.y)
           return setDrag(null);
         setDrag({ ...dropped, active: false });
-        onMove(m.slotId, { ...dropped.at, size: m.at.size });
+        onMove(m.slotId, { ...m.at, ...dropped.at });
       },
       onPointerCancel: () => {
         held.current = false;

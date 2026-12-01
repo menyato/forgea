@@ -409,13 +409,24 @@ export class DesignSlots {
         ...(c.colour !== undefined ? { colour: c.colour } : {}),
         ...(logoColours ? { logoColours } : {}),
         ...(c.place !== undefined
-          ? { place: { x: c.place.x, y: c.place.y, size: c.place.size } }
+          ? {
+              place: {
+                x: c.place.x,
+                y: c.place.y,
+                size: c.place.size,
+                ...stretched(c.place.stretch),
+              },
+            }
           : {}),
       };
     }
     return out;
   }
 }
+
+/** Kept only when it is stretched. */
+const stretched = (stretch: number | undefined) =>
+  stretch !== undefined && stretch !== 1 ? { stretch } : {};
 
 /** Every logo the slots show as chosen: the studio's in the slots, the customers' own. */
 function logoIdsOf(

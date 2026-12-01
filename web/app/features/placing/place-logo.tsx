@@ -1,4 +1,4 @@
-import { draggedTo, type Region } from '@forgea/text3d/design';
+import { draggedTo, type Region, STRETCH_LIMITS } from '@forgea/text3d/design';
 import { useEffect, useRef, useState } from 'react';
 import { boxOf, mmAt, pathOf, round1 } from './flat';
 import { ResizeHandles } from './resize-handles';
@@ -32,6 +32,7 @@ export function PlaceLogo({
   reach = [],
   half = Infinity,
   size: madeSize,
+  stretch: madeStretch = 1,
   min,
   max,
   unitLabel = 'mm',
@@ -58,6 +59,8 @@ export function PlaceLogo({
   reach?: readonly Region[];
   half?: number;
   size: number;
+  /** How many times as wide as it is drawn. */
+  stretch?: number | undefined;
   min: number;
   max: number;
   unitLabel?: string;
@@ -65,7 +68,12 @@ export function PlaceLogo({
   stays?: string;
   /** The customer already moved or sized it. */
   moved: boolean;
-  onPlace: (p: { x: number; y: number; size: number }) => void;
+  onPlace: (p: {
+    x: number;
+    y: number;
+    size: number;
+    stretch?: number;
+  }) => void;
   onReset: () => void;
 }) {
   const svg = useRef<SVGSVGElement>(null);
@@ -74,11 +82,15 @@ export function PlaceLogo({
     x: number;
     y: number;
     size: number;
+    stretch: number;
   } | null>(null);
   useEffect(() => setAsked(null), [piece]);
   const at = asked ?? made;
   const size = asked?.size ?? madeSize;
+  const stretch = asked?.stretch ?? madeStretch;
   const grown = size / madeSize;
+  // As it is drawn, until it is made again.
+  const widened = stretch / madeStretch;
   const [drag, setDrag] = useState<{
     x: number;
     y: number;
@@ -88,7 +100,12 @@ export function PlaceLogo({
   const [pulled, setScale] = useState(1);
   const scale = pulled * grown;
   const bounds = boxOf([...place.regions, ...around.flatMap((a) => a.regions)]);
-  const box = boxOf(shape.flatMap((s) => s.regions));
+  const drawnBox = boxOf(shape.flatMap((s) => s.regions));
+  const box = {
+    ...drawnBox,
+    minX: drawnBox.minX * widened,
+    maxX: drawnBox.maxX * widened,
+  };
   const pad = Math.max(bounds.maxX - bounds.minX, bounds.maxY - bounds.minY);
   const view = {
     x: bounds.minX - pad * 0.06,
@@ -128,14 +145,16 @@ export function PlaceLogo({
     const p = draggedTo([snapped, y], room, reach, half);
     return p ? { x: p[0], y: p[1] } : at;
   };
-  const send = (p: { x: number; y: number }, s = size) => {
+  const send = (p: { x: number; y: number }, s = size, wide = stretch) => {
     const next = {
       x: round2(p.x),
       y: round2(p.y),
       size: round1(Math.min(max, Math.max(min, s))),
+      stretch: round2(clamp(wide, STRETCH_LIMITS.min, STRETCH_LIMITS.max)),
     };
     setAsked(next);
-    onPlace(next);
+    const { stretch: w, ...rest } = next;
+    onPlace(w === 1 ? rest : next);
   };
   const nudge = (dx: number, dy: number) => {
     const p = draggedTo([at.x + dx, at.y + dy], room, reach, half);
@@ -237,7 +256,7 @@ export function PlaceLogo({
                 <path
                   key={i}
                   d={pathOf(s.regions)}
-                  transform={`scale(${scale})`}
+                  transform={`scale(${scale * widened} ${scale})`}
                   fill={s.hex}
                   fillRule="evenodd"
                   stroke="rgba(0,0,0,0.35)"
@@ -282,6 +301,24 @@ export function PlaceLogo({
             className="min-w-0 flex-1 accent-accent"
           />
         </label>
+        <label className="flex min-w-48 flex-1 items-center gap-2">
+          <span className="whitespace-nowrap">
+            Stretch: <strong>{Math.round(stretch * 100)}%</strong>
+          </span>
+          <input
+            type="range"
+            id={`${id}-stretch`}
+            name={`${id}-stretch`}
+            autoComplete="off"
+            aria-label={`${label}: stretch`}
+            min={STRETCH_LIMITS.min}
+            max={STRETCH_LIMITS.max}
+            step={0.05}
+            value={stretch}
+            onChange={(e) => send(at, size, Number(e.currentTarget.value))}
+            className="min-w-0 flex-1 accent-accent"
+          />
+        </label>
         <button
           type="button"
           className={SMALL_BUTTON}
@@ -292,7 +329,8 @@ export function PlaceLogo({
         </button>
       </div>
       <p className="text-sm text-text-muted">
-        Drag the {what} to move it, a corner to size it. {stays}
+        Drag the {what} to move it, a corner to size it; stretch makes it wider
+        or narrower. {stays}
       </p>
     </div>
   );

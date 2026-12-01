@@ -11,6 +11,7 @@ import {
   KEYCHAIN_SHAPES,
   type DesignSlot,
   type SlotChoice,
+  type SlotPlace,
   FontSet,
   logoFromSvg,
   logoRegionsFromSvg,
@@ -677,6 +678,48 @@ describe('a logo the customer moves and sizes', () => {
     expect(is.max.z).toBeLessThanOrEqual(59.5);
     expect(is.intersectsBox(moved.get('logo')!)).toBe(false);
     expect(moved.get('logo')!.min.x).toBeCloseTo(usual.get('logo')!.min.x, 3);
+  });
+
+  it('is stretched wider or narrower, its height kept, and still inside its face', () => {
+    const size = (place: SlotPlace) => {
+      const b = boxOf(place, [logo]);
+      return { w: b.max.x - b.min.x, h: b.max.z - b.min.z, b };
+    };
+    const plain = size({ x: 0, y: 0, size: 10 });
+    const wide = size({ x: 0, y: 0, size: 10, stretch: 2 });
+    expect(wide.h).toBeCloseTo(plain.h, 1);
+    expect(wide.w).toBeCloseTo(plain.w * 2, 1);
+    const far = size({ x: 500, y: 0, size: 40, stretch: 2.5 });
+    expect(far.b.max.x).toBeLessThanOrEqual(98 + 0.06);
+    expect(far.b.min.x).toBeGreaterThanOrEqual(2 - 0.06);
+  });
+
+  it('a place left above the plate settles on the face another one is on, and moves there', () => {
+    const { face: _face, ...bare } = board;
+    void _face;
+    const origin = [...bare.origin] as [number, number, number];
+    const n = bare.normal;
+    const above = {
+      ...logo,
+      placement: {
+        ...bare,
+        origin: origin.map((v, i) => v + n[i]! * 0.8) as [
+          number,
+          number,
+          number,
+        ],
+      },
+    };
+    const { movable, built } = editableSlots(fonts, [title, above], {}, logos);
+    expect(movable.map((m) => m.slotId)).toContain('logo');
+    const onFace = boxOf({ x: 0, y: 0, size: 12 }, [logo]);
+    const settledBox = new Box3().setFromBufferAttribute(
+      built
+        .find((b) => b.slotId === 'logo')!
+        .geometry.getAttribute('position') as never,
+    );
+    expect(settledBox.max.y).toBeCloseTo(onFace.max.y, 2);
+    expect(settledBox.min.y).toBeCloseTo(onFace.min.y, 2);
   });
 
   it('a place with no recorded face only takes a smaller size', () => {

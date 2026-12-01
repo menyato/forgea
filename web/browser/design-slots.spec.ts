@@ -185,7 +185,7 @@ test('a customer drags and sizes a logo on the model: it never leaves its face, 
   await inside();
 
   // Sized: smaller with the slider, then by a corner, as big as the face at most.
-  const size = place.getByRole('slider');
+  const size = place.getByRole('slider', { name: /size/ });
   await size.fill('6');
   await expect(place.getByText('6 mm')).toBeVisible();
   await inside();
@@ -207,6 +207,15 @@ test('a customer drags and sizes a logo on the model: it never leaves its face, 
       .toBeGreaterThan((await faceBox()).width * 0.8);
     await inside();
   }
+  // Stretched: wider, as tall, still inside.
+  await size.fill('6');
+  await page.waitForTimeout(700);
+  const plain = (await logo.locator('path').first().boundingBox())!;
+  await place.getByRole('slider', { name: /stretch/ }).fill('2');
+  await expect(place.getByText('200%')).toBeVisible();
+  await expect
+    .poll(async () => (await logo.locator('path').first().boundingBox())!.width)
+    .toBeGreaterThan(plain.width * 1.7);
   await page.waitForTimeout(700);
   await inside();
   await back.click();

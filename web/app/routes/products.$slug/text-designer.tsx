@@ -640,6 +640,9 @@ export function TextDesigner({
                     setLogoPlace({
                       x: logoPlace?.x ?? 0,
                       y: logoPlace?.y ?? 0,
+                      ...(logoPlace?.stretch
+                        ? { stretch: logoPlace.stretch }
+                        : {}),
                       scale: Number(e.currentTarget.value),
                     })
                   }

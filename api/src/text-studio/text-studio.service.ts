@@ -221,6 +221,9 @@ export class TextStudio {
         y: item.y,
         size: item.size,
         rotation: item.rotation,
+        ...(item.stretch !== undefined && item.stretch !== 1
+          ? { stretch: item.stretch }
+          : {}),
         colour: item.colour,
       };
       if (item.kind === 'TEXT') {
@@ -330,6 +333,10 @@ export class TextStudio {
               x: design.logoPlace.x,
               y: design.logoPlace.y,
               scale: design.logoPlace.scale,
+              ...(design.logoPlace.stretch !== undefined &&
+              design.logoPlace.stretch !== 1
+                ? { stretch: design.logoPlace.stretch }
+                : {}),
             },
           }
         : {}),

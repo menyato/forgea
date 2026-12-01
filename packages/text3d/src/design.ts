@@ -97,6 +97,8 @@ export interface BoardItem {
   size: number;
   /** Turned counter-clockwise, degrees. */
   rotation: number;
+  /** How many times as wide as it is drawn (1 when not set): `STRETCH_LIMITS`. */
+  stretch?: number;
   /** The colour it prints in: one of the product's colours. */
   colour: string;
 }
@@ -228,7 +230,12 @@ export interface LogoPlace {
   x: number;
   y: number;
   scale: number;
+  /** How many times as wide as it is drawn (1 when not set). */
+  stretch?: number;
 }
+
+/** How much a text or logo may be widened or narrowed, its height kept. */
+export const STRETCH_LIMITS = { min: 0.4, max: 2.5 } as const;
 
 export const LOGO_PLACE_LIMITS = {
   /** Letter heights away from its usual place, at most. */
@@ -583,6 +590,8 @@ export interface SlotPlace {
   x: number;
   y: number;
   size: number;
+  /** How many times as wide as it is drawn (1 when not set). */
+  stretch?: number;
 }
 
 export const SLOT_LIMITS = {

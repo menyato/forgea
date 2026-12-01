@@ -477,7 +477,15 @@ function initialWithName(
   const [nx, ny] = place
     ? nearestIn([usual.x + place.x * h, usual.y + place.y * h], room)!
     : [usual.x, usual.y];
-  const nameAt = moved(shaped.regions, nx, ny, k * (place?.scale ?? 1));
+  const stretch = place?.stretch ?? 1;
+  const nameAt = moved(
+    stretch === 1
+      ? shaped.regions
+      : mapRegions(shaped.regions, ([x, y]) => [x * stretch, y]),
+    nx,
+    ny,
+    k * (place?.scale ?? 1),
+  );
   // The extra line: under the initial, as wide as the name may be, joined by the backing.
   const line = subtitleLine(fonts, design, h * 0.15, widest);
   const lb = line && boundsOf(line.regions);
@@ -729,7 +737,8 @@ function keychainFace(
   logos: ReadonlyMap<string, LogoShape>,
 ): KeychainFace {
   const text = design.text.trim();
-  const shape = design.logoId ? logos.get(design.logoId) : undefined;
+  const drawn = design.logoId ? logos.get(design.logoId) : undefined;
+  const shape = drawn && widened(drawn, design.logoPlace?.stretch ?? 1);
   const logo = shape?.outline;
   const lb = logo && logo.length ? boundsOf(logo) : null;
   const scale = design.logoPlace?.scale ?? 1;
@@ -785,6 +794,25 @@ function keychainFace(
       ),
     ],
     logo: { at: { x, y }, usual, room },
+  };
+}
+
+/** A logo as many times as wide, its height kept. */
+function widened(shape: LogoShape, stretch: number): LogoShape {
+  if (stretch === 1) return shape;
+  const wide = (r: readonly Region[]) =>
+    mapRegions(r, ([x, y]) => [x * stretch, y]);
+  return {
+    ...shape,
+    outline: wide(shape.outline),
+    ...(shape.inks
+      ? {
+          inks: shape.inks.map((ink) => ({
+            ...ink,
+            regions: wide(ink.regions),
+          })),
+        }
+      : {}),
   };
 }
 

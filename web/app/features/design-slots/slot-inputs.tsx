@@ -291,6 +291,7 @@ function SlotPlaced({
           : 'It stays inside its place.'
       }
       size={m.at.size}
+      stretch={m.at.stretch}
       min={SLOT_LIMITS.minHeightMm}
       max={m.maxSize}
       moved={moved}

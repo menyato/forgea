@@ -30,6 +30,7 @@ import {
   LOGO_PLACE_LIMITS,
   MAX_LOGO_INKS,
   SLOT_LIMITS,
+  STRETCH_LIMITS,
   SLOT_RELIEFS,
   type SlotRelief,
   SUBTITLE_MAX_CHARS,
@@ -101,6 +102,13 @@ export class BoardItemDto {
   @Max(360)
   rotation!: number;
 
+  /** How many times as wide as it is drawn. */
+  @IsOptional()
+  @IsNumber({ allowNaN: false, allowInfinity: false })
+  @Min(STRETCH_LIMITS.min)
+  @Max(STRETCH_LIMITS.max)
+  stretch?: number;
+
   @IsUUID('all', { message: 'Choose one of the colours offered' })
   colour!: string;
 }
@@ -121,6 +129,13 @@ export class LogoPlaceDto {
   @Min(LOGO_PLACE_LIMITS.minScale)
   @Max(LOGO_PLACE_LIMITS.maxScale)
   scale!: number;
+
+  /** How many times as wide as it is drawn. */
+  @IsOptional()
+  @IsNumber({ allowNaN: false, allowInfinity: false })
+  @Min(STRETCH_LIMITS.min)
+  @Max(STRETCH_LIMITS.max)
+  stretch?: number;
 }
 
 /** A logo slot as moved (mm from its own place on its face) and sized (its height, mm). */
@@ -139,6 +154,13 @@ export class SlotPlaceDto {
   @Min(SLOT_LIMITS.minHeightMm)
   @Max(SLOT_LIMITS.maxHeightMm)
   size!: number;
+
+  /** How many times as wide as it is drawn. */
+  @IsOptional()
+  @IsNumber({ allowNaN: false, allowInfinity: false })
+  @Min(STRETCH_LIMITS.min)
+  @Max(STRETCH_LIMITS.max)
+  stretch?: number;
 }
 
 /**

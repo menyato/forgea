@@ -374,7 +374,7 @@ function itemRegions(
   const a = (item.rotation * Math.PI) / 180;
   const [c, s] = [Math.cos(a), Math.sin(a)];
   return mapRegions(shape, ([x, y]): Point => {
-    const [px, py] = [(x - cx) * k, (y - cy) * k];
+    const [px, py] = [(x - cx) * k * (item.stretch ?? 1), (y - cy) * k];
     return [item.x + px * c - py * s, item.y + px * s + py * c];
   });
 }

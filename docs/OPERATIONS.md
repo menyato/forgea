@@ -278,6 +278,11 @@ made it, and an order's page shows where its pieces are.
 - **On the shelf** is one list: a piece moved to *On the shelf* on Where it is counts in Ready
   pieces, and one sold there moves on the board. *Being made* above the board shows each order's
   piece whole, every print it takes and the time left.
+- **Production line** (Orders): everything being made, whole: the assembled piece, each of its
+  prints from To print to Done, and the time left. A product lists its prints (*Prints it is made
+  in*: *Read them from the files*, or typed); an order gets a run for each. For the studio, *Start
+  one*, then move each print along: its filament comes off the shelf when it is Done (tick *Its
+  filament is recorded already* for one you recorded before), and the last one makes it whole.
 - **Business** (Accounting): revenue, estimated production cost and profit for any period. Sales
   count on their invoice's date, paid or not: *What the revenue is made of* lists each one, for
   whom, and what is still owed.
