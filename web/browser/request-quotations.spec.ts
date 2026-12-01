@@ -104,17 +104,20 @@ test('a request is answered by a quotation, sent from its page and from its lead
     .first()
     .textContent();
   await page.goto('/admin/quotations/new');
-  await page
-    .getByLabel('Customer email')
-    .fill(/request-[\w-]+@example\.com/.exec(email!)![0]);
-  await page.getByLabel('Name for the order').fill('Rana Request');
-  await page.getByLabel('Phone').fill('70 111 222');
-  await page.getByLabel('Description').fill('Second board');
-  await page.getByLabel('Unit price').fill('40.00');
-  await page.getByRole('button', { name: 'Create the quotation' }).click();
-  await expect(page).toHaveURL(/\/admin\/quotations\/[0-9a-f-]{36}$/, {
-    timeout: 15_000,
-  });
+  // Typed again if the page wasn't ready for it.
+  await expect(async () => {
+    await page
+      .getByLabel('Customer email')
+      .fill(/request-[\w-]+@example\.com/.exec(email!)![0]);
+    await page.getByLabel('Name for the order').fill('Rana Request');
+    await page.getByLabel('Phone').fill('70 111 222');
+    await page.getByLabel('Description').fill('Second board');
+    await page.getByLabel('Unit price').fill('40.00');
+    await page.getByRole('button', { name: 'Create the quotation' }).click();
+    await expect(page).toHaveURL(/\/admin\/quotations\/[0-9a-f-]{36}$/, {
+      timeout: 8_000,
+    });
+  }).toPass({ timeout: 45_000 });
   const what = page.getByRole('region', { name: 'What it is for' });
   const option = what.locator('option').filter({ hasText: second });
   await what

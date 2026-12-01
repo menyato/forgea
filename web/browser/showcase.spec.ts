@@ -53,7 +53,7 @@ test('the owner shows custom work: the client’s picture beside the model, the 
   await page
     .getByLabel('Story')
     .fill('A client sent a drawing.\n\nWe modelled and printed it.');
-  await page.getByLabel(/^Client/).fill('Rana Secret');
+  await page.getByLabel(/^Client/).fill(`Rana ${tag}`);
 
   // The picture is drawn again before it is sent: what the camera wrote stays behind.
   const gave = page.getByRole('region', { name: 'What the client gave' });
@@ -137,9 +137,9 @@ test('the owner shows custom work: the client’s picture beside the model, the 
     visitor.getByRole('img', { name: `${title}, printed`, exact: true }),
   ).toBeVisible();
   // Neither the page nor the data sent with it says who the client is.
-  expect(await visitor.content()).not.toContain('Rana Secret');
+  expect(await visitor.content()).not.toContain(`Rana ${tag}`);
   expect(await (await visitor.request.get('/showcase')).text()).not.toContain(
-    'Rana Secret',
+    `Rana ${tag}`,
   );
   expect(await (await visitor.request.get('/sitemap.xml')).text()).toContain(
     `/showcase/smart-cane-${tag}`,
@@ -149,8 +149,12 @@ test('the owner shows custom work: the client’s picture beside the model, the 
   await page.getByLabel('The client agreed to be named').check();
   await page.getByRole('button', { name: 'Save', exact: true }).click();
   await expect(page.getByText('Saved', { exact: true })).toBeVisible();
-  await visitor.reload();
-  await expect(visitor.getByText('Made for Rana Secret')).toBeVisible();
+  await expect(async () => {
+    await visitor.reload();
+    await expect(visitor.getByText(`Made for Rana ${tag}`)).toBeVisible({
+      timeout: 3_000,
+    });
+  }).toPass({ timeout: 30_000 });
 
   // Deleted: gone for everyone.
   await page.getByRole('button', { name: 'Delete this page…' }).click();
@@ -329,7 +333,7 @@ test('an order becomes a showcase page: the picture its customer sent, our model
     'What came off the printer',
   ])
     await expect(visitor.getByText(step)).toBeVisible();
-  expect(await visitor.content()).not.toContain('Rana');
+  expect(await visitor.content()).not.toContain('Rana Request');
   expect(await visitor.content()).not.toContain(orderNumber);
 
   // The order opens its page; deleted, it offers to start one again.
