@@ -113,7 +113,7 @@ export function MaterialForm({ material }: { material?: MaterialView }) {
               name="lowStockThresholdGrams"
               type="number"
               min={0}
-              defaultValue={material?.lowStockThresholdGrams ?? 1000}
+              defaultValue={material?.lowStockThresholdGrams ?? 100}
               error={errors['lowStockThresholdGrams']}
               hint="Each colour’s own limit is on the Stock page"
             />

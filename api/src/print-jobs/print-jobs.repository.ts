@@ -104,6 +104,29 @@ export interface PrintJobChange {
   note?: string;
 }
 
+/** How long a finished run stays on the board. */
+const DONE_STAYS_MS = 14 * 24 * 60 * 60 * 1000;
+
+/**
+ * What the board shows: not the waiting or failed runs of an order that is closed (one that is
+ * printing is still on a printer), nor the runs done longer ago.
+ */
+const currentRuns = (): Prisma.PrintJobWhereInput => ({
+  OR: [
+    { status: PrintJobStatus.PRINTING },
+    {
+      status: PrintJobStatus.DONE,
+      finishedAt: { gte: new Date(Date.now() - DONE_STAYS_MS) },
+    },
+    {
+      status: { notIn: [PrintJobStatus.PRINTING, PrintJobStatus.DONE] },
+      order: {
+        status: { notIn: [OrderStatus.DELIVERED, OrderStatus.CANCELLED] },
+      },
+    },
+  ],
+});
+
 @Injectable()
 export class PrintJobsRepository {
   constructor(
@@ -115,6 +138,7 @@ export class PrintJobsRepository {
   list(query: PrintJobListQuery) {
     const scheduled = dateRange(query.scheduledFrom, query.scheduledTo);
     const where: Prisma.PrintJobWhereInput = {
+      ...(query.board === 'current' ? { AND: [currentRuns()] } : {}),
       ...(query.status ? { status: query.status } : {}),
       ...(query.printer
         ? { printerId: query.printer === 'none' ? null : query.printer }

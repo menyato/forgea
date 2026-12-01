@@ -77,9 +77,9 @@ test('a lead becomes a quotation, the customer accepts it, and the order is invo
   await invoices.getByLabel('Due date').fill(due);
   await invoices.getByRole('button', { name: 'Save as a draft' }).click();
   await expect(
-    invoices.getByRole('row', { name: /Draft.*Draft/ }),
+    invoices.getByRole('listitem').filter({ hasText: /Draft.*Draft/ }),
   ).toBeVisible();
-  await expect(invoices.getByRole('cell', { name: due })).toBeVisible();
+  await expect(invoices.getByText(`· due ${due}`)).toBeVisible();
   // Its own page still changes its dates.
   const orderPage = page.url();
   await invoices.getByRole('link', { name: 'Draft' }).click();
@@ -94,13 +94,13 @@ test('a lead becomes a quotation, the customer accepts it, and the order is invo
   await draftPanel.getByRole('button', { name: 'Save the dates' }).click();
   await expect(draftPanel.getByText('Saved', { exact: true })).toBeVisible();
   await page.goto(orderPage);
-  await expect(invoices.getByRole('cell', { name: later })).toBeVisible();
+  await expect(invoices.getByText(`· due ${later}`)).toBeVisible();
   await invoices.getByRole('button', { name: 'Post it' }).click();
   await expect(
-    page.getByRole('cell', { name: /INV\/\d{4}\/\d{5}/ }),
+    invoices.getByRole('link', { name: /INV\/\d{4}\/\d{5}/ }),
   ).toBeVisible();
   await page.getByRole('button', { name: 'Record the payment' }).click();
-  await expect(page.getByText('Paid', { exact: true })).toBeVisible();
+  await expect(invoices.getByText('Paid', { exact: true })).toBeVisible();
 });
 
 test('a customer declines a quotation; the lead waits for the team, who decide it is not lost', async ({

@@ -76,7 +76,7 @@ export async function receiveSpools(api: ApiClient, form: FormData) {
         // How fast it prints is the shop's usual until the owner sets it (Materials page).
         gramsPerHour: '12',
         stockGrams: 0,
-        lowStockThresholdGrams: 500,
+        lowStockThresholdGrams: 100,
         active: true,
       },
       async (dto) => {

@@ -12,7 +12,7 @@ import { fontsFor } from '~/features/text-studio/font-set.client';
 /**
  * A product's text and logos as chosen, made in the browser by the same code the studio
  * prints from (@forgea/text3d): what the customer sees on the model is what is printed. The
- * logos they may move come with their places. The problem, when there is one, is in the customer's words.
+ * text and logos they may move come with their places. The problem, when there is one, is in the customer's words.
  */
 export async function buildOfferSlots(
   offer: ProductSlotsOffer,

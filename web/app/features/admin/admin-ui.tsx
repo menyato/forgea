@@ -37,7 +37,7 @@ export function AdminHeader({
       <div className="grid min-w-0 gap-1">
         {trail && <Breadcrumbs trail={trail} current={title} />}
         <h1 className="font-display text-3xl font-bold">{title}</h1>
-        <p className="max-w-2xl text-text-muted">{intro}</p>
+        <Intro text={intro} />
         {related.length > 0 && (
           <nav aria-label="Related" className="flex flex-wrap gap-2 pt-1">
             {related.map((r) => (
@@ -57,6 +57,31 @@ export function AdminHeader({
         {action}
       </div>
     </header>
+  );
+}
+
+/** A long explanation shows its first sentence; the rest opens with More. */
+const FOLD_FROM = 140;
+
+function Intro({ text }: { text: string }) {
+  const id = useId();
+  const [open, setOpen] = useState(false);
+  const first =
+    text.length > FOLD_FROM ? /^.+?[.!?](?= [A-Z])/.exec(text)?.[0] : undefined;
+  if (!first) return <p className="max-w-2xl text-text-muted">{text}</p>;
+  return (
+    <p className="max-w-2xl text-text-muted">
+      {first} <span id={id}>{open && `${text.slice(first.length + 1)} `}</span>
+      <button
+        type="button"
+        aria-expanded={open}
+        aria-controls={id}
+        onClick={() => setOpen(!open)}
+        className="underline underline-offset-4 hover:text-text"
+      >
+        {open ? 'Less' : 'More'}
+      </button>
+    </p>
   );
 }
 

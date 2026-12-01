@@ -305,19 +305,19 @@ describe('Filament stock (e2e)', () => {
       })
       .expect(204);
     // 950 − 100 (an order) − 13 (a failed print) = 837 g left. 143 g in 30 days: 4.77 g a
-    // day. Reorder at 900 + 34 = 934; target 934 + 96 = 1030 → 193 g missing → 2 spools.
+    // day. Reorder at 900; target 900 + 129 = 1029 → 192 g missing → 2 spools.
     expect(await line('Red')).toMatchObject({
       stockGrams: 837,
       availableGrams: 837,
       dailyUseGrams: '4.8',
       daysLeft: 175,
-      reorderPointGrams: 934,
+      reorderPointGrams: 900,
       needsRestock: true,
       suggestSpools: 2,
       suggestGrams: 200,
     });
     // Copper silk: 600 g used for samples, 400 g left → 20 g a day; reorder at 500 (its
-    // material's limit) + 140 = 640.
+    // material's limit).
     await as(staff.cookie)
       .post('/stock/movements', {
         materialId: studio.material.id,

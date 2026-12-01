@@ -2,7 +2,7 @@ import type { OrderPayment, StaffOrder } from '@forgea/types';
 import { Link } from 'react-router';
 import { Money } from '~/components/money';
 import { buttonClass } from '~/components/ui/button';
-import { kindOf, numberOf } from '~/features/accounting/invoice-table';
+import { kindOf, numberOf } from '~/features/accounting/invoice-list';
 import { Panel } from '~/features/admin/admin-ui';
 
 /**

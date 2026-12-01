@@ -371,7 +371,7 @@ export class OrdersRepository {
     id: string,
     data: Pick<
       Prisma.OrderUncheckedUpdateManyInput,
-      'collect' | 'collectAmount' | 'courierKeepsFee'
+      'collect' | 'collectAmount' | 'courierKeepsFee' | 'selfDelivery'
     >,
   ): Promise<boolean> {
     const { count } = await this.prisma.order.updateMany({

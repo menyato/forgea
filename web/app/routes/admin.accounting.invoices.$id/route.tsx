@@ -10,7 +10,7 @@ import { Money } from '~/components/money';
 import { Button, buttonClass } from '~/components/ui/button';
 import { Field } from '~/components/ui/field';
 import { EntryLines } from '~/features/accounting/entry-lines';
-import { kindOf, numberOf, stateOf } from '~/features/accounting/invoice-table';
+import { kindOf, numberOf, stateOf } from '~/features/accounting/invoice-list';
 import { can, useCan } from '~/features/admin/access';
 import { AdminHeader, Panel, SaveStatus } from '~/features/admin/admin-ui';
 import {

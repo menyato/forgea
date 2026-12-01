@@ -3,7 +3,7 @@ import { useEffect, useRef, useState } from 'react';
 import { boxOf, mmAt, pathOf, round1 } from './flat';
 import { ResizeHandles } from './resize-handles';
 
-/** Within this many mm of the middle of its place, a logo snaps to it (and a line shows). */
+/** Within this many mm of the middle of its place, it snaps to it (and a line shows). */
 const SNAP_MM = 1;
 
 const SMALL_BUTTON =
@@ -15,13 +15,14 @@ interface Painted {
 }
 
 /**
- * A logo on its place, seen flat: dragged where the customer wants it (mouse, finger or arrow
+ * A logo or text on its place, seen flat: dragged where the customer wants it (mouse, finger or arrow
  * keys) and sized by its corners, the slider or + and −. It can't leave `room`, worked out by
  * the same code the piece is printed from, so where it is here is where it prints.
  */
 export function PlaceLogo({
   id,
   label,
+  what = 'logo',
   piece,
   place,
   around,
@@ -41,6 +42,8 @@ export function PlaceLogo({
 }: {
   id: string;
   label: string;
+  /** What is moved, in the customer's words. */
+  what?: 'text' | 'logo';
   /** The piece as last made: a new one shows where the logo really is. */
   piece: object;
   /** What it sits on. */
@@ -145,7 +148,7 @@ export function PlaceLogo({
         ref={svg}
         viewBox={`${view.x} ${view.y} ${view.w} ${view.h}`}
         role="application"
-        aria-label={`${label}: drag the logo where you want it, or use the arrow keys; + and − size it`}
+        aria-label={`${label}: drag the ${what} where you want it, or use the arrow keys; + and − size it`}
         tabIndex={0}
         className="max-h-72 w-full touch-pan-y rounded-md border border-border bg-surface select-none focus-visible:outline-2 focus-visible:outline-focus-ring"
         onKeyDown={(e) => {
@@ -289,7 +292,7 @@ export function PlaceLogo({
         </button>
       </div>
       <p className="text-sm text-text-muted">
-        Drag the logo to move it, a corner to size it. {stays}
+        Drag the {what} to move it, a corner to size it. {stays}
       </p>
     </div>
   );

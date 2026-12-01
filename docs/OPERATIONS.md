@@ -283,9 +283,11 @@ or one whose payment also paid something else. Its document numbers are not reus
   (the label says what the courier collects, less what was already paid), *Proforma invoice*
   until the order has its invoice, then each invoice and credit note, and a *Receipt* for every
   payment or refund.
-- **What the courier collects** is yours to say on the order (*Delivery money*): automatic (cash
+- **What the courier collects** is yours to say on the order (*Delivery money*), or right on
+  the delivery note or label: automatic (cash
   on delivery: what is unpaid; transfer: nothing), *already paid*, *not paid yet, but collect
-  nothing*, or an amount. Below it, who keeps the delivery fee: Forgea or the delivery company
+  nothing*, or an amount. Below it, who delivers: you (the fee is yours), or a delivery company
+  that hands you the fee or keeps it
   (Settings → *Orders and delivery* sets what new orders start with). The delivery note and the
   label follow: what to collect, what the company keeps, what it hands you. When the order is
   delivered, exactly that cash is recorded, and a fee they keep is booked as a delivery cost.

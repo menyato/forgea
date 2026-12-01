@@ -101,8 +101,8 @@ change's transaction, once per order line): cancelling before that takes nothing
 after keeps it spent (correct by hand if nothing was printed). A finished print job changes
 nothing (its order took the filament); a failed one takes its grams. Restock advice per line:
 available = stock − what open orders will take; daily use = the busier of the last 30 and 90
-days; reorder at the owner's low level + daily use × delivery days; buy enough for the cover
-days on top, in whole spools. All four limits are the owner's, per filament.
+days; reorder at the owner's low level (100 g unless changed); buy enough for the delivery and
+cover days on top, in whole spools. All four limits are the owner's, per filament.
 
 **Recording, with costs (`stock.manage`):** four plain actions on the Stock page (`?do=`), each
 saying back what it will record before it is saved:

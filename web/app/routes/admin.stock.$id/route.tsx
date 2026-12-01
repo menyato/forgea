@@ -23,7 +23,7 @@ import {
   save,
   text,
 } from '~/features/admin/staff.server';
-import { stockOverview } from '~/features/stock/stock.server';
+import { stockOverview, weighSpools } from '~/features/stock/stock.server';
 import {
   filament,
   grams,
@@ -59,9 +59,11 @@ export async function loader({ params, context }: Route.LoaderArgs) {
   return { item, movements: moves.data };
 }
 
-/** The line's restock limits (stock.manage). */
+/** The line's restock limits, or what it weighs now (stock.manage). */
 export async function action({ request, params, context }: Route.ActionArgs) {
   const form = await request.formData();
+  if (text(form, 'intent') === 'weigh')
+    return weighSpools(context.get(apiContext), form);
   return save(
     SaveStockItemDto,
     {
@@ -136,7 +138,7 @@ export default function StockLine({ loaderData }: Route.ComponentProps) {
             <p className="text-xs text-text-muted">
               Available = on the shelf − what orders not yet in production will
               take. Daily use is the busier of the last 30 and 90 days; restock
-              comes at your low level plus what is used while a delivery comes.
+              comes at your low level.
             </p>
           </Panel>
 
@@ -154,6 +156,11 @@ export default function StockLine({ loaderData }: Route.ComponentProps) {
         </div>
 
         <div className="grid min-w-0 grid-cols-1 content-start gap-6">
+          {manage && (
+            <Panel title="Weigh it">
+              <WeighForm key={i.stockGrams} item={i} />
+            </Panel>
+          )}
           {manage && (
             <Panel title="Record">
               <div className="grid grid-cols-1 gap-2">
@@ -192,6 +199,33 @@ function Stat({ label, children }: { label: string; children: ReactNode }) {
   );
 }
 
+/** What the scale says replaces what the shelf held, whatever it was. */
+function WeighForm({ item: i }: { item: StockItemView }) {
+  const fetcher = useFetcher<SaveResult>();
+  return (
+    <fetcher.Form method="post" className="grid grid-cols-1 gap-3">
+      <input type="hidden" name="intent" value="weigh" />
+      <input type="hidden" name="materialId" value={i.material.id} />
+      <input type="hidden" name="colour" value={i.colour} />
+      <Field
+        label="It weighs now (g of filament)"
+        name="gramsOnShelf"
+        type="number"
+        min={0}
+        required
+        error={fetcher.data?.errors?.['gramsOnShelf']}
+        hint={`Less the empty spool. It replaces the ${grams(i.stockGrams)} shown; the difference is kept in the movements.`}
+      />
+      <div className="flex items-center gap-3">
+        <Button type="submit" disabled={fetcher.state !== 'idle'}>
+          Set this weight
+        </Button>
+        <SaveStatus state={fetcher.state} result={fetcher.data} />
+      </div>
+    </fetcher.Form>
+  );
+}
+
 function LimitsForm({ item: i }: { item: StockItemView }) {
   const fetcher = useFetcher<SaveResult>();
   const errors = fetcher.data?.errors ?? {};
@@ -204,7 +238,7 @@ function LimitsForm({ item: i }: { item: StockItemView }) {
         min={0}
         defaultValue={i.lowStockGrams}
         error={errors['lowStockGrams']}
-        hint="Keep at least this much"
+        hint="Restock at or under this much"
       />
       <Field
         label="Spool size (g)"

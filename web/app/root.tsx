@@ -99,6 +99,12 @@ export function shouldRevalidate(args: ShouldRevalidateFunctionArgs) {
   return false;
 }
 
+/** Cloudflare's own marks for "leave the email addresses between these alone". */
+function EmailsAsWritten({ on }: { on: boolean }) {
+  const mark = on ? '<!--email_off-->' : '<!--/email_off-->';
+  return <div hidden dangerouslySetInnerHTML={{ __html: mark }} />;
+}
+
 export function Layout({ children }: { children: React.ReactNode }) {
   const data = useRouteLoaderData<typeof loader>('root');
   const theme = useOptimisticTheme(data?.theme ?? 'auto');
@@ -117,6 +123,9 @@ export function Layout({ children }: { children: React.ReactNode }) {
         )}
       </head>
       <body className="flex min-h-dvh flex-col [&>#main]:flex-1">
+        {/* Cloudflare must not rewrite the addresses in the page: what it writes instead isn't
+            what the browser is given to hydrate. */}
+        <EmailsAsWritten on />
         <a
           href="#main"
           className="sr-only rounded-md bg-surface px-3 py-2 focus:not-sr-only focus:absolute focus:left-4 focus:top-4 focus:z-30"
@@ -134,6 +143,7 @@ export function Layout({ children }: { children: React.ReactNode }) {
         <div id="main">{children}</div>
         {/* The dashboard is a workplace: the shop's footer stays with the shop. */}
         {!inDashboard && <SiteFooter store={data?.store ?? null} />}
+        <EmailsAsWritten on={false} />
         <ScrollRestoration />
         <Scripts />
       </body>

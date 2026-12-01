@@ -16,7 +16,10 @@ export function CourierPanel({
   order: o,
   mayChange,
 }: {
-  order: StaffOrder;
+  order: Pick<
+    StaffOrder,
+    'courier' | 'nextStatuses' | 'delivery' | 'paymentMethod'
+  >;
   mayChange: boolean;
 }) {
   const c = o.courier;
@@ -24,7 +27,11 @@ export function CourierPanel({
   const [choice, setChoice] = useState(c.choice);
   const errors = fetcher.data?.errors ?? {};
   const open = o.nextStatuses.length > 0;
-  const who = o.delivery ? 'The courier' : 'At pickup, the studio';
+  const who = !o.delivery
+    ? 'At pickup, the studio'
+    : c.selfDelivery
+      ? 'Forgea delivers and'
+      : 'The courier';
   const keeps = c.keepsFee ?? c.keepsByDefault;
   const owed = Number(c.unpaid) > 0;
   const automatic =
@@ -108,13 +115,18 @@ export function CourierPanel({
           )}
           {Number(c.fee) > 0 && (
             <SelectField
-              label={`Who keeps the $${c.fee} delivery fee`}
-              name="keepsFee"
-              defaultValue={keeps ? 'yes' : 'no'}
+              label={`Who delivers, and who keeps the $${c.fee} fee`}
+              name="who"
+              defaultValue={
+                c.selfDelivery ? 'studio' : keeps ? 'keeps' : 'company'
+              }
               hint="Kept by the delivery company, it is booked as a delivery cost once delivered"
             >
-              <option value="no">Forgea</option>
-              <option value="yes">The delivery company</option>
+              <option value="studio">We deliver it: the fee is Forgea’s</option>
+              <option value="company">
+                Delivery company, the fee is Forgea’s
+              </option>
+              <option value="keeps">Delivery company, it keeps the fee</option>
             </SelectField>
           )}
           <div className="flex items-center gap-3">

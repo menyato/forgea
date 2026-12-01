@@ -91,6 +91,9 @@ export async function loader({ url, context }: Route.LoaderArgs) {
   const query = pageQuery(state, kanban ? 100 : 50);
   if (status) query.set('status', status);
   if (printer) query.set('printer', printer.id);
+  // The board is today's work; a search or a status looks through all of it.
+  const current = kanban && !status && !state.q;
+  if (current) query.set('board', 'current');
   const r = await api.get<Page<PrintJobListItem>>(`/print-jobs?${query}`);
   if (!r.ok) throw new Response(r.message, { status: r.status });
 
@@ -100,6 +103,7 @@ export async function loader({ url, context }: Route.LoaderArgs) {
     jobs: r.data,
     counts,
     printers,
+    current,
     // What the pager can promise: known for one filter at a time, not for a search.
     total: state.q
       ? undefined
@@ -208,7 +212,7 @@ const COLUMNS: ListColumn<PrintJobListItem>[] = [
 const href = (j: PrintJobListItem) => `/admin/production/${j.id}`;
 
 export default function Production({ loaderData }: Route.ComponentProps) {
-  const { state, jobs, counts, printers, total, columns } = loaderData;
+  const { state, jobs, counts, printers, current, total, columns } = loaderData;
   const mayWork = useCan()('production.manage');
   const filters: ListFilter[] = [
     ...PRINT_JOB_ORDER.map((s) => ({
@@ -264,6 +268,16 @@ export default function Production({ loaderData }: Route.ComponentProps) {
             }
           : {})}
       />
+      {current && (
+        <p className="mb-3 text-sm text-text-muted">
+          Runs left over from delivered or cancelled orders, and runs done over
+          two weeks ago, are in{' '}
+          <Link to="?view=list" className="underline underline-offset-4">
+            the list
+          </Link>
+          .
+        </p>
+      )}
       {state.view === 'kanban' ? (
         <KanbanView
           move={mayWork}

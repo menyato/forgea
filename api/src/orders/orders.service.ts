@@ -103,6 +103,7 @@ export class OrdersService {
       collect: dto.collect,
       collectAmount: amount,
       courierKeepsFee: dto.keepsFee ?? null,
+      selfDelivery: dto.selfDelivery ?? false,
     });
     if (!saved)
       throw new ConflictException(

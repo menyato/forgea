@@ -573,7 +573,7 @@ export class SlotChoiceDto {
   @IsUUID('all', { each: true, message: 'Choose one of the colours offered' })
   logoColours?: string[];
 
-  /** A logo: where the customer moved it on its face, and how tall they made it. */
+  /** Where the customer moved it on its face, and how tall they made it. */
   @IsOptional()
   @ValidateNested()
   @Type(() => SlotPlaceDto)

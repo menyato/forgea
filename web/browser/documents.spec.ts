@@ -102,20 +102,21 @@ test('an order is printed: delivery note, label, invoice and receipt, as the own
   }
 
   // The studio decides what the courier collects and who keeps the fee: the papers follow.
-  await page.getByRole('link', { name: 'What to collect' }).click();
+  // On the delivery note itself, as on the order.
+  await page.getByRole('link', { name: 'Delivery note' }).click();
+  await expect(note).toBeVisible();
   const money = page.getByRole('region', { name: 'Delivery money' });
   await expect(money.getByText(/The courier collects \$/)).toBeVisible();
   const decide = async (what: string, keeps: string) => {
     await money.getByLabel('What to collect').selectOption({ label: what });
     if (what.startsWith('Collect'))
       await money.getByLabel('Amount to collect (USD)').fill('12.00');
-    await money.getByLabel(/^Who keeps the/).selectOption({ label: keeps });
+    await money.getByLabel(/^Who delivers/).selectOption({ label: keeps });
     await money.getByRole('button', { name: 'Save' }).click();
   };
-  await decide('Collect this amount…', 'The delivery company');
+  await decide('Collect this amount…', 'Delivery company, it keeps the fee');
   await expect(money.getByText('The courier collects $12.00')).toBeVisible();
   await expect(money.getByText(/The delivery company keeps/)).toBeVisible();
-  await print.getByRole('link', { name: 'Delivery note' }).click();
   for (const text of [
     '$12.00',
     'The delivery company keeps',
@@ -127,7 +128,10 @@ test('an order is printed: delivery note, label, invoice and receipt, as the own
   await expect(page.getByRole('article')).toContainText('To Forgea');
   expect(await pages(page, 'label-share')).toBe(1);
   await page.goto(orderPage);
-  await decide('Already paid: nothing to collect', 'Forgea');
+  await decide(
+    'Already paid: nothing to collect',
+    'We deliver it: the fee is Forgea’s',
+  );
   await expect(
     money.getByText('Paid: nothing to collect', { exact: true }),
   ).toBeVisible();
@@ -146,7 +150,7 @@ test('an order is printed: delivery note, label, invoice and receipt, as the own
   const invoices = page.getByRole('region', { name: 'Invoices' });
   await invoices.getByRole('button', { name: 'Post the invoice' }).click();
   await expect(
-    invoices.getByRole('cell', { name: /INV\/\d{4}\/\d{5}/ }),
+    invoices.getByRole('link', { name: /INV\/\d{4}\/\d{5}/ }),
   ).toBeVisible();
   await invoices.getByLabel('How').selectOption('CASH');
   await invoices.getByRole('button', { name: 'Record the payment' }).click();

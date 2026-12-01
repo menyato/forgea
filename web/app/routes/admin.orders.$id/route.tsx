@@ -35,7 +35,8 @@ import { relatedOf } from '~/features/admin/related.server';
 import { apiContext } from '~/lib/request.server';
 import { studioDateTime } from '~/lib/studio-time';
 import type { Route } from './+types/route';
-import { CourierPanel } from './courier-panel';
+import { CourierPanel } from '~/features/courier/courier-panel';
+import { saveCourier } from '~/features/courier/courier.server';
 import { PrintPanel } from './print-panel';
 import { InvoicesPanel } from './invoices-panel';
 import { OrderFigures } from './order-figures';
@@ -172,16 +173,7 @@ export async function action({ request, params, context }: Route.ActionArgs) {
       : data<SaveResult>({ error: r.message }, { status: r.status });
   }
   if (intent === 'courier') {
-    const keeps = form.get('keepsFee');
-    return save(
-      OrderCourierDto,
-      {
-        collect: text(form, 'collect'),
-        amount: text(form, 'amount'),
-        ...(keeps === null ? {} : { keepsFee: keeps === 'yes' }),
-      },
-      (dto) => api.put(`/orders/${encodeURIComponent(params.id)}/courier`, dto),
-    );
+    return saveCourier(api, params.id, form);
   }
   if (intent === 'payment') {
     return save(
@@ -646,7 +638,7 @@ export default function OrderPage({ loaderData }: Route.ComponentProps) {
           )}
           {o.status !== OrderStatus.CANCELLED && (
             <CourierPanel
-              key={`${o.courier.choice}:${o.courier.amount}:${o.courier.keepsFee}`}
+              key={JSON.stringify(o.courier)}
               order={o}
               mayChange={can('orders.manage')}
             />

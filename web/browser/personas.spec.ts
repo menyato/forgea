@@ -205,7 +205,9 @@ test('Maya, on her phone: two sizes of a vase, delivered, cash on delivery; the 
   // Cash on delivery: delivering invoices the order and records the courier's cash.
   const invoices = admin.getByRole('region', { name: 'Invoices' });
   await expect(
-    invoices.getByRole('row', { name: /^INV\/\d{4}\/\d{5}.*\$0\.00 Paid$/ }),
+    invoices
+      .getByRole('listitem')
+      .filter({ hasText: /^INV\/\d{4}\/\d{5}.*Paid$/ }),
   ).toBeVisible();
 
   // Maya follows it all from My orders, and heard about each step by email.

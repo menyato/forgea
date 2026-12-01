@@ -22,17 +22,18 @@ export interface RestockAdvice {
 }
 
 /**
- * When to buy filament and how much (the textbook reorder point): what is available is the
+ * When to buy filament and how much : what is available is the
  * stock less what open orders will take; daily use is the busier of the last 30 and 90 days;
- * reorder at the owner's low-stock level plus what is used while a delivery comes (lead time),
- * and buy enough to get back above it for `coverDays` more, in whole spools.
+ * reorder at the owner's low level, exactly, and buy enough to be above it for the days a
+ * delivery takes (lead time) and `coverDays` more, in whole spools.
  */
 export function restockAdvice(i: RestockInput): RestockAdvice {
   const availableGrams = i.stockGrams - i.committedGrams;
   const daily = Math.max(i.used30Grams / 30, i.used90Grams / 90);
-  const reorderPointGrams = i.lowStockGrams + Math.ceil(daily * i.leadTimeDays);
+  const reorderPointGrams = i.lowStockGrams;
   const needsRestock = availableGrams <= reorderPointGrams;
-  const target = reorderPointGrams + Math.ceil(daily * i.coverDays);
+  const target =
+    reorderPointGrams + Math.ceil(daily * (i.leadTimeDays + i.coverDays));
   const missing = Math.max(target - availableGrams, 0);
   const suggestSpools = needsRestock
     ? Math.max(Math.ceil(missing / i.spoolGrams), 1)

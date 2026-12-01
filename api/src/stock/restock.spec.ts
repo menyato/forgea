@@ -8,7 +8,7 @@ const settings = {
 };
 
 describe('restockAdvice', () => {
-  it('reorders at the low level plus what the lead time uses, and buys whole spools', () => {
+  it('reorders at the low level, and buys whole spools', () => {
     // 600 g in 30 days = 20 g a day (the 90 days were quieter).
     const advice = restockAdvice({
       ...settings,
@@ -21,8 +21,7 @@ describe('restockAdvice', () => {
       availableGrams: 900,
       dailyUseGrams: 20,
       daysLeft: 45,
-      // 500 + 20 × 7
-      reorderPointGrams: 640,
+      reorderPointGrams: 500,
       needsRestock: false,
       suggestSpools: 0,
       suggestGrams: 0,
@@ -37,7 +36,7 @@ describe('restockAdvice', () => {
       used30Grams: 600,
       used90Grams: 0,
     });
-    // Target 640 + 20 × 30 = 1240; 1240 − 500 = 740 g → 1 spool.
+    // Target 500 + 20 × 37 = 1240; 1240 − 500 = 740 g → 1 spool.
     expect(advice).toMatchObject({
       availableGrams: 500,
       daysLeft: 25,
@@ -55,11 +54,11 @@ describe('restockAdvice', () => {
       used30Grams: 0,
       used90Grams: 9000,
     });
-    // 100 g a day: 500 + 700 = 1200; + 3000 = 4200 → 5 spools.
+    // 100 g a day: 500 + 3700 = 4200 → 5 spools.
     expect(busy).toMatchObject({
       dailyUseGrams: 100,
       daysLeft: 0,
-      reorderPointGrams: 1200,
+      reorderPointGrams: 500,
       suggestSpools: 5,
     });
     const idle = restockAdvice({

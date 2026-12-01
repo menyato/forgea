@@ -22,7 +22,7 @@ export function SlotInputs({
   onLogo,
 }: {
   offer: ProductSlotsOffer;
-  /** The logos as they sit now, which the customer may move and size. */
+  /** The text and logos as they sit now, which the customer may move and size. */
   movable: readonly MovableSlot[];
   choices: Readonly<Record<string, SlotChoice>>;
   onChange: (next: Record<string, SlotChoice>) => void;
@@ -185,25 +185,24 @@ export function SlotInputs({
                   fallback={state.colour}
                   onChange={(logoColours) => set(s.id, { logoColours })}
                 />
-                <LogoPlace
-                  field={field}
-                  label={s.label}
-                  movable={
-                    state.on
-                      ? movable.find((m) => m.slotId === s.id)
-                      : undefined
-                  }
-                  colours={offer.colours}
-                  moved={choices[s.id]?.place !== undefined}
-                  onPlace={(place) => set(s.id, { place })}
-                  onReset={() => {
-                    const { place: _moved, ...rest } = choices[s.id] ?? {};
-                    void _moved;
-                    onChange({ ...choices, [s.id]: rest });
-                  }}
-                />
               </>
             )}
+            <SlotPlaced
+              field={field}
+              label={s.label}
+              what={s.kind === 'TEXT' ? 'text' : 'logo'}
+              movable={
+                state.on ? movable.find((m) => m.slotId === s.id) : undefined
+              }
+              colours={offer.colours}
+              moved={choices[s.id]?.place !== undefined}
+              onPlace={(place) => set(s.id, { place })}
+              onReset={() => {
+                const { place: _moved, ...rest } = choices[s.id] ?? {};
+                void _moved;
+                onChange({ ...choices, [s.id]: rest });
+              }}
+            />
             {offer.colours.length > 1 && !state.logoColours?.length && (
               <div
                 role="radiogroup"
@@ -242,10 +241,11 @@ export function SlotInputs({
   );
 }
 
-/** Where the logo is on its place: dragged and sized, kept inside it (as it prints). */
-function LogoPlace({
+/** Where a text or logo is on its place: dragged and sized, kept inside it (as it prints). */
+function SlotPlaced({
   field,
   label,
+  what,
   movable: m,
   colours,
   moved,
@@ -254,6 +254,7 @@ function LogoPlace({
 }: {
   field: string;
   label: string;
+  what: 'text' | 'logo';
   movable: MovableSlot | undefined;
   colours: ProductSlotsOffer['colours'];
   moved: boolean;
@@ -269,6 +270,7 @@ function LogoPlace({
     <PlaceLogo
       id={field}
       label={label}
+      what={what}
       piece={m}
       place={{ hex: undefined, regions: m.face }}
       around={[

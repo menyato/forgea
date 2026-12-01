@@ -48,6 +48,11 @@ export class OrderCourierDto {
   @IsOptional()
   @IsBoolean()
   keepsFee?: boolean;
+
+  /** The studio delivers it itself. */
+  @IsOptional()
+  @IsBoolean()
+  selfDelivery?: boolean;
 }
 
 /** "My Orders": newest first, paged. */

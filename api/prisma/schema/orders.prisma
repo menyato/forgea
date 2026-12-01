@@ -64,6 +64,8 @@ model Order {
   collect         OrderCollect @default(AUTO)
   collectAmount   Decimal?     @db.Decimal(12, 2)
   courierKeepsFee Boolean?
+  /// The studio delivers it itself: no delivery company takes or keeps anything.
+  selfDelivery    Boolean      @default(false)
 
   /// The currency the customer pays in, and the rate used at checkout (1 for USD).
   currencyCode      String   @default("USD") @db.Char(3)

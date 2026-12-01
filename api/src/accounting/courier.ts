@@ -13,6 +13,7 @@ export interface CourierOrder {
   collect: OrderCollect;
   collectAmount: Prisma.Decimal | null;
   courierKeepsFee: boolean | null;
+  selfDelivery: boolean;
 }
 
 /** What the customer has paid on an order: its invoices' settled part (credited ones aside). */
@@ -43,7 +44,8 @@ export function courierMoney(
         : D(0);
   const collects = Prisma.Decimal.min(asked, unpaid);
   const keepsFee = o.courierKeepsFee ?? keepsByDefault;
-  const keeps = o.delivery && keepsFee ? o.deliveryFee : D(0);
+  const keeps =
+    o.delivery && keepsFee && !o.selfDelivery ? o.deliveryFee : D(0);
   return {
     choice: o.collect,
     amount: o.collectAmount?.toFixed(2) ?? null,
@@ -57,6 +59,7 @@ export function courierMoney(
     fee: o.delivery ? o.deliveryFee.toFixed(2) : '0.00',
     keepsFee: o.courierKeepsFee,
     keepsByDefault,
+    selfDelivery: o.selfDelivery,
     keeps: keeps.toFixed(2),
     toStudio: Prisma.Decimal.max(0, collects.minus(keeps)).toFixed(2),
   };

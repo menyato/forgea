@@ -408,7 +408,7 @@ export class DesignSlots {
           : {}),
         ...(c.colour !== undefined ? { colour: c.colour } : {}),
         ...(logoColours ? { logoColours } : {}),
-        ...(c.place !== undefined && slot.kind === 'LOGO'
+        ...(c.place !== undefined
           ? { place: { x: c.place.x, y: c.place.y, size: c.place.size } }
           : {}),
       };

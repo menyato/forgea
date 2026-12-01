@@ -13,6 +13,7 @@ export function PrintPage({
   paper: standard,
   back,
   also = [],
+  controls,
   children,
 }: {
   title: string;
@@ -21,6 +22,8 @@ export function PrintPage({
   back: { to: string; label: string };
   /** The other papers that go with it. */
   also?: readonly { to: string; label: string }[];
+  /** What can be decided here and shows on the paper at once (saved, not printed). */
+  controls?: ReactNode;
   children: (paper: Paper) => ReactNode;
 }) {
   const [paper, setPaper] = useState(standard);
@@ -88,6 +91,7 @@ export function PrintPage({
             the books and the order stay as they are.
           </p>
         )}
+        {controls && <div className="max-w-xl">{controls}</div>}
       </header>
       <div className="overflow-x-auto rounded-lg border border-border bg-surface-raised p-4 print:overflow-visible print:rounded-none print:border-0 print:bg-transparent print:p-0">
         <div

@@ -10,6 +10,7 @@ import {
   inFrontAround,
   KEYCHAIN_SHAPES,
   type DesignSlot,
+  type SlotChoice,
   FontSet,
   logoFromSvg,
   logoRegionsFromSvg,
@@ -614,7 +615,9 @@ describe('a logo the customer moves and sizes', () => {
   });
 
   it('keeps its gap from the name, which stays where the owner put it', () => {
-    const still = buildSlots(fonts, [title], {}, logos)[0]!;
+    const still = buildSlots(fonts, [logo, title], {}, logos).find(
+      (b) => b.slotId === 'name',
+    )!;
     // Listed before the name: it is still the logo that makes way.
     const built = buildSlots(
       fonts,
@@ -641,8 +644,8 @@ describe('a logo the customer moves and sizes', () => {
   it('gives the editor where it is, where it may go and what is around it', () => {
     const { movable, built } = editableSlots(fonts, [title, logo], {}, logos);
     expect(built.map((b) => b.slotId)).toEqual(['name', 'logo']);
-    const m = movable[0]!;
-    expect(m.slotId).toBe('logo');
+    expect(movable.map((m) => m.slotId)).toEqual(['name', 'logo']);
+    const m = movable[1]!;
     expect(m.others).toHaveLength(1);
     expect(m.room.length).toBeGreaterThan(0);
     // Anywhere in its room is where it then prints.
@@ -650,6 +653,30 @@ describe('a logo the customer moves and sizes', () => {
     const b = boxOf({ x: corner[0], y: corner[1], size: m.at.size });
     expect((b.min.x + b.max.x) / 2).toBeCloseTo(50 + corner[0], 1);
     expect((b.min.z + b.max.z) / 2).toBeCloseTo(30 + corner[1], 1);
+  });
+
+  it('moves and sizes a name the same way; the logo beside it stays where it was', () => {
+    const boxes = (choices: Record<string, SlotChoice>) =>
+      new Map(
+        buildSlots(fonts, [title, logo], choices, logos).map((b) => [
+          b.slotId,
+          new Box3().setFromBufferAttribute(
+            b.geometry.getAttribute('position') as never,
+          ),
+        ]),
+      );
+    const usual = boxes({});
+    const { movable } = editableSlots(fonts, [title, logo], {}, logos);
+    const size = movable[0]!.at.size * 0.6;
+    const moved = boxes({ name: { place: { x: 500, y: 500, size } } });
+    const [was, is] = [usual.get('name')!, moved.get('name')!];
+    expect(is.max.z).toBeGreaterThan(was.max.z);
+    expect(is.max.z - is.min.z).toBeLessThan(was.max.z - was.min.z);
+    // Never off the board, never over the logo, which hasn't moved.
+    expect(is.max.x).toBeLessThanOrEqual(99.5);
+    expect(is.max.z).toBeLessThanOrEqual(59.5);
+    expect(is.intersectsBox(moved.get('logo')!)).toBe(false);
+    expect(moved.get('logo')!.min.x).toBeCloseTo(usual.get('logo')!.min.x, 3);
   });
 
   it('a place with no recorded face only takes a smaller size', () => {

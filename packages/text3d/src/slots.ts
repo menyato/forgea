@@ -85,8 +85,8 @@ export function buildSlots(
 }
 
 /**
- * The slots as `buildSlots` makes them, with the logos the customer may drag and size on their
- * faces (the shop's editor).
+ * The slots as `buildSlots` makes them, with the text and logos the customer may drag and size
+ * on their faces (the shop's editor).
  */
 export function editableSlots(
   fonts: FontSet,
@@ -136,8 +136,8 @@ interface LaidSlot {
 }
 
 /**
- * The slots that show, flat, in the list's order. A logo the customer moved is laid last, so
- * the rest stay where the owner put them and it keeps clear of them.
+ * The slots that show, flat, in the list's order. What the customer moved is laid last, so the
+ * rest stay where the owner put them (as if nothing had moved) and it keeps clear of them.
  */
 function layoutSlots(
   fonts: FontSet,
@@ -154,12 +154,36 @@ function layoutSlots(
   // Each slot as placed, for the ones after it to keep their gap from.
   const placed: { slot: DesignSlot; regions: Region[] }[] = [];
   const laid = new Map<string, LaidSlot>();
-  for (const one of [
-    ...shown.filter((s) => !isMoved(s)),
-    ...shown.filter(isMoved),
-  ]) {
+  const still = shown.filter((s) => !isMoved(s));
+  const last = still.at(-1);
+  // Moved away, but the ones after it on its face still make room where it was.
+  const usual = shown
+    .slice(0, last ? shown.indexOf(last) : 0)
+    .filter(isMoved)
+    .map((s) => ({ slot: s.slot, state: { ...s.state, place: undefined } }));
+  const order = new Map(shown.map((s, i) => [s.slot.id, i]));
+  for (const one of [...still, ...usual].sort(
+    (a, b) => order.get(a.slot.id)! - order.get(b.slot.id)!,
+  )) {
     const { slot, state } = one;
-    const gap = slot.gapMm ?? (isMoved(one) ? MOVED_GAP_MM : undefined);
+    const flat = slotRegions(
+      fonts,
+      slot,
+      state,
+      logos,
+      before(slot, placed, slot.gapMm),
+    );
+    if (!flat) continue;
+    placed.push({ slot, regions: flat.parts.flatMap((f) => f.regions) });
+    if (still.some((s) => s.slot === slot))
+      laid.set(slot.id, { slot, ...flat });
+  }
+  // Those usual places are free again for what moved.
+  const fixed = placed.filter((p) => laid.has(p.slot.id));
+  placed.splice(0, placed.length, ...fixed);
+  for (const one of shown.filter(isMoved)) {
+    const { slot, state } = one;
+    const gap = slot.gapMm ?? MOVED_GAP_MM;
     const flat = slotRegions(
       fonts,
       slot,
@@ -174,10 +198,10 @@ function layoutSlots(
   return slots.flatMap((s) => laid.get(s.id) ?? []);
 }
 
-/** A moved logo's gap from the other text and logos when the owner set none, mm. */
+/** A moved text's or logo's gap from the other text and logos when the owner set none, mm. */
 const MOVED_GAP_MM = 1;
 
-/** A logo slot the customer may move: where it is, where it may go and what is around it. */
+/** A slot the customer may move: where it is, where it may go and what is around it. */
 export interface MovableSlot {
   slotId: string;
   /** The face it sits on (its outer edge), in the slot's flat frame (mm, y up). */
@@ -191,10 +215,10 @@ export interface MovableSlot {
   half: number;
   /** The other text and logos on that face, by colour. */
   others: { colour: string; regions: Region[] }[];
-  /** The logo drawn around 0, 0 at its size, by colour. */
+  /** The text or logo drawn around 0, 0 at its size, by colour. */
   shape: { colour: string; regions: Region[] }[];
   at: SlotPlace;
-  /** The largest height worth asking for: the face's own (it is kept inside anyway). */
+  /** The largest height worth asking for: what its face could hold (it is kept inside anyway). */
   maxSize: number;
   /** The slot's own frame in the model's (mm, Z up): to drag it on the model itself. */
   frame: {
@@ -206,13 +230,13 @@ export interface MovableSlot {
 }
 
 /**
- * The editable logos that show, ready to be dragged and sized on their faces: what the shop's
+ * The editable text and logos that show, ready to be dragged and sized on their faces: what the shop's
  * editor draws and keeps them inside, worked out as they print.
  */
 function movableOf(laid: readonly LaidSlot[]): MovableSlot[] {
   return laid.flatMap((one): MovableSlot[] => {
     const { slot, parts, at, face } = one;
-    if (slot.kind !== 'LOGO' || !slot.editable || !face) return [];
+    if (!slot.editable || !face) return [];
     const gap = slot.gapMm ?? MOVED_GAP_MM;
     const whole = faceRegions(
       slot.placement,
@@ -240,7 +264,6 @@ function movableOf(laid: readonly LaidSlot[]): MovableSlot[] {
     const fb = boundsOf(whole);
     if (!b || !fb) return [];
     const free = clear.length ? difference(whole, clear) : whole;
-    const aspect = (b.maxX - b.minX) / (b.maxY - b.minY);
     const { origin, r, u, n } = slotFrame(slot.placement);
     const outline =
       faceRegions({ ...slot.placement, blocked: [] }, slot.placement.face, 0) ??
@@ -264,8 +287,8 @@ function movableOf(laid: readonly LaidSlot[]): MovableSlot[] {
         shape,
         at,
         maxSize: Math.min(
-          fb.maxY - fb.minY,
-          (fb.maxX - fb.minX) / aspect,
+          ((fb.maxY - fb.minY) / (b.maxY - b.minY)) * at.size,
+          ((fb.maxX - fb.minX) / (b.maxX - b.minX)) * at.size,
           SLOT_LIMITS.maxHeightMm,
         ),
         frame: {

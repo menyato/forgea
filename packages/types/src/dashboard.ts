@@ -26,6 +26,8 @@ export interface OrderCourier {
   /** Whether the delivery company keeps it: the order's own choice (null: the default). */
   keepsFee: boolean | null;
   keepsByDefault: boolean;
+  /** The studio delivers it itself. */
+  selfDelivery: boolean;
   /** What the delivery company keeps, and what it hands to the studio. */
   keeps: Money;
   toStudio: Money;

@@ -15,7 +15,7 @@ model Material {
   /// The printers' average throughput in this material.
   gramsPerHour           Decimal  @default(12) @db.Decimal(8, 2)
   stockGrams             Int      @default(0)
-  lowStockThresholdGrams Int      @default(1000)
+  lowStockThresholdGrams Int      @default(100)
   active                 Boolean  @default(true)
   createdAt              DateTime @default(now()) @db.Timestamptz(3)
   updatedAt              DateTime @updatedAt @db.Timestamptz(3)

@@ -227,19 +227,21 @@ test('a custom piece: deposit, production, pickup, then a credit note; the custo
   const invoices = page.getByRole('region', { name: 'Invoices' });
   await invoices.getByRole('button', { name: 'Post the invoice' }).click();
   await expect(
-    invoices.getByRole('row', { name: /Deposit.*Not paid/ }),
+    invoices.getByRole('listitem').filter({ hasText: /Deposit.*Not paid/ }),
   ).toBeVisible();
   await page.getByLabel('How').selectOption('BANK');
   await page.getByRole('button', { name: 'Record the payment' }).click();
   await expect(
-    invoices.getByRole('row', { name: /Deposit.*Paid/ }),
+    invoices.getByRole('listitem').filter({ hasText: /Deposit.*Paid/ }),
   ).toBeVisible();
   await page.getByRole('button', { name: 'Deposit received, confirm' }).click();
   await expect(
     page.getByRole('button', { name: 'Start production' }),
   ).toBeVisible();
   // Confirming doesn't invoice the deposit a second time.
-  await expect(invoices.getByRole('row', { name: /Deposit/ })).toHaveCount(1);
+  await expect(
+    invoices.getByRole('listitem').filter({ hasText: /Deposit/ }),
+  ).toHaveCount(1);
   for (const step of [
     'Start production',
     'Mark as ready',
@@ -250,7 +252,7 @@ test('a custom piece: deposit, production, pickup, then a credit note; the custo
   }
   // Handed over: the rest is invoiced and the cash recorded.
   await expect(
-    invoices.getByRole('row', { name: /INV\/.*Invoice.*\$0\.00 Paid/ }),
+    invoices.getByRole('listitem').filter({ hasText: /INV\/.*Invoice.*Paid$/ }),
   ).toBeVisible();
 
   // The piece came back broken: the final invoice is credited, after "are you sure".
@@ -262,9 +264,9 @@ test('a custom piece: deposit, production, pickup, then a credit note; the custo
   await page.getByRole('button', { name: 'Issue a credit note' }).click();
   await page.getByRole('button', { name: 'Yes, issue it' }).click();
   await expect(
-    invoices.getByRole('row', { name: /Credit note/ }),
+    invoices.getByRole('listitem').filter({ hasText: /Credit note/ }),
   ).toBeVisible();
-  await expect(invoices.getByText(/credited by RINV\//)).toHaveCount(1);
+  await expect(invoices.getByText(/Credited by RINV\//)).toHaveCount(1);
   // What the customer paid at pickup goes back: the refund is recorded against the credit note.
   // Both invoices are paid: the credit note is the only thing open, with its amount filled in.
   await expect(
@@ -273,7 +275,7 @@ test('a custom piece: deposit, production, pickup, then a credit note; the custo
   await page.getByLabel('How').selectOption('CASH');
   await page.getByRole('button', { name: 'Record the payment' }).click();
   await expect(
-    invoices.getByRole('row', { name: /Credit note.*Settled/ }),
+    invoices.getByRole('listitem').filter({ hasText: /Credit note.*Settled/ }),
   ).toBeVisible();
   await page.goto('/admin/accounting?tab=credit');
   await expect(page.getByRole('cell', { name: order })).toBeVisible();

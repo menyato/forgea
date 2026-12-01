@@ -3,7 +3,7 @@ import { INVOICE_FILTERS } from '@forgea/validation/constants';
 import { Link } from 'react-router';
 import { Money } from '~/components/money';
 import { buttonClass } from '~/components/ui/button';
-import { kindOf, stateOf } from '~/features/accounting/invoice-table';
+import { kindOf, stateOf } from '~/features/accounting/invoice-list';
 import { can } from '~/features/admin/access';
 import { AdminHeader } from '~/features/admin/admin-ui';
 import { listState, pageQuery } from '~/features/admin/list-state';

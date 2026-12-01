@@ -4,7 +4,7 @@ import { useState } from 'react';
 import { useFetcher } from 'react-router';
 import { Button } from '~/components/ui/button';
 import { Field, SelectField } from '~/components/ui/field';
-import { InvoiceTable } from '~/features/accounting/invoice-table';
+import { InvoiceList } from '~/features/accounting/invoice-list';
 import { useCan } from '~/features/admin/access';
 import { Panel, SaveStatus } from '~/features/admin/admin-ui';
 import type { SaveResult } from '~/features/admin/staff.server';
@@ -69,7 +69,7 @@ export function InvoicesPanel({
         )
       : [];
   return (
-    <Panel title="Invoices">
+    <Panel title="Invoices" className="@container">
       {(missing.length > 0 || toRefund.length > 0) && (
         <div
           role="alert"
@@ -86,7 +86,7 @@ export function InvoicesPanel({
           ))}
         </div>
       )}
-      <InvoiceTable invoices={all} showOrder={false} />
+      <InvoiceList invoices={all} />
       {can('invoices.create') && drafts.length > 0 && (
         <fetcher.Form
           method="post"
@@ -113,7 +113,7 @@ export function InvoicesPanel({
       {can('invoices.create') && (canDeposit || !hasFinal) && (
         <fetcher.Form
           method="post"
-          className="grid grid-cols-1 gap-3 border-t border-border pt-4 sm:grid-cols-[repeat(3,minmax(0,1fr))] sm:items-end"
+          className="grid grid-cols-1 gap-3 border-t border-border pt-4 @md:grid-cols-[repeat(3,minmax(0,1fr))] @md:items-end"
         >
           <SelectField
             label="Invoice"
@@ -138,7 +138,7 @@ export function InvoicesPanel({
             required
             defaultValue={today}
           />
-          <div className="flex flex-wrap gap-2 sm:col-span-3">
+          <div className="flex flex-wrap gap-2 @md:col-span-3">
             <Button type="submit" name="as" value="post">
               Post the invoice
             </Button>
@@ -151,7 +151,7 @@ export function InvoicesPanel({
       {open.length > 0 && can('payments.record') && (
         <fetcher.Form
           method="post"
-          className="grid grid-cols-1 gap-3 border-t border-border pt-4 sm:grid-cols-[repeat(4,minmax(0,1fr))] sm:items-end"
+          className="grid grid-cols-1 gap-3 border-t border-border pt-4 @md:grid-cols-[repeat(4,minmax(0,1fr))] @md:items-end"
         >
           <input type="hidden" name="intent" value="payment" />
           <input type="hidden" name="requestKey" value={requestKey} />
@@ -190,7 +190,10 @@ export function InvoicesPanel({
             required
             defaultValue={studioToday()}
           />
-          <Button type="submit" className="sm:col-span-4 sm:justify-self-start">
+          <Button
+            type="submit"
+            className="@md:col-span-4 @md:justify-self-start"
+          >
             Record the payment
           </Button>
         </fetcher.Form>

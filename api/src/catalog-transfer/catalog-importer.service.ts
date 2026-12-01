@@ -94,7 +94,7 @@ export class CatalogImporter {
             ? { reelPrice: m.reel.price, reelGrams: m.reel.grams }
             : {}),
           stockGrams: found?.stockGrams ?? 0,
-          lowStockThresholdGrams: found?.lowStockThresholdGrams ?? 1000,
+          lowStockThresholdGrams: found?.lowStockThresholdGrams ?? 100,
         });
         const saved = found
           ? await this.materials.update(found.id, dto)

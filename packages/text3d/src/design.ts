@@ -569,8 +569,8 @@ export interface SlotChoice {
   /** A logo in its own colours: a colour for each of its colours (`LogoShape.inks`). */
   logoColours?: string[];
   /**
-   * A logo slot the customer moved or sized: its centre (mm from the slot's own place, x along
-   * it, y up) and height (mm). It always stays on the slot's face, smaller when it must; a slot
+   * A slot the customer moved or sized: its centre (mm from the slot's own place, x along it,
+   * y up) and height (mm; a text's letters'). It always stays on the slot's face, smaller when it must; a slot
    * without a recorded face takes only the size, up to the owner's.
    */
   place?: SlotPlace;
@@ -611,7 +611,7 @@ export function slotState(slot: DesignSlot, choice: SlotChoice | undefined) {
         : (own.text ?? slot.defaultText ?? '').trim() !== '',
     colour: own.colour ?? slot.colour,
     logoColours: slot.kind === 'LOGO' ? own.logoColours : undefined,
-    place: slot.kind === 'LOGO' ? own.place : undefined,
+    place: own.place,
   };
 }
 

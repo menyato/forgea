@@ -158,6 +158,11 @@ export class PrintJobListQuery extends CursorPageQuery {
   @IsISO8601({ strict: true })
   scheduledTo?: string;
 
+  /** The board's: no run left over from a closed order, none done over two weeks ago. */
+  @IsOptional()
+  @IsIn(['current'])
+  board?: 'current';
+
   /** Order number, machine or colour. */
   @apply(...SEARCH())
   q?: string;
