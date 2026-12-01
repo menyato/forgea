@@ -247,6 +247,13 @@ export const PAGES: readonly {
     group: 'Catalog',
   },
   {
+    path: '/admin/showcase',
+    access: 'showcase.manage',
+    label: 'Showcase',
+    group: 'Catalog',
+  },
+  { path: '/admin/showcase/new', access: 'showcase.manage' },
+  {
     path: '/admin/catalog',
     access: 'catalog.transfer',
     label: 'Import & export',

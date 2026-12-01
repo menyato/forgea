@@ -18,7 +18,8 @@ type DeletionKind =
   | 'printer'
   | 'lead'
   | 'lostReason'
-  | 'leadStage';
+  | 'leadStage'
+  | 'showcaseItem';
 
 /** What deleting one record means: what keeps it, what goes with it, what lets go of it. */
 interface Plan {
@@ -111,6 +112,8 @@ export class DeletionsService {
         return this.lostReason(id);
       case 'leadStage':
         return this.leadStage(id);
+      case 'showcaseItem':
+        return this.showcaseItem(id);
     }
   }
 
@@ -140,6 +143,12 @@ export class DeletionsService {
         [await db.productPrintFile.count({ where }), 'print files'],
         [await db.productOptionGroup.count({ where }), 'options offered'],
         [await db.cartItem.count({ where }), 'lines in shoppers’ carts'],
+      ],
+      unlinks: [
+        [
+          await db.showcaseItem.count({ where }),
+          'showcase pages (they stay, without its model)',
+        ],
       ],
       instead:
         'Switch "Visible in the shop" off instead: it keeps its history.',
@@ -362,6 +371,24 @@ export class DeletionsService {
           : undefined,
       instead: 'Move its leads to another stage first, or switch it off.',
       run: () => db.leadStage.delete({ where: { id } }),
+    };
+  }
+
+  /** A showcase page: its pictures stop being served with it. */
+  private async showcaseItem(id: string): Promise<Plan> {
+    const db = this.prisma;
+    const row = this.found(
+      await db.showcaseItem.findUnique({
+        where: { id },
+        select: { title: true },
+      }),
+      'Showcase page',
+    );
+    return {
+      name: row.title,
+      blockedBy: [],
+      instead: '',
+      run: () => db.showcaseItem.delete({ where: { id } }),
     };
   }
 }

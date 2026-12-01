@@ -39,6 +39,9 @@ export const UPLOAD_POLICIES: Readonly<Record<UploadPurpose, UploadPolicy>> = {
   },
   // A 3MF (or STL/GLB) a quotation line is made from: staff only.
   [UploadPurpose.QUOTATION_FILE]: { maxBytes: 100 * MB, types: models },
+  // The showcase: as a product's photos and model.
+  [UploadPurpose.SHOWCASE_IMAGE]: { maxBytes: 15 * MB, types: rasterImages },
+  [UploadPurpose.SHOWCASE_MODEL]: { maxBytes: 100 * MB, types: models },
   [UploadPurpose.CUSTOM_REQUEST_FILE]: {
     maxBytes: 100 * MB,
     types: new Map([...models, ...rasterImages]),

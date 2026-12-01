@@ -97,6 +97,12 @@ export function parseModelVariantKey(
   return match ? { stem: match[1]!, variant: match[2] as ModelVariant } : null;
 }
 export const PRODUCT_IMAGES_MAX = 8;
+/** Custom work shown to visitors: pictures of each kind, and how long its words may be. */
+export const SHOWCASE_IMAGES_MAX = 8;
+export const SHOWCASE_TITLE_MAX_LENGTH = 120;
+export const SHOWCASE_STORY_MAX_LENGTH = 4000;
+export const SHOWCASE_CLIENT_MAX_LENGTH = 80;
+export const SHOWCASE_ORDER_MAX = 9999;
 export const OPTION_TEXT_MAX_LENGTH = 200;
 export const MATERIAL_CODE_PATTERN = /^[A-Z0-9]+(-[A-Z0-9]+)*$/;
 

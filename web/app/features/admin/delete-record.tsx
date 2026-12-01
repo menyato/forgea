@@ -54,6 +54,11 @@ export const DELETABLE = {
     list: '/admin/lead-stages',
     permission: 'pipeline.manage',
   },
+  showcaseItem: {
+    api: '/showcase',
+    list: '/admin/showcase',
+    permission: 'showcase.manage',
+  },
 } as const satisfies Record<
   string,
   { api: string; list: string; permission: Permission }

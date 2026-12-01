@@ -188,6 +188,29 @@ untick what this request doesn't take, **Add a cost** for anything extra (key ri
 delivery: before profit), **Work out the price**, then **Use this price in the quote** and send
 it, or change it first.
 
+**Showing custom work** (a client's picture, our model, the print): open the client's order and
+press **Show this work** (Custom work page). Its page opens filled in: their picture (from their
+request or first message), the model of what was made (our design, the product's, or the line's 3D
+file; the other ones are one click away) and the client as a hidden note. Add **photos of the
+print**, write the story, save, then publish. Each order has one page; the order links to it.
+Work without an order: Catalog → **Showcase** → New showcase page. Either way: write the title and a short story, add **what the client gave** and **photos of
+the print**, and choose the model: a product's, or a file of its own. Pages show lowest **place**
+first. Nothing is public until you tick **Published** (it needs what the client gave, and the
+model or a photo). Then the custom order page links to it ("See what clients gave us and what we
+made").
+- **The client's name** is the studio's note; visitors see "Made for …" only once you tick **The
+  client agreed to be named**. Ask before showing their picture, keep their name out of the story,
+  and check the picture itself shows no name, face or phone number.
+- Pictures are drawn again before they are sent, so where and when a phone took them never goes
+  online.
+- A **studio-only** product (e.g. the Smart Cane Stick) is listed as "(studio only)": it gives its
+  model and nothing else. It stays out of the shop and off quotations, and visitors turn the model
+  in 3D without getting its file.
+- Untick **Published**, or delete the page, to take it down: the page goes at once; a copy of a
+  picture kept by a browser or Cloudflare may last up to a day.
+- Setting it up needs the permission "Show custom work to visitors", which only admins have until
+  you give it to someone.
+
 **A free piece for a limited time** (a giveaway, e.g. a free mini keychain this week): Sales →
 **Free offers** → New offer. Pick the piece, write what the banner says (and a line under it),
 when it starts and ends (studio time) and, if you like, how many to give. While it runs every

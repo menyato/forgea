@@ -123,6 +123,8 @@ model Product {
 
   /// Giveaways of this product (free offers).
   freeOffers FreeOffer[]
+  /// Custom work shown with this product's model.
+  showcase   ShowcaseItem[]
 
   @@index([active, id])
   @@index([categoryId])

@@ -1,4 +1,4 @@
-import type { Page, ProductListItem } from '@forgea/types';
+import type { Page, ProductListItem, ShowcaseView } from '@forgea/types';
 import { PAGE_SIZE_MAX } from '@forgea/validation/constants';
 import { sitemapXml } from '~/features/seo/seo';
 import { serverEnv } from '~/lib/env.server';
@@ -23,10 +23,19 @@ export async function loader({ context }: Route.LoaderArgs) {
     if (!r.data.hasMore || !r.data.nextCursor) break;
     cursor = r.data.nextCursor;
   }
-  return new Response(sitemapXml(serverEnv().PUBLIC_WEB_URL, slugs), {
-    headers: {
-      'content-type': 'application/xml; charset=utf-8',
-      'cache-control': 'public, max-age=3600',
+  const showcase = await api.shared<ShowcaseView[]>('/showcase/published');
+  if (!showcase.ok) throw new Response('Sitemap unavailable', { status: 503 });
+  return new Response(
+    sitemapXml(
+      serverEnv().PUBLIC_WEB_URL,
+      slugs,
+      showcase.data.map((s) => s.slug),
+    ),
+    {
+      headers: {
+        'content-type': 'application/xml; charset=utf-8',
+        'cache-control': 'public, max-age=3600',
+      },
     },
-  });
+  );
 }

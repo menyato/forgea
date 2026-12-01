@@ -2,6 +2,7 @@ export { unlessAsking as shouldRevalidate } from '~/lib/revalidate';
 import type {
   CustomRequestView,
   RequestEstimate,
+  ShowcaseView,
   UploadedFile,
 } from '@forgea/types';
 import { CreateCustomRequestDto, EstimateRequestDto } from '@forgea/validation';
@@ -46,13 +47,16 @@ export function meta({ matches }: Route.MetaArgs) {
 }
 
 export async function loader({ url, context }: Route.LoaderArgs) {
-  const materials = await context
-    .get(apiContext)
-    .get<{ id: string; code: string; name: string }[]>(
+  const api = context.get(apiContext);
+  const [materials, showcase] = await Promise.all([
+    api.get<{ id: string; code: string; name: string }[]>(
       '/custom-requests/materials',
-    );
+    ),
+    api.shared<ShowcaseView[]>('/showcase/published'),
+  ]);
   return {
     materials: materials.ok ? materials.data : [],
+    hasShowcase: showcase.ok && showcase.data.length > 0,
     signInUrl: signInFor(url),
   };
 }
@@ -125,7 +129,7 @@ export default function CustomOrder({
   loaderData,
   actionData,
 }: Route.ComponentProps) {
-  const { materials, signInUrl } = loaderData;
+  const { materials, signInUrl, hasShowcase } = loaderData;
   const root = useRouteLoaderData<typeof rootLoader>('root');
   const user = root?.user ?? null;
   const store = root?.store ?? null;
@@ -154,6 +158,16 @@ export default function CustomOrder({
           {store ? `, valid for ${store.requests.quoteValidityDays} days` : ''}.
           Accept it and we start once the deposit arrives.
         </p>
+        {hasShowcase && (
+          <p>
+            <Link
+              to="/showcase"
+              className={buttonClass('secondary', 'justify-self-start')}
+            >
+              See what clients gave us and what we made
+            </Link>
+          </p>
+        )}
         {store && (
           <p className="text-sm text-text-muted">
             The deposit is{' '}

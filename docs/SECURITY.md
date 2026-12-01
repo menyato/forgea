@@ -250,6 +250,12 @@ cookie domain), so staging and production never see each other's sessions.
    a quotation line is seen only by the team (`quotations.view`); customers never get it, even
    in their own quotation. Numbers kept with a line or request (grams, time, colours) are read
    by the API from the stored file, never taken from the browser.
+   A published **showcase page** shows its pictures and the compressed copies of its model to
+   anyone, also when the model is a studio-only or hidden product's; never the model's file. Until
+   it is published (and after) only `showcase.manage` sees its own uploads. The client's name
+   leaves the API only when the owner ticked that they agreed. Its pictures are redrawn in the
+   team member's browser before upload, so camera details (place, time, device) are not sent; the
+   API itself does not strip them.
 6. Only admins and designers upload product files (`POST /uploads/product-model`,
    `/uploads/product-image`), and a product only accepts keys of clean uploads made for that
    purpose.

@@ -17,6 +17,10 @@ enum UploadPurpose {
   FONT
   /// A 3D file (a Bambu Studio 3MF, an STL…) the team attaches to a quotation line.
   QUOTATION_FILE
+  /// A picture on a showcase page: what the client gave, or a photo of the print.
+  SHOWCASE_IMAGE
+  /// A 3D model shown on a showcase page.
+  SHOWCASE_MODEL
 }
 
 /// Every uploaded file. The type is sniffed from the bytes, never taken from the

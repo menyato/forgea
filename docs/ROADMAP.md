@@ -221,4 +221,5 @@ of staging; enforcing the content security policy; Dependabot updates; order sea
 - **Parts:** bought parts and other products in a product's make-up, with stock, cost and invoice;
   products that aren't printed.
 - **Prints in parts** and the shelf joined with Where it is.
-- Not yet: a public showcase of custom work (the client's picture beside our model).
+- **Showcase:** custom work shown to visitors (the client's picture, our model, the print, the
+  story), the client's name hidden until allowed; studio-only products give their model only.

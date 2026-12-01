@@ -49,6 +49,7 @@ import { InsightsModule } from './insights/insights.module.js';
 import { PartsModule } from './parts/parts.module.js';
 import { PeopleModule } from './people/people.module.js';
 import { OffersModule } from './offers/offers.module.js';
+import { ShowcaseModule } from './showcase/showcase.module.js';
 import { DocumentsModule } from './documents/documents.module.js';
 
 @Module({
@@ -93,6 +94,7 @@ import { DocumentsModule } from './documents/documents.module.js';
     OffersModule,
     PartsModule,
     PeopleModule,
+    ShowcaseModule,
     DocumentsModule,
   ],
   providers: [

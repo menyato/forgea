@@ -36,6 +36,8 @@ const STAFF_SEES: Record<UploadPurpose, Permission> = {
   PRODUCT_MODEL: 'catalog.view',
   FONT: 'catalog.view',
   QUOTATION_FILE: 'quotations.view',
+  SHOWCASE_IMAGE: 'showcase.manage',
+  SHOWCASE_MODEL: 'showcase.manage',
 };
 
 @Injectable()
@@ -178,6 +180,32 @@ export class UploadsService {
     return upload;
   }
 
+  /**
+   * An accepted file again, as an upload for another purpose (the same bytes once): it keeps
+   * its own rules and stays when the first one is replaced or cleaned up.
+   */
+  async copyFor(
+    key: string,
+    purpose: UploadPurpose,
+    userId: string,
+  ): Promise<string> {
+    const source = await this.prisma.upload.findFirst({
+      where: { storageKey: key, status: UploadStatus.CLEAN },
+      select: { sha256: true, originalName: true },
+    });
+    if (!source) throw new NotFoundException('File not found');
+    const had = await this.findCleanBySha256(source.sha256, purpose);
+    if (had) return had;
+    const copy = await this.receive(
+      { data: await this.read(key), originalName: source.originalName },
+      purpose,
+      userId,
+    );
+    if (copy.status !== UploadStatus.CLEAN)
+      throw new BadRequestException(copy.rejectionReason ?? 'File refused');
+    return copy.storageKey;
+  }
+
   /** An accepted upload with exactly these bytes, so re-importing a file stores it once. */
   async findCleanBySha256(
     sha256: string,
@@ -270,6 +298,19 @@ export class UploadsService {
               ],
             },
           })) > 0) ||
+        // Published custom work: its pictures, and the compressed copies of its model (its own
+        // or its product's, even a studio-only one's), never a model's file itself.
+        (await this.prisma.showcaseItem.count({
+          where: {
+            published: true,
+            OR: copy
+              ? [{ modelFileKey: key }, { product: { modelFileKey: key } }]
+              : [
+                  { beforeImageKeys: { has: key } },
+                  { photoKeys: { has: key } },
+                ],
+          },
+        })) > 0 ||
         // A font customers write in: the live preview loads it.
         (await this.prisma.font.count({
           where: { active: true, fileKey: key },

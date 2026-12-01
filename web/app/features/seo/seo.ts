@@ -138,14 +138,18 @@ export function robotsTxt(origin: string): string {
 const escapeXml = (s: string) =>
   s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
 
-/** sitemap.xml for the public pages and every product (by slug). */
+/** sitemap.xml for the public pages, every product and every showcase page (by slug). */
 export function sitemapXml(
   origin: string,
   productSlugs: readonly string[],
+  showcaseSlugs: readonly string[] = [],
 ): string {
   const paths = [
     ...SITEMAP_PAGES,
     ...productSlugs.map((slug) => `/products/${slug}`),
+    // The showcase itself only once it has something to show.
+    ...(showcaseSlugs.length > 0 ? ['/showcase'] : []),
+    ...showcaseSlugs.map((slug) => `/showcase/${slug}`),
   ];
   const urls = paths.map(
     (path) =>
