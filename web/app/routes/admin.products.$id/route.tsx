@@ -1,5 +1,7 @@
 export { unlessAsking as shouldRevalidate } from '~/lib/revalidate';
 import type {
+  MakingView,
+  ProductPart,
   ComponentChoices,
   AdminProduct,
   AdminProductListItem,
@@ -21,6 +23,7 @@ import {
   ModelInfoDto,
   PricePreviewDto,
   PrintFilesDto,
+  ReadPartsDto,
   SaveProductDto,
 } from '@forgea/validation';
 import { data, Form, redirect } from 'react-router';
@@ -51,6 +54,7 @@ export async function loader({ params, context }: Route.LoaderArgs) {
     stock,
     fonts,
     choices,
+    making,
     logos,
   ] = await Promise.all([
     isNew
@@ -80,6 +84,12 @@ export async function loader({ params, context }: Route.LoaderArgs) {
     // Text and logos added to the model: the fonts, and the logos as they print.
     api.get<FontView[]>('/fonts'),
     api.get<ComponentChoices>('/products/components'),
+    // What is being made of it now (whoever sees the stock).
+    isNew
+      ? Promise.resolve(null)
+      : api.get<MakingView[]>(
+          `/pieces/making?productId=${encodeURIComponent(params.id)}`,
+        ),
     api
       .get<LogoView[]>('/logos')
       .then(async (r) =>
@@ -109,6 +119,7 @@ export async function loader({ params, context }: Route.LoaderArgs) {
     // The filaments on the shelf a colour may be printed from (none for someone who can't
     // see the stock).
     filaments: stock.filter((i) => i.colour !== ''),
+    making: making?.ok ? making.data : [],
     choices: choices.ok ? choices.data : { parts: [], products: [] },
     fonts: fonts.ok ? fonts.data.filter((f) => f.active) : [],
     logos,
@@ -125,6 +136,10 @@ export type UploadResult =
 export type PrintFilesResult =
   | { total: PrintFilesTotal; error?: undefined }
   | { total?: undefined; error: string };
+
+export type PartsResult =
+  | { parts: ProductPart[]; error?: undefined }
+  | { parts?: undefined; error: string };
 
 export type ModelInfoResult =
   | { info: ModelFileInfo; error?: undefined }
@@ -186,6 +201,24 @@ export async function action({ request, params, context }: Route.ActionArgs) {
     return r.ok
       ? data<ModelInfoResult>({ info: r.data })
       : data<ModelInfoResult>({ error: r.message }, { status: r.status });
+  }
+
+  // The prints it is made in, as its files say.
+  if (intent === 'parts') {
+    const parsed = validateForm(ReadPartsDto, {
+      materialId: text(form, 'materialId'),
+      modelFileKey: text(form, 'modelFileKey'),
+      files: jsonField(form, 'files') ?? [],
+    });
+    if (!parsed.ok)
+      return data<PartsResult>(
+        { error: Object.values(parsed.errors)[0] ?? 'Check the files' },
+        { status: 400 },
+      );
+    const r = await api.post<ProductPart[]>('/products/parts', parsed.value);
+    return r.ok
+      ? data<PartsResult>({ parts: r.data })
+      : data<PartsResult>({ error: r.message }, { status: r.status });
   }
 
   // The product's sliced print files, read and added up by the API.
@@ -260,6 +293,7 @@ export async function action({ request, params, context }: Route.ActionArgs) {
       priceOverride: text(form, 'priceOverride'),
       extraCosts: jsonField(form, 'extraCosts') ?? [],
       components: jsonField(form, 'components') ?? [],
+      printParts: jsonField(form, 'printParts') ?? [],
       printed: checked(form, 'printed'),
       priceLinesOff: jsonField(form, 'priceLinesOff') ?? [],
     },
@@ -333,6 +367,7 @@ async function duplicate(api: ApiClient, id: string) {
       ...(p.priceOverride ? { priceOverride: p.priceOverride } : {}),
       extraCosts: p.extraCosts,
       printed: p.printed,
+      printParts: p.printParts,
       components: p.components.map((c) => ({
         ...(c.partId ? { partId: c.partId } : { componentId: c.componentId }),
         quantity: c.quantity,

@@ -26,7 +26,6 @@ import { PrismaService } from '../database/prisma.service.js';
 import { Prisma } from '../generated/prisma/client.js';
 import { PrintJobStatus } from '../generated/prisma/enums.js';
 import { GoogleCalendar } from '../google/google-calendar.js';
-import type { ItemEstimate } from '../stock/production-estimate.js';
 import { ProductionEstimator } from '../stock/production-estimator.js';
 import { between } from '../stock/stock.repository.js';
 import { PrintRunEvents } from './print-run-events.js';
@@ -275,7 +274,7 @@ export class PrintJobsService {
     try {
       const items = await this.jobs.itemsWithoutJobs(orderId);
       if (items.length === 0) return;
-      const { estimate } = await this.estimator.for(items);
+      const { estimate, parts } = await this.estimator.for(items);
       const printerId = await this.jobs.onlyPrinter();
       const jobs: NewPrintJob[] = [];
       for (const item of items) {
@@ -315,56 +314,38 @@ export class PrintJobsService {
           status: PrintJobStatus.QUEUED,
         };
         // Made in several prints (its base, its shade): a run for each, with its own grams,
-        // hours and reel.
-        const prints =
-          file || item.design ? [] : (item.product?.printFiles ?? []);
-        if (prints.length < 2 || !e) {
+        // hours and reel (its biggest colour's).
+        const prints = e ? parts(item) : [];
+        if (prints.length < 2) {
           jobs.push(line);
           continue;
         }
         const total = prints.reduce((n, p) => n + Number(p.grams), 0) || 1;
-        for (const p of prints)
+        for (const p of prints) {
+          const main = p.takes.reduce((a, b) =>
+            Number(b.grams) > Number(a.grams) ? b : a,
+          );
           jobs.push({
             ...line,
             part: p.name.slice(0, 80),
-            // The line's own grams (the chosen size and options), shared as the files share.
+            // Shares of what the line takes: together, exactly what the order took.
             grams: new Prisma.Decimal(line.grams)
               .times(Number(p.grams) / total)
               .toFixed(2),
-            hours: new Prisma.Decimal(p.printHours)
-              .times(item.quantity)
-              .toFixed(2),
-            stockItemId: (await this.reelOfPart(p.details, e)) ?? reel,
+            hours: new Prisma.Decimal(p.hours).times(item.quantity).toFixed(2),
+            stockItemId:
+              (await this.jobs.reelFor(
+                this.prisma,
+                main.materialId,
+                main.colour,
+              )) ?? reel,
           });
+        }
       }
       await this.jobs.createForOrder(orderId, jobs);
     } catch (error) {
       this.logger.warn(`Print jobs for order ${orderId}: ${String(error)}`);
     }
-  }
-
-  /** The reel a print's biggest colour comes from, of the line's reels (by the file's colour). */
-  private async reelOfPart(
-    details: unknown,
-    e: ItemEstimate,
-  ): Promise<string | null> {
-    const colours =
-      (details as { colours?: { colour: string; grams: string }[] } | null)
-        ?.colours ?? [];
-    const biggest = colours.reduce<(typeof colours)[number] | null>(
-      (a, c) => (a && Number(a.grams) >= Number(c.grams) ? a : c),
-      null,
-    );
-    const match = (e.colours ?? []).find(
-      (c) => c.colour.toLowerCase() === biggest?.colour.toLowerCase(),
-    );
-    return match
-      ? this.jobs.reelFor(
-          this.prisma,
-          match.materialId ?? e.materialId,
-          match.colour,
-        )
-      : null;
   }
 
   /** The printer and reel chosen must exist and be in use. */

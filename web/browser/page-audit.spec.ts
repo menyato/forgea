@@ -99,6 +99,7 @@ const DASHBOARD = [
   '/admin/parts/new',
   '/admin/parts?view=kanban',
   '/admin/production/results',
+  '/admin/production/line',
   '/admin/pieces',
   '/admin/pieces?view=list',
   '/admin/leads?view=list&group=stage',

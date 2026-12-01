@@ -91,6 +91,7 @@ function product(): ConfigurableProduct {
     extraCosts: [],
     components: [],
     printed: true,
+    printParts: [],
     priceLinesOff: [],
     profitKind: null,
     profitValue: null,

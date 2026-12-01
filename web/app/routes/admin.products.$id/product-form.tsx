@@ -1,4 +1,6 @@
 import {
+  type MakingView,
+  type ProductPart,
   type ComponentChoices,
   type AdminProduct,
   type CategoryView,
@@ -22,6 +24,9 @@ import type { DesignSlot } from '@forgea/text3d/design';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Link, useFetcher } from 'react-router';
 import { ColoursEditor, type Filament } from './colours-editor';
+import { PartsEditor, partValues } from './parts-editor';
+import { PrintsProgress } from '~/features/production/progress';
+import { formatHours } from '~/lib/duration';
 import { PricePanel } from './price-panel';
 import { type PrintFileRef, PrintFilesField } from './print-files-field';
 import { RealCostPanel } from './real-cost-panel';
@@ -63,6 +68,7 @@ export function ProductForm({
   materials,
   groups,
   choices,
+  making,
   others,
   shopProfit,
   realCost,
@@ -80,6 +86,8 @@ export function ProductForm({
   categories: readonly CategoryView[];
   materials: readonly MaterialView[];
   groups: readonly OptionGroupView[];
+  /** What is being made of it now. */
+  making: readonly MakingView[];
   /** What it may be made of. */
   choices: ComponentChoices;
   /** The filaments on the shelf a colour may be printed from. */
@@ -124,6 +132,9 @@ export function ProductForm({
   const [extraCosts, setExtraCosts] = useState<
     { label: string; amount: string }[]
   >(product?.extraCosts ?? []);
+  const [prints, setPrints] = useState<ProductPart[]>(
+    product?.printParts ?? [],
+  );
   const [printed, setPrinted] = useState(product?.printed ?? true);
   const [made, setMade] = useState<ComponentRow[]>(
     (product?.components ?? []).map((c) => ({
@@ -361,6 +372,11 @@ export function ProductForm({
         <input type="hidden" name="options" value={JSON.stringify(options)} />
         <input
           type="hidden"
+          name="printParts"
+          value={JSON.stringify(partValues(prints))}
+        />
+        <input
+          type="hidden"
           name="components"
           value={JSON.stringify(componentValues(made))}
         />
@@ -537,6 +553,62 @@ export function ProductForm({
             />
           )}
         </Panel>
+        {product && making.length > 0 && (
+          <Panel title="Being made now">
+            <div className="grid grid-cols-1 gap-4">
+              {making.map((m) => (
+                <div key={m.key} className="grid grid-cols-1 gap-2 text-sm">
+                  <Link to={m.href} className="underline underline-offset-4">
+                    {m.orderNumber ?? 'For the studio'} {m.customer ?? ''}
+                  </Link>
+                  <PrintsProgress
+                    done={m.done}
+                    total={m.parts.length}
+                    hoursLeft={
+                      Number(m.hoursLeft) > 0 ? formatHours(m.hoursLeft) : null
+                    }
+                  />
+                </div>
+              ))}
+              <Link
+                to="/admin/production/line"
+                className="text-sm underline underline-offset-4"
+              >
+                Open the production line
+              </Link>
+            </div>
+          </Panel>
+        )}
+        {printed && (
+          <Panel
+            title="Prints it is made in"
+            fold={{
+              open: isNew || prints.length > 0,
+              holds:
+                prints.length > 1 ? count(prints.length, 'print') : 'one print',
+            }}
+          >
+            <PartsEditor
+              value={prints}
+              onChange={setPrints}
+              files={printFiles}
+              modelKey={modelKey}
+              materialId={materialId}
+              onUseTotals={(g, h) => {
+                setHours(h);
+                // One colour keeps its row in step with the total.
+                if (colours.length === 1)
+                  setColours([{ ...colours[0]!, grams: g }]);
+                else setGrams(g);
+              }}
+              error={
+                Object.entries(errors).find(([k]) =>
+                  k.startsWith('printParts'),
+                )?.[1]
+              }
+            />
+          </Panel>
+        )}
         <Panel
           title="Made of"
           fold={{

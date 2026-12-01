@@ -235,6 +235,12 @@ export default function Production({ loaderData }: Route.ComponentProps) {
         intro="A print run for each order line, made by itself when the order goes into production. Choose the printer and the reel, schedule it, and when it is done enter the grams and hours it really took: stock follows, and its real cost (filament, electricity, printer wear) goes on the order. Scheduled runs also appear on the studio's Google Calendar."
         action={
           <span className="flex flex-wrap gap-2">
+            <Link
+              to="/admin/production/line"
+              className={buttonClass('secondary')}
+            >
+              Production line
+            </Link>
             <Link to="/admin/printers" className={buttonClass('secondary')}>
               Printers
             </Link>

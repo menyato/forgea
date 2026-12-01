@@ -56,6 +56,12 @@ interface ThreeMfSetup {
   profile: string | null;
   /** The objects on its plates, by name (the first few). */
   objects: string[];
+  plateList?: {
+    name: string;
+    grams: string;
+    printHours: string;
+    colours: { hex: string; grams: string }[];
+  }[];
 }
 
 export interface ThreeMfModel {
@@ -337,6 +343,22 @@ export function readThreeMf(data: Uint8Array): ThreeMfModel {
         infill: settings.infill,
         profile: settings.profile,
         objects: sliced.objects,
+        ...(sliced.plateList.length > 1
+          ? {
+              plateList: sliced.plateList.map((p) => ({
+                name: p.name,
+                grams: round(
+                  p.colours.reduce((n, c) => n + c.grams, 0),
+                  2,
+                ).toFixed(2),
+                printHours: (Math.ceil(p.seconds / 36) / 100).toFixed(2),
+                colours: p.colours.map((c) => ({
+                  hex: c.hex,
+                  grams: c.grams.toFixed(2),
+                })),
+              })),
+            }
+          : {}),
       },
     },
   };
@@ -664,6 +686,13 @@ function projectSettings(entries: Map<string, ZipEntry>): {
   }
 }
 
+/** One sliced plate: its objects' names, its time and its grams per colour. */
+interface SlicedPlate {
+  name: string;
+  seconds: number;
+  colours: { hex: string; grams: number }[];
+}
+
 /** A sliced file's plates: total time, and grams, colour and type per filament slot. */
 function sliceInfo(entries: Map<string, ZipEntry>): {
   seconds: number | null;
@@ -673,7 +702,9 @@ function sliceInfo(entries: Map<string, ZipEntry>): {
   plates: number;
   supports: boolean;
   objects: string[];
+  plateList: SlicedPlate[];
 } {
+  const plateList: SlicedPlate[] = [];
   const grams = new Map<number, number>();
   const hex = new Map<number, string>();
   const type = new Map<number, string>();
@@ -688,6 +719,7 @@ function sliceInfo(entries: Map<string, ZipEntry>): {
       plates: 0,
       supports: false,
       objects,
+      plateList,
     };
   }
   const xml = entry.read(MAX_SETTINGS_BYTES).toString('utf8');
@@ -696,16 +728,21 @@ function sliceInfo(entries: Map<string, ZipEntry>): {
   let supports = false;
   for (const plate of xml.matchAll(/<plate\b[^>]*>([\s\S]*?)<\/plate>/g)) {
     plates += 1;
+    const on: SlicedPlate = { name: '', seconds: 0, colours: [] };
+    const names: string[] = [];
     if (metadata(plate[1]!, 'support_used') === 'true') supports = true;
     for (const o of plate[1]!.matchAll(/<object\b[^>]*>/g)) {
       const a = attributes(o[0]);
       const name = setupText(a['name'] ?? '');
-      if (name && a['skipped'] !== 'true' && objects.length < SETUP_OBJECTS_MAX)
-        objects.push(name);
+      if (name && a['skipped'] !== 'true') {
+        if (objects.length < SETUP_OBJECTS_MAX) objects.push(name);
+        if (!names.includes(name)) names.push(name);
+      }
     }
     const prediction = Number(metadata(plate[1]!, 'prediction'));
     if (Number.isFinite(prediction) && prediction > 0) {
       seconds = (seconds ?? 0) + prediction;
+      on.seconds = prediction;
     }
     for (const f of plate[1]!.matchAll(/<filament\b[^>]*>/g)) {
       const a = attributes(f[0]);
@@ -715,9 +752,19 @@ function sliceInfo(entries: Map<string, ZipEntry>): {
       grams.set(slot, (grams.get(slot) ?? 0) + used);
       if (a['color']) hex.set(slot, normaliseHex(a['color']));
       if (a['type']) type.set(slot, a['type']);
+      on.colours.push({
+        hex: a['color'] ? normaliseHex(a['color']) : GREY,
+        grams: used,
+      });
     }
+    on.name =
+      names.length > 3
+        ? `${names.slice(0, 2).join(', ')} and ${names.length - 2} more`
+        : names.join(', ') || `Plate ${plates}`;
+    if (on.seconds > 0 && on.colours.length > 0)
+      plateList.push({ ...on, name: on.name.slice(0, 70) });
   }
-  return { seconds, grams, hex, type, plates, supports, objects };
+  return { seconds, grams, hex, type, plates, supports, objects, plateList };
 }
 
 function rootModelPath(entries: Map<string, ZipEntry>): string {

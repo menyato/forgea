@@ -189,6 +189,10 @@ export class PiecesRepository {
     return this.prisma.user.count({ where: { id } }).then((n) => n > 0);
   }
 
+  transaction<T>(run: (tx: Prisma.TransactionClient) => Promise<T>) {
+    return this.prisma.$transaction(run);
+  }
+
   /** Adds a print to the board, where it starts. Inside the caller's transaction. */
   async add(tx: Prisma.TransactionClient, p: NewPiece): Promise<string> {
     const { id } = await tx.piece.create({
@@ -420,46 +424,62 @@ export class PiecesRepository {
       });
   }
 
-  /** The lines of open orders being made: every run they take, whole with their model. */
-  making() {
-    return this.prisma.orderItem.findMany({
-      where: {
-        piece: { is: null },
-        order: {
-          status: { in: [OrderStatus.CONFIRMED, OrderStatus.IN_PRODUCTION] },
+  /** The lines of open orders being made, and the studio's pieces made in parts. */
+  async making(productId?: string) {
+    const [lines, pieces] = await Promise.all([
+      this.prisma.orderItem.findMany({
+        where: {
+          ...(productId ? { productId } : {}),
+          piece: { is: null },
+          order: {
+            status: { in: [OrderStatus.CONFIRMED, OrderStatus.IN_PRODUCTION] },
+          },
+          printJobs: { some: { status: { not: PrintJobStatus.CANCELLED } } },
         },
-        printJobs: { some: { status: { not: PrintJobStatus.CANCELLED } } },
-      },
-      orderBy: { id: 'asc' },
-      take: 60,
-      select: {
-        id: true,
-        name: true,
-        quantity: true,
-        product: { select: { modelFileKey: true } },
-        printFile: true,
-        order: {
-          select: {
-            id: true,
-            orderNumber: true,
-            customerName: true,
-            customRequest: {
-              select: { designPreviewKey: true, fileKey: true },
+        orderBy: { id: 'asc' },
+        take: 60,
+        select: {
+          id: true,
+          name: true,
+          quantity: true,
+          productId: true,
+          product: { select: { modelFileKey: true } },
+          printFile: true,
+          order: {
+            select: {
+              id: true,
+              orderNumber: true,
+              customerName: true,
+              customRequest: {
+                select: { designPreviewKey: true, fileKey: true },
+              },
+            },
+          },
+          printJobs: {
+            where: { status: { not: PrintJobStatus.CANCELLED } },
+            orderBy: { createdAt: 'asc' },
+            select: {
+              id: true,
+              part: true,
+              status: true,
+              hours: true,
+              grams: true,
+              reprints: { select: { id: true } },
             },
           },
         },
-        printJobs: {
-          where: { status: { not: PrintJobStatus.CANCELLED } },
-          orderBy: { createdAt: 'asc' },
-          select: {
-            id: true,
-            part: true,
-            status: true,
-            hours: true,
-            reprints: { select: { id: true } },
-          },
+      }),
+      this.prisma.piece.findMany({
+        where: {
+          ...(productId ? { productId } : {}),
+          stage: PieceStage.PRINTING,
+          parts: { not: Prisma.DbNull },
         },
-      },
-    });
+        orderBy: { printedAt: 'asc' },
+        take: 60,
+        include: pieceInclude,
+      }),
+    ]);
+    return { lines, pieces };
   }
 }

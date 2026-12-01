@@ -13,6 +13,7 @@ import { Throttle } from '@nestjs/throttler';
 import type {
   AdminProduct,
   ComponentChoices,
+  ProductPart,
   AdminProductListItem,
   HomePlate,
   ModelFileInfo,
@@ -29,6 +30,7 @@ import {
   ModelInfoDto,
   PricePreviewDto,
   PrintFilesDto,
+  ReadPartsDto,
   ProductListQuery,
   ProductPriceDto,
   SaveProductDto,
@@ -183,6 +185,23 @@ export class ProductsController {
   @Post('print-files')
   printFiles(@Body() dto: PrintFilesDto): Promise<PrintFilesTotal> {
     return this.products.printFilesInfo(dto);
+  }
+
+  /** The prints a product is made in, read from its files. */
+  @RequirePermission('catalog.manage')
+  @HttpCode(200)
+  @Post('parts')
+  parts(@Body() dto: ReadPartsDto): Promise<ProductPart[]> {
+    return this.products.readParts(dto);
+  }
+
+  /** Every product without parts gets those its files say it has. */
+  @RequirePermission('catalog.manage')
+  @Audit({ action: 'product.parts', targetType: 'Product' })
+  @HttpCode(200)
+  @Post('parts/fill')
+  fillParts(): Promise<{ products: string[] }> {
+    return this.products.fillParts();
   }
 
   @RequirePermission('catalog.manage')

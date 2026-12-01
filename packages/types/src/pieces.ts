@@ -36,28 +36,55 @@ export interface PieceHolderAccount {
   email: string;
 }
 
+export type PartStatus = 'TODO' | 'PRINTING' | 'DONE' | 'FAILED';
+
+/** Where a part is on the line, in words. */
+export const PART_STATUS_LABELS: Record<PartStatus, string> = {
+  TODO: 'To print',
+  PRINTING: 'Printing',
+  DONE: 'Done',
+  FAILED: 'Failed',
+};
+
 /** One of the several prints a piece is made of (its print file, or a product in it). */
 export interface PiecePart {
   name: string;
   hours: string;
   grams: string;
-  done: boolean;
+  status: Exclude<PartStatus, 'FAILED'>;
+  /** The day it came off the printer. */
+  doneOn: string | null;
+  /** Its filament came off the shelf when it was done (false: recorded elsewhere). */
+  taken: boolean;
+  /** What it takes, per filament, and what it costs. */
+  takes: { materialId: string; colour: string; grams: string }[];
+  cost: string;
 }
 
-/** GET /pieces/making: an order's line being made, whole, with each of its print runs. */
+/** GET /pieces/making: a piece being made (an order's line, or for the studio), whole, with each part. */
 export interface MakingView {
-  itemId: string;
-  order: { id: string; orderNumber: string; customer: string };
+  key: string;
+  /** Its order's or its piece's page. */
+  href: string;
+  /** "FG-2026-0010"; null: for the studio. */
+  orderNumber: string | null;
+  customer: string | null;
   name: string;
   quantity: number;
+  productId: string | null;
   modelKey: string | null;
-  runs: {
-    id: string;
-    /** "Base"; null: all of it. */
-    part: string | null;
-    status: import('./generated/prisma/enums.js').PrintJobStatus;
+  parts: {
+    name: string;
+    status: PartStatus;
     hours: string;
+    grams: string;
+    /** Its print run's page (an order's). */
+    href: string | null;
+    /** For the studio: which part of the piece, to move it along. */
+    index: number | null;
   }[];
+  /** For the studio: the piece. */
+  pieceId: string | null;
   done: number;
   /** Print time left, hours. */
   hoursLeft: string;

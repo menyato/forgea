@@ -135,7 +135,7 @@ export class FinishPieceDto {
   note?: string;
 }
 
-/** One of the several prints a piece is made of: done, or not after all. */
+/** One of the prints a piece is made of moved along its line, or failed. */
 export class PiecePartDto {
   @Type(() => Number)
   @IsInt()
@@ -143,6 +143,24 @@ export class PiecePartDto {
   @Max(99)
   part!: number;
 
+  @IsIn(['TODO', 'PRINTING', 'DONE', 'FAILED'])
+  status!: 'TODO' | 'PRINTING' | 'DONE' | 'FAILED';
+
+  /** Done: the day (today unless said). */
+  @IsOptional()
+  @Matches(DATE_ONLY, day)
+  doneOn?: string;
+
+  /** Done: its filament is recorded already (nothing comes off the shelf). */
+  @IsOptional()
   @IsBoolean()
-  done!: boolean;
+  recorded?: boolean;
+
+  /** Failed: how far it got. */
+  @IsOptional()
+  @Type(() => Number)
+  @IsInt({ message: 'Enter a percentage, e.g. 40' })
+  @Min(1, { message: 'Enter a percentage, e.g. 40' })
+  @Max(100, { message: 'Enter a percentage, e.g. 40' })
+  progressPercent?: number;
 }

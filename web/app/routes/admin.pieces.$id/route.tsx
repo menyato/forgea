@@ -20,6 +20,7 @@ import { useCan } from '~/features/admin/access';
 import { AdminHeader, Panel, SaveStatus } from '~/features/admin/admin-ui';
 import { type SaveResult, save, text } from '~/features/admin/staff.server';
 import { ModelViewer } from '~/features/model-viewer/model-viewer';
+import { PartColumns } from '~/features/production/making';
 import { PrintsProgress } from '~/features/production/progress';
 import { formatHours } from '~/lib/duration';
 import { apiContext } from '~/lib/request.server';
@@ -56,12 +57,6 @@ export async function action({ request, params, context }: Route.ActionArgs) {
         note: text(form, 'note'),
       },
       (dto) => api.post(`${base}/finish`, dto),
-    );
-  if (form.get('intent') === 'part')
-    return save(
-      PiecePartDto,
-      { part: text(form, 'part'), done: form.get('done') === 'yes' },
-      (dto) => api.patch(`${base}/parts`, dto),
     );
   const holderId = text(form, 'holderId');
   return save(
@@ -128,10 +123,8 @@ export default function PiecePage({ loaderData }: Route.ComponentProps) {
               </p>
             </Panel>
           )}
-          {printing && p.parts.length > 1 && (
-            <PartsPanel piece={p} mayMove={mayMove} />
-          )}
-          {printing && mayMove && (
+          {p.parts.length > 1 && <PartsPanel piece={p} mayMove={mayMove} />}
+          {printing && mayMove && p.parts.length < 2 && (
             <FinishPanel piece={p} open={params.has('finish')} />
           )}
           {!printing && mayMove && (
@@ -167,7 +160,7 @@ export default function PiecePage({ loaderData }: Route.ComponentProps) {
   );
 }
 
-/** The prints it is made of, ticked as they come off the printer. */
+/** The prints it is made of, on their line. */
 function PartsPanel({
   piece: p,
   mayMove,
@@ -175,53 +168,21 @@ function PartsPanel({
   piece: PieceDetail;
   mayMove: boolean;
 }) {
-  const fetcher = useFetcher<SaveResult>();
-  const done = p.parts.filter((x) => x.done).length;
   const left = p.parts
-    .filter((x) => !x.done)
+    .filter((x) => x.status !== 'DONE')
     .reduce((n, x) => n + Number(x.hours), 0);
   return (
-    <Panel title="Its prints">
+    <Panel title="Its parts">
       <PrintsProgress
-        done={done}
+        done={p.parts.filter((x) => x.status === 'DONE').length}
         total={p.parts.length}
         hoursLeft={left > 0 ? formatHours(left.toFixed(2)) : null}
       />
-      <ul className="grid gap-2 text-sm">
-        {p.parts.map((x, i) => (
-          <li key={i} className="flex items-center justify-between gap-3">
-            <label className="flex items-center gap-2">
-              <input
-                type="checkbox"
-                name={`part-${i}`}
-                id={`part-${i}`}
-                checked={x.done}
-                disabled={!mayMove || fetcher.state !== 'idle'}
-                onChange={(e) =>
-                  void fetcher.submit(
-                    {
-                      intent: 'part',
-                      part: String(i),
-                      done: e.currentTarget.checked ? 'yes' : 'no',
-                    },
-                    { method: 'post' },
-                  )
-                }
-              />
-              {x.name}
-            </label>
-            <span className="text-text-muted">
-              {x.grams} g · {formatHours(x.hours)}
-            </span>
-          </li>
-        ))}
-      </ul>
-      {done === p.parts.length && (
-        <p className="text-sm font-semibold">
-          All printed: record it as done below.
-        </p>
-      )}
-      <SaveStatus state={fetcher.state} result={fetcher.data} />
+      <PartColumns
+        parts={p.parts.map((x, index) => ({ ...x, href: null, index }))}
+        pieceId={p.stage === PieceStage.PRINTING ? p.id : null}
+        mayMove={mayMove}
+      />
     </Panel>
   );
 }

@@ -724,20 +724,6 @@ export class PrintJobsRepository {
         // A 3MF line's estimate comes from its file; its reels from the team's picks.
         printFile: true,
         quantity: true,
-        // Made in several prints: a run for each.
-        product: {
-          select: {
-            printFiles: {
-              orderBy: { sortOrder: 'asc' },
-              select: {
-                name: true,
-                grams: true,
-                printHours: true,
-                details: true,
-              },
-            },
-          },
-        },
         filaments: { select: { colour: true, stockItemId: true } },
       },
     });

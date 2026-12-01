@@ -7,6 +7,7 @@ import {
 import type {
   MakingView,
   Page,
+  PartStatus,
   PiecePart,
   PieceCounts,
   PieceDetail,
@@ -22,8 +23,8 @@ import type {
   UpdatePieceDto,
 } from '@forgea/validation';
 import { toPage } from '../common/pagination/keyset.js';
-import { studioDayStart } from '../common/studio-day.js';
-import type { Prisma } from '../generated/prisma/client.js';
+import { studioDay, studioDayStart } from '../common/studio-day.js';
+import { Prisma } from '../generated/prisma/client.js';
 import { PieceStage, PrintJobStatus } from '../generated/prisma/enums.js';
 import { StockService } from '../stock/stock.service.js';
 import { isModelKey } from '../uploads/model-variants.js';
@@ -59,6 +60,22 @@ function modelOf(p: Pick<PieceRow, 'product' | 'orderItem'>): string | null {
   );
 }
 
+/** A run's place on the line. */
+const RUN_STATUS: Record<PrintJobStatus, PartStatus> = {
+  QUEUED: 'TODO',
+  SCHEDULED: 'TODO',
+  PRINTING: 'PRINTING',
+  DONE: 'DONE',
+  FAILED: 'FAILED',
+  CANCELLED: 'TODO',
+};
+
+/** The prints a piece is made of (empty: one). */
+const partsOf = (p: { parts: unknown }): PiecePart[] =>
+  Array.isArray(p.parts)
+    ? (p.parts as PiecePart[]).filter((x) => Array.isArray(x.takes))
+    : [];
+
 function toView(p: PieceRow): PieceView {
   return {
     id: p.id,
@@ -74,7 +91,7 @@ function toView(p: PieceRow): PieceView {
     printedAt: p.printedAt.toISOString(),
     grams: p.grams,
     cost: p.cost?.toFixed(2) ?? null,
-    parts: (p.parts as PiecePart[] | null) ?? [],
+    parts: partsOf(p),
   };
 }
 
@@ -144,63 +161,164 @@ export class PiecesService {
     };
   }
 
-  /** Orders' lines being made, whole, with how far each is. */
-  async making(): Promise<MakingView[]> {
-    const lines = await this.pieces.making();
-    return lines.map((l) => {
-      // A failed run printed again is its reprint's.
-      const runs = l.printJobs.filter(
-        (j) => !(j.status === PrintJobStatus.FAILED && j.reprints.length > 0),
-      );
-      const left = runs.filter((j) => j.status !== PrintJobStatus.DONE);
+  /** Everything being made, whole, with each part it takes and how far it is. */
+  async making(productId?: string): Promise<MakingView[]> {
+    const { lines, pieces } = await this.pieces.making(productId);
+    const view = (m: Omit<MakingView, 'done' | 'hoursLeft'>): MakingView => {
+      const left = m.parts.filter((p) => p.status !== 'DONE');
       return {
-        itemId: l.id,
-        order: {
-          id: l.order.id,
+        ...m,
+        done: m.parts.length - left.length,
+        hoursLeft: left.reduce((n, p) => n + Number(p.hours), 0).toFixed(2),
+      };
+    };
+    return [
+      ...lines.map((l) =>
+        view({
+          key: l.id,
+          href: `/admin/orders/${l.order.id}`,
           orderNumber: l.order.orderNumber,
           customer: l.order.customerName,
-        },
-        name: l.name,
-        quantity: l.quantity,
-        modelKey: modelOf({ product: null, orderItem: l }),
-        runs: runs.map((j) => ({
-          id: j.id,
-          part: j.part,
-          status: j.status,
-          hours: j.hours.toString(),
-        })),
-        done: runs.length - left.length,
-        hoursLeft: left.reduce((n, j) => n + Number(j.hours), 0).toFixed(2),
-      };
-    });
+          name: l.name,
+          quantity: l.quantity,
+          productId: l.productId,
+          modelKey: modelOf({ product: null, orderItem: l }),
+          pieceId: null,
+          // A failed run printed again is its reprint's.
+          parts: l.printJobs
+            .filter(
+              (j) =>
+                !(j.status === PrintJobStatus.FAILED && j.reprints.length > 0),
+            )
+            .map((j) => ({
+              name: j.part ?? 'All of it',
+              status: RUN_STATUS[j.status],
+              hours: j.hours.toString(),
+              grams: j.grams.toString(),
+              href: `/admin/production/${j.id}`,
+              index: null,
+            })),
+        }),
+      ),
+      ...pieces
+        .filter((p) => partsOf(p).length > 1)
+        .map((p) =>
+          view({
+            key: p.id,
+            href: `/admin/pieces/${p.id}`,
+            orderNumber: null,
+            customer: null,
+            name: p.name,
+            quantity: p.quantity,
+            productId: p.productId,
+            modelKey: modelOf(p),
+            pieceId: p.id,
+            parts: partsOf(p).map((x, index) => ({
+              name: x.name,
+              status: x.status,
+              hours: x.hours,
+              grams: x.grams,
+              href: null,
+              index,
+            })),
+          }),
+        ),
+    ];
   }
 
-  /** One of the prints a piece is made of is done (or not, after all). */
+  /**
+   * One of the prints a piece is made of moves along: done, its filament comes off the shelf
+   * (unless it was recorded already); failed, what it used is lost and it is printed again. The
+   * last one done, the piece is whole, in the lab.
+   */
   async part(
     id: string,
     dto: PiecePartDto,
     actorId: string,
   ): Promise<PieceDetail> {
+    await this.moveParts(id, actorId, (parts) => {
+      if (!parts[dto.part])
+        throw new ConflictException('This piece has no such part');
+      return [{ ...dto, index: dto.part }];
+    });
+    return this.one(id);
+  }
+
+  private async moveParts(
+    id: string,
+    actorId: string,
+    moves: (
+      parts: PiecePart[],
+    ) => (Omit<PiecePartDto, 'part'> & { index: number })[],
+  ): Promise<void> {
     const p = await this.pieces.find(id);
     if (!p) throw new NotFoundException('Piece not found');
-    const parts = (p.parts as PiecePart[] | null) ?? [];
-    if (p.stage !== PieceStage.PRINTING || !parts[dto.part])
+    const parts = partsOf(p);
+    if (p.stage !== PieceStage.PRINTING || parts.length < 2)
       throw new ConflictException('This piece is not printing in parts');
-    const next = parts.map((x, i) =>
-      i === dto.part ? { ...x, done: dto.done } : x,
-    );
-    if (
-      !(await this.pieces.change(
+    const asked = moves(parts);
+    const next = [...parts];
+    await this.pieces.transaction(async (tx) => {
+      for (const m of asked) {
+        const part = next[m.index]!;
+        if (m.status === 'FAILED') {
+          if (part.status === 'DONE')
+            throw new ConflictException(`${part.name} is done already`);
+          await this.stock.takePart(
+            tx,
+            p,
+            part,
+            'FAILED',
+            (m.progressPercent ?? 100) / 100,
+            actorId,
+          );
+          next[m.index] = { ...part, status: 'TODO' };
+          continue;
+        }
+        if (m.status === part.status) continue;
+        if (part.status === 'DONE' && part.taken)
+          await this.stock.takePart(tx, p, part, 'UNDONE', 1, actorId);
+        const taken = m.status === 'DONE' && m.recorded !== true;
+        if (taken) await this.stock.takePart(tx, p, part, 'DONE', 1, actorId);
+        next[m.index] = {
+          ...part,
+          status: m.status,
+          taken,
+          doneOn:
+            m.status === 'DONE' ? (m.doneOn ?? studioDay(new Date())) : null,
+        };
+      }
+      const whole = next.every((x) => x.status === 'DONE');
+      const sum = (pick: (x: PiecePart) => string) =>
+        next.reduce((n, x) => n + Number(pick(x)), 0);
+      const saved = await this.pieces.change(
         id,
         p.updatedAt,
-        { parts: next as unknown as Prisma.InputJsonValue },
+        {
+          parts: next as unknown as Prisma.InputJsonValue,
+          ...(whole
+            ? {
+                stage: PieceStage.IN_LAB,
+                plan: Prisma.DbNull,
+                grams: Math.round(sum((x) => x.grams)),
+                cost: sum((x) => x.cost).toFixed(2),
+                printedAt: studioDayStart(
+                  next
+                    .map((x) => x.doneOn ?? '')
+                    .sort()
+                    .at(-1)!,
+                ),
+              }
+            : {}),
+        },
         actorId,
-      ))
-    )
-      throw new ConflictException(
-        'Someone else just changed this piece. Reload and try again.',
+        tx,
       );
-    return this.one(id);
+      if (!saved)
+        throw new ConflictException(
+          'Someone else just changed this piece. Reload and try again.',
+        );
+    });
   }
 
   /** Moves a piece (where it is, who has it) or corrects it (name, how many, printed on). */
@@ -252,6 +370,19 @@ export class PiecesService {
   ): Promise<PieceDetail> {
     const p = await this.pieces.find(id);
     if (!p) throw new NotFoundException('Piece not found');
+    // Made in parts: what is left of it is done now; a failure is one part's.
+    if (p.stage === PieceStage.PRINTING && partsOf(p).length > 1) {
+      if (dto.failed)
+        throw new ConflictException(
+          'Say which part failed: each has its own Failed button',
+        );
+      await this.moveParts(id, actorId, (parts) =>
+        parts.flatMap((x, index) =>
+          x.status === 'DONE' ? [] : [{ index, status: 'DONE' as const }],
+        ),
+      );
+      return this.one(id);
+    }
     const plan = planOf(p);
     if (p.stage !== PieceStage.PRINTING || !plan)
       throw new ConflictException('This piece is not printing');

@@ -10,6 +10,7 @@ import {
   shareDiscount,
 } from '@forgea/pricing';
 import type {
+  PiecePart,
   ChosenOption,
   DateRange,
   GramsCost,
@@ -448,7 +449,11 @@ export class StockService {
       ...(dto.size ? [{ group: 'Size', value: dto.size }] : []),
     ];
     const line = { productId: product.id, options };
-    const { estimate, catalog } = await this.estimator.for([line]);
+    const {
+      estimate,
+      catalog,
+      parts: partsIn,
+    } = await this.estimator.for([line]);
     const e = estimate(line);
     if (!e) {
       throw new BadRequestException(
@@ -501,7 +506,7 @@ export class StockService {
     if (dto.printing && !failed && !started) {
       const { requestKey: _key, printing: _printing, ...plan } = dto;
       // Made in several prints: each is ticked as it comes off.
-      const prints = await this.stock.printFilesOf(product.id);
+      const prints = partsIn(line);
       let pieceId: string | null = null;
       await this.stock.transaction(async (tx) => {
         if (!(await claimRequestKey(tx, dto.requestKey, 'stock.studio-print')))
@@ -518,12 +523,19 @@ export class StockService {
           plan: JSON.parse(JSON.stringify(plan)) as Prisma.InputJsonValue,
           parts:
             prints.length > 1
-              ? prints.map((f) => ({
-                  name: f.name,
-                  hours: f.printHours.times(dto.quantity).toFixed(2),
-                  grams: f.grams.times(dto.quantity).toFixed(1),
-                  done: false,
-                }))
+              ? (prints.map((p) => ({
+                  name: p.name,
+                  hours: (Number(p.hours) * dto.quantity).toFixed(2),
+                  grams: (Number(p.grams) * dto.quantity).toFixed(1),
+                  cost: (Number(p.cost) * dto.quantity).toFixed(2),
+                  status: 'TODO' as const,
+                  doneOn: null,
+                  taken: false,
+                  takes: p.takes.map((t) => ({
+                    ...t,
+                    grams: (Number(t.grams) * dto.quantity).toFixed(2),
+                  })),
+                })) satisfies PiecePart[] as unknown as Prisma.InputJsonValue)
               : null,
           createdById: actorId,
         });
@@ -602,6 +614,56 @@ export class StockService {
       );
     });
     return { grams, cost, pieceId };
+  }
+
+  /**
+   * One of a piece's prints off the printer: its filament comes off its reels (lost when it
+   * failed, only as far as it got), or back on them when it is not done after all.
+   */
+  async takePart(
+    tx: Prisma.TransactionClient,
+    piece: { id: string; productId: string | null; quantity: number },
+    part: PiecePart,
+    kind: 'DONE' | 'FAILED' | 'UNDONE',
+    share: number,
+    actorId: string,
+  ): Promise<void> {
+    const total = part.takes.reduce((n, t) => n + Number(t.grams), 0) || 1;
+    await this.stock.record(
+      tx,
+      part.takes.map((t) => {
+        const grams = Math.max(1, Math.ceil(Number(t.grams) * share));
+        return {
+          materialId: t.materialId,
+          colour: t.colour,
+          kind:
+            kind === 'DONE'
+              ? StockMovementKind.USED
+              : kind === 'FAILED'
+                ? StockMovementKind.FAILED_PRINT
+                : StockMovementKind.RETURNED,
+          grams: kind === 'UNDONE' ? grams : -grams,
+          ...(kind === 'UNDONE'
+            ? {}
+            : {
+                cost: (
+                  (Number(part.cost) * share * Number(t.grams)) /
+                  total
+                ).toFixed(2),
+                productId: piece.productId,
+                quantity: piece.quantity,
+              }),
+          note:
+            kind === 'UNDONE'
+              ? `${part.name}: not done after all`
+              : kind === 'FAILED'
+                ? `${part.name}: failed at ${Math.round(share * 100)}%`
+                : part.name,
+          pieceId: piece.id,
+          createdById: actorId,
+        };
+      }),
+    );
   }
 
   /**

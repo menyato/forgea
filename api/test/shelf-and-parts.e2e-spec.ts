@@ -117,16 +117,14 @@ describe('The shelf, and prints in parts (e2e)', () => {
   });
 
   it('a product made of two prints makes a run for each; it is whole when both are done', async () => {
-    await prisma.productPrintFile.createMany({
-      data: ['Base', 'Shade'].map((name, i) => ({
-        productId: studio.product.id,
-        fileKey: `clean/${randomUUID()}.3mf`,
-        name,
-        grams: i === 0 ? '60' : '40',
-        printHours: i === 0 ? '3' : '1.5',
-        details: { colours: [], setup: {} },
-        sortOrder: i,
-      })),
+    await prisma.product.update({
+      where: { id: studio.product.id },
+      data: {
+        printParts: [
+          { name: 'Base', grams: '60', printHours: '3', colours: [] },
+          { name: 'Shade', grams: '40', printHours: '1.5', colours: [] },
+        ],
+      },
     });
     const customer = await signedInCustomer(app);
     const o = await placeOrder(
@@ -147,7 +145,7 @@ describe('The shelf, and prints in parts (e2e)', () => {
     const line = (
       (await me.get(`/orders/${o.id}`).expect(200)).body as StaffOrder
     ).items[0]!;
-    const taken = async () =>
+    const ordered = async () =>
       -(
         (
           await prisma.stockMovement.aggregate({
@@ -157,11 +155,11 @@ describe('The shelf, and prints in parts (e2e)', () => {
         )._sum.grams ?? 0
       );
     expect(jobs.reduce((n, j) => n + Math.round(Number(j.grams)), 0)).toBe(
-      await taken(),
+      await ordered(),
     );
     const making = async () =>
       ((await me.get('/pieces/making').expect(200)).body as MakingView[]).find(
-        (l) => l.order.id === o.id,
+        (l) => l.orderNumber === o.orderNumber,
       );
     expect(await making()).toMatchObject({ done: 0, hoursLeft: '4.50' });
 
@@ -214,19 +212,50 @@ describe('The shelf, and prints in parts (e2e)', () => {
     const piece = async () =>
       (await me.get(`/pieces/${started.pieceId}`).expect(200))
         .body as PieceDetail;
-    expect((await piece()).parts.map((p) => [p.name, p.done])).toEqual([
-      ['Base', false],
-      ['Shade', false],
+    expect((await piece()).parts.map((p) => [p.name, p.status])).toEqual([
+      ['Base', 'TODO'],
+      ['Shade', 'TODO'],
     ]);
-    await me
-      .patch(`/pieces/${started.pieceId}/parts`, { part: 1, done: true })
-      .expect(200);
-    await me
-      .patch(`/pieces/${started.pieceId}/parts`, { part: 7, done: true })
-      .expect(409);
-    expect((await piece()).parts.map((p) => p.done)).toEqual([false, true]);
-    await prisma.productPrintFile.deleteMany({
-      where: { productId: studio.product.id },
+    const move = (body: object, status = 200) =>
+      me.patch(`/pieces/${started.pieceId}/parts`, body).expect(status);
+    const taken = async () =>
+      -(
+        (
+          await prisma.stockMovement.aggregate({
+            where: { pieceId: started.pieceId },
+            _sum: { grams: true },
+          })
+        )._sum.grams ?? 0
+      );
+    await move({ part: 7, status: 'DONE' }, 409);
+    // The base was printed and recorded before: nothing comes off for it.
+    await move({
+      part: 0,
+      status: 'DONE',
+      doneOn: '2026-11-08',
+      recorded: true,
+    });
+    expect(await taken()).toBeCloseTo(0);
+    // The shade fails halfway, is done, isn't after all, then is.
+    await move({ part: 1, status: 'PRINTING' });
+    await move({ part: 1, status: 'FAILED', progressPercent: 50 });
+    const lost = await taken();
+    expect(lost).toBeGreaterThan(0);
+    await move({ part: 1, status: 'DONE' });
+    const all = await taken();
+    expect(all).toBeGreaterThan(lost);
+    // Both done: the piece is whole, in the lab.
+    expect(await piece()).toMatchObject({ stage: 'IN_LAB' });
+    await move({ part: 1, status: 'TODO' }, 409);
+    expect(
+      (
+        (await me.get(`/pieces/making?productId=${studio.product.id}`))
+          .body as MakingView[]
+      ).filter((m) => m.pieceId === started.pieceId),
+    ).toEqual([]);
+    await prisma.product.update({
+      where: { id: studio.product.id },
+      data: { printParts: [] },
     });
   });
 });

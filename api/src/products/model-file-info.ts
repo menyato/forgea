@@ -1,6 +1,8 @@
 import { BadRequestException, Injectable } from '@nestjs/common';
 import { estimatePrint, PricingError } from '@forgea/pricing';
 import type {
+  PrintSetup,
+  ProductPart,
   ModelFileInfo,
   PrintFile,
   PrintFilesTotal,
@@ -240,6 +242,48 @@ export class ModelFileInfoService {
         grams: c.grams.toFixed(2),
       })),
     };
+  }
+
+  /**
+   * The prints a product is made in, as its files say: each sliced print file (each of its
+   * plates when it has several), else the plates of its own sliced model. Empty: one print.
+   */
+  async parts(
+    files: readonly { key: string; name: string }[],
+    modelKey: string | undefined,
+    materialId: string,
+  ): Promise<ProductPart[]> {
+    const platesOf = (setup: PrintSetup, name: string) =>
+      (setup.plateList ?? []).map((p) => ({
+        ...p,
+        name: (name ? `${name}: ${p.name}` : p.name).slice(0, 80),
+      }));
+    const out: ProductPart[] = [];
+    for (const f of files) {
+      const info = await this.measure(f.key, materialId, 100);
+      if (!info.sliced) continue;
+      const plates = platesOf(info.setup, files.length > 1 ? f.name : '');
+      out.push(
+        ...(plates.length > 0
+          ? plates
+          : [
+              {
+                name: f.name,
+                grams: info.grams,
+                printHours: info.printHours,
+                colours: info.colours.map((c) => ({
+                  hex: c.hex,
+                  grams: c.grams,
+                })),
+              },
+            ]),
+      );
+    }
+    if (files.length === 0 && modelKey?.endsWith('.3mf')) {
+      const info = await this.measure(modelKey, materialId, 100);
+      if (info.sliced) out.push(...platesOf(info.setup, ''));
+    }
+    return out.length > 1 ? out.slice(0, 40) : [];
   }
 
   private async read(key: string): Promise<ThreeMfInfo> {

@@ -80,6 +80,7 @@ export {
   ProductColourDto,
   ProductPrintFileDto,
   PrintFilesDto,
+  ReadPartsDto,
   ProductOptionConfigDto,
   ProductPriceDto,
   ProductSizeDto,

@@ -55,11 +55,14 @@ export class PiecesController {
     return this.pieces.accounts();
   }
 
-  /** Orders' lines being made, with each print they take. */
+  /** Everything being made (of one product, when asked), with each part it takes. */
   @RequirePermission('materials.view')
   @Get('making')
-  making(): Promise<MakingView[]> {
-    return this.pieces.making();
+  making(
+    @Query('productId', new ParseUUIDPipe({ optional: true }))
+    productId?: string,
+  ): Promise<MakingView[]> {
+    return this.pieces.making(productId);
   }
 
   @RequirePermission('materials.view')

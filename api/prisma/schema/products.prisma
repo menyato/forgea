@@ -14,6 +14,10 @@ model Product {
   /// dashboard; null = not on the bed.
   plateOrder   Int?      @unique
 
+  /// The prints one piece is made in (ProductPart[]: name, grams, hours, grams per file colour),
+  /// read from its files or typed; empty = one print. An array (CHECK).
+  printParts   Json     @default("[]")
+
   // Base pricing inputs fed to @forgea/pricing.
   grams      Decimal  @db.Decimal(10, 2)
   printHours Decimal  @db.Decimal(8, 2)

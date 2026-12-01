@@ -8,6 +8,7 @@ import { averagePricePerGram, PricingError } from '@forgea/pricing';
 import type {
   AdminProduct,
   ComponentChoices,
+  ProductPart,
   AdminProductListItem,
   HomePlate,
   OptionSelection,
@@ -24,6 +25,7 @@ import type {
   TextDesignInput,
 } from '@forgea/types';
 import type {
+  ReadPartsDto,
   PricePreviewDto,
   PrintFilesDto,
   ProductListQuery,
@@ -246,7 +248,7 @@ export class ProductsService {
         dto.priceLinesOff.length > 0)
     )
       throw profitNotYours();
-    dto = await this.checkSetup(dto);
+    dto = await this.withParts(await this.checkSetup(dto));
     await this.checkComponents(dto, null);
     return this.toAdmin(
       await this.withSample(
@@ -323,7 +325,7 @@ export class ProductsService {
       if (lines(priceLinesOffOf(current)) !== lines(dto.priceLinesOff))
         throw profitNotYours();
     }
-    dto = await this.checkSetup(dto);
+    dto = await this.withParts(await this.checkSetup(dto));
     await this.checkComponents(dto, id);
     return this.toAdmin(
       await this.withSample(
@@ -336,6 +338,45 @@ export class ProductsService {
       ),
       mayPrice,
     );
+  }
+
+  /** Printed from several files and nobody listed its prints: they are its files'. */
+  private async withParts(dto: SaveProductDto): Promise<SaveProductDto> {
+    if (!dto.printed || dto.printParts.length > 0 || dto.printFiles.length < 2)
+      return dto;
+    return {
+      ...dto,
+      printParts: await this.files.parts(
+        dto.printFiles,
+        dto.modelFileKey,
+        dto.materialId,
+      ),
+    };
+  }
+
+  /** The prints a product is made in, read from its files. */
+  readParts(dto: ReadPartsDto): Promise<ProductPart[]> {
+    return this.files.parts(dto.files, dto.modelFileKey, dto.materialId);
+  }
+
+  /** Every product without parts gets the ones its files say it has (its own stay as they are). */
+  async fillParts(): Promise<{ products: string[] }> {
+    const filled: string[] = [];
+    for (const p of await this.products.withoutParts()) {
+      try {
+        const parts = await this.files.parts(
+          p.printFiles.map((f) => ({ key: f.fileKey, name: f.name })),
+          p.modelFileKey ?? undefined,
+          p.materialId,
+        );
+        if (parts.length === 0) continue;
+        await this.products.setParts(p.id, parts);
+        filled.push(p.name);
+      } catch {
+        // A file that can't be read any more: that product stays as it is.
+      }
+    }
+    return { products: filled };
   }
 
   /** Everything a product may be made of, with what one costs. */
@@ -842,6 +883,7 @@ export class ProductsService {
         : [],
       priceLinesOff: mayPrice ? priceLinesOffOf(p) : [],
       printed: p.printed,
+      printParts: p.printParts as unknown as ProductPart[],
       components: p.components.map((c) => ({
         partId: c.partId,
         componentId: c.componentId,

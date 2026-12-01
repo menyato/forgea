@@ -1,7 +1,7 @@
 import {
   type MakingView,
   type Page,
-  PRINT_JOB_STATUS_LABELS,
+  PART_STATUS_LABELS,
   PIECE_HELD_STAGES,
   PIECE_STAGE_LABELS,
   PIECE_STAGES,
@@ -264,11 +264,11 @@ export default function Pieces({ loaderData }: Route.ComponentProps) {
               </span>
               {p.parts.length > 1 && (
                 <PrintsProgress
-                  done={p.parts.filter((x) => x.done).length}
+                  done={p.parts.filter((x) => x.status === 'DONE').length}
                   total={p.parts.length}
                   hoursLeft={formatHours(
                     p.parts
-                      .filter((x) => !x.done)
+                      .filter((x) => x.status !== 'DONE')
                       .reduce((n, x) => n + Number(x.hours), 0)
                       .toFixed(2),
                   )}
@@ -309,23 +309,26 @@ export default function Pieces({ loaderData }: Route.ComponentProps) {
   );
 }
 
-const STEP: Record<string, string> = {
-  DONE: 'border-success text-success',
-  PRINTING: 'border-accent text-accent',
-  FAILED: 'border-danger text-danger',
-};
-
-/** Orders being made: each piece whole, with every print it takes and the time left. */
+/** What is being made, whole, with how far each is; its parts are on the production line. */
 function BeingMade({ lines }: { lines: readonly MakingView[] }) {
   return (
     <section aria-labelledby="being-made" className="mb-6 grid gap-3">
-      <h2 id="being-made" className="font-display text-lg font-bold">
+      <h2
+        id="being-made"
+        className="flex flex-wrap items-baseline gap-3 font-display text-lg font-bold"
+      >
         Being made
+        <Link
+          to="/admin/production/line"
+          className="font-sans text-sm font-normal underline underline-offset-4"
+        >
+          Open the production line
+        </Link>
       </h2>
       <ul className="grid grid-cols-1 gap-3 sm:grid-cols-[repeat(2,minmax(0,1fr))] xl:grid-cols-[repeat(4,minmax(0,1fr))]">
         {lines.map((l) => (
           <li
-            key={l.itemId}
+            key={l.key}
             className="grid content-start gap-2 rounded-lg border border-border bg-surface p-3 text-sm"
           >
             {l.modelKey && (
@@ -338,38 +341,38 @@ function BeingMade({ lines }: { lines: readonly MakingView[] }) {
                 />
               </span>
             )}
-            <span className="font-semibold">
+            <Link
+              to={l.href}
+              className="font-semibold underline-offset-4 hover:underline"
+            >
               {l.quantity > 1 && `${l.quantity} × `}
               {l.name}
-            </span>
+            </Link>
             <span className="text-text-muted">
-              <Link
-                to={`/admin/orders/${l.order.id}`}
-                className="font-mono underline underline-offset-4"
-              >
-                {l.order.orderNumber}
-              </Link>{' '}
-              {l.order.customer}
+              {l.orderNumber ? (
+                <>
+                  <span className="font-mono">{l.orderNumber}</span>{' '}
+                  {l.customer}
+                </>
+              ) : (
+                'For the studio'
+              )}
             </span>
             <PrintsProgress
               done={l.done}
-              total={l.runs.length}
+              total={l.parts.length}
               hoursLeft={
                 Number(l.hoursLeft) > 0 ? formatHours(l.hoursLeft) : null
               }
             />
-            <span className="flex flex-wrap gap-1.5">
-              {l.runs.map((r) => (
-                <Link
-                  key={r.id}
-                  to={`/admin/production/${r.id}`}
-                  className={`rounded-pill border px-2 py-0.5 text-xs hover:underline ${
-                    STEP[r.status] ?? 'border-border text-text-muted'
-                  }`}
-                >
-                  {r.part ?? 'Print'}: {PRINT_JOB_STATUS_LABELS[r.status]}
-                </Link>
-              ))}
+            <span className="text-xs text-text-muted">
+              {l.parts
+                .filter((x) => x.status !== 'DONE')
+                .map(
+                  (x) =>
+                    `${x.name}: ${PART_STATUS_LABELS[x.status].toLowerCase()}`,
+                )
+                .join(' · ')}
             </span>
           </li>
         ))}

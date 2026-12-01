@@ -5,7 +5,12 @@ import {
   PricingError,
   type UnitCostCalculator,
 } from '@forgea/pricing';
-import { type ChosenOption, formatSizeCm, type PriceLine } from '@forgea/types';
+import {
+  type ChosenOption,
+  formatSizeCm,
+  type PriceLine,
+  type ProductPart,
+} from '@forgea/types';
 
 /** What the catalog says about a product, today. */
 interface CatalogProduct {
@@ -21,6 +26,8 @@ interface CatalogProduct {
   extraCost: string;
   /** The other products it is made of (their cost is in `extraCost`): printed with it. */
   components?: { productId: string; quantity: string }[];
+  /** The prints it is made in (empty: one). */
+  printParts?: ProductPart[];
   /** The shop's price lines it leaves out (no packaging…): not part of its cost either. */
   priceLinesOff: PriceLine[];
   /**
@@ -31,6 +38,8 @@ interface CatalogProduct {
     colour: string;
     grams: string;
     part: string | null;
+    /** The file's colour (a print's grams are by it). */
+    hex?: string;
     /**
      * The filament on the shelf it is printed from: its material, its name there and what a
      * gram of it costs. Null = the product's material in the colour named.
@@ -121,7 +130,7 @@ export function estimateItem(
   const components =
     (productId && catalog.products.get(productId)?.components) || [];
   return own && components.length > 0
-    ? withComponents(catalog, calculator, own, components)
+    ? withComponents(catalog, calculator, own, components, options)
     : own;
 }
 
@@ -131,11 +140,12 @@ function withComponents(
   calculator: UnitCostCalculator,
   own: ItemEstimate,
   components: readonly { productId: string; quantity: string }[],
+  options: readonly ChosenOption[],
 ): ItemEstimate {
   const parts = [
     { e: own, times: 1 },
     ...components.flatMap((c) => {
-      const e = estimateOwn(catalog, calculator, c.productId, []);
+      const e = estimateOwn(catalog, calculator, c.productId, options);
       return e ? [{ e, times: Number(c.quantity) }] : [];
     }),
   ].filter((p) => Number(p.e.gramsPerUnit) > 0);
@@ -171,6 +181,109 @@ function withComponents(
     colour: colours[0]!.colour,
     ...(colours.length > 1 ? { colours } : {}),
   };
+}
+
+/** One of the prints a piece is made in: what it takes, per filament, for one piece. */
+export interface PartEstimate {
+  name: string;
+  grams: string;
+  hours: string;
+  cost: string;
+  takes: { materialId: string; colour: string; grams: string }[];
+}
+
+/**
+ * The prints one piece is made in, as chosen: its own parts (read from its files or typed), then
+ * the products it is made of. Empty when it is one print.
+ */
+export function estimateParts(
+  catalog: Catalog,
+  calculator: UnitCostCalculator,
+  productId: string | null,
+  options: readonly ChosenOption[],
+): PartEstimate[] {
+  const product = productId ? catalog.products.get(productId) : undefined;
+  if (!product) return [];
+  const of = (
+    name: string,
+    p: CatalogProduct,
+    times: number,
+  ): PartEstimate | null => {
+    // A part alone: only its own print (the product's other costs are the whole piece's).
+    const own: Catalog = {
+      ...catalog,
+      products: new Map([
+        [
+          p.id,
+          {
+            ...p,
+            extraCost: '0',
+            priceLinesOff: [...p.priceLinesOff, 'packaging', 'labor'],
+          },
+        ],
+      ]),
+    };
+    const e = estimateOwn(own, calculator, p.id, options);
+    if (!e || Number(e.gramsPerUnit) <= 0) return null;
+    const x = (v: string) => (Number(v) * times).toFixed(2);
+    return {
+      name,
+      grams: x(e.gramsPerUnit),
+      hours: x(e.hoursPerUnit),
+      cost: x(e.unitCost),
+      takes: (
+        e.colours ?? [{ colour: e.colour, gramsPerUnit: e.gramsPerUnit }]
+      ).map((c) => ({
+        materialId:
+          ('materialId' in c ? c.materialId : undefined) ?? e.materialId,
+        colour: c.colour,
+        grams: x(c.gramsPerUnit),
+      })),
+    };
+  };
+  // The size chosen scales every part as it scales the piece.
+  const size =
+    product.sizes.find((s) => options.some((o) => o.value === s.label)) ??
+    product.sizes.find((s) => s.isDefault) ??
+    product.sizes[0];
+  const ratio = (chosen: string | undefined, whole: string) =>
+    chosen && Number(whole) > 0 ? Number(chosen) / Number(whole) : 1;
+  const grams = ratio(size?.grams, product.grams);
+  const hours = ratio(size?.printHours, product.printHours);
+  const own = (product.printParts ?? []).map((part) => ({
+    name: part.name,
+    product: {
+      ...product,
+      grams: (Number(part.grams) * grams).toString(),
+      printHours: (Number(part.printHours) * hours).toString(),
+      sizes: [],
+      colours:
+        part.colours.length > 0
+          ? product.colours.flatMap((c) => {
+              const g = part.colours
+                .filter((x) => x.hex.toLowerCase() === c.hex?.toLowerCase())
+                .reduce((n, x) => n + Number(x.grams), 0);
+              return g > 0 ? [{ ...c, grams: g.toString() }] : [];
+            })
+          : product.colours,
+    },
+  }));
+  const components = product.components ?? [];
+  const parts = [
+    ...(own.length > 1
+      ? own.map((p) => of(p.name, p.product, 1))
+      : components.length > 0
+        ? [of(product.name, product, 1)]
+        : []),
+    ...components.map((c) => {
+      const made = catalog.products.get(c.productId);
+      const times = Number(c.quantity);
+      return made
+        ? of(times === 1 ? made.name : `${times} × ${made.name}`, made, times)
+        : null;
+    }),
+  ].filter((p): p is PartEstimate => p !== null);
+  return parts.length > 1 ? parts : [];
 }
 
 /** One product's own estimate, without what it is made of. */

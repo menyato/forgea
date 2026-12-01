@@ -164,6 +164,8 @@ export interface AdminProduct {
   extraCosts: { label: string; amount: Money }[];
   /** What it is made of besides its print (costs only for whoever manages pricing). */
   components: import('./people.js').ProductComponentView[];
+  /** The prints one piece is made in (empty: one). */
+  printParts: ProductPart[];
   /** Printed here; false: bought or put together. */
   printed: boolean;
   /** The shop's price lines it leaves out (no packaging…); empty for those who don't price. */
@@ -273,6 +275,14 @@ export interface ModelFileInfo {
   setup: PrintSetup;
 }
 
+/** One of the prints a product is made in: its grams per colour of the file, and its time. */
+export interface ProductPart {
+  name: string;
+  grams: string;
+  printHours: string;
+  colours: { hex: string; grams: string }[];
+}
+
 /** How a 3MF was set up to print, as its slicer says; each field only when the file has it. */
 export interface PrintSetup {
   /** Sliced plates in the file (0: never sliced). */
@@ -289,6 +299,8 @@ export interface PrintSetup {
   profile: string | null;
   /** The objects on its plates, by name. */
   objects: string[];
+  /** Each sliced plate, when there are several. */
+  plateList?: ProductPart[];
 }
 
 /**

@@ -133,12 +133,14 @@ export {
   STOCK_MOVEMENT_LABELS,
 } from './stock.js';
 export {
+  PART_STATUS_LABELS,
   PIECE_HELD_STAGES,
   PIECE_STAGE_LABELS,
   PIECE_STAGES,
 } from './pieces.js';
 export type {
   MakingView,
+  PartStatus,
   PiecePart,
   PieceCounts,
   PieceDetail,

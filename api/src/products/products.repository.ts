@@ -1,5 +1,5 @@
 import { Injectable } from '@nestjs/common';
-import type { ProductPrintFileView } from '@forgea/types';
+import type { ProductPart, ProductPrintFileView } from '@forgea/types';
 import type { ProductListQuery, SaveProductDto } from '@forgea/validation';
 import { keysetPage } from '../common/pagination/keyset.js';
 import { PrismaService } from '../database/prisma.service.js';
@@ -315,6 +315,30 @@ export class ProductsRepository {
     };
   }
 
+  /** Printed products whose parts nobody read or typed yet, with the files that may say them. */
+  withoutParts() {
+    return this.prisma.product.findMany({
+      where: { printed: true, textStyle: null, printParts: { equals: [] } },
+      select: {
+        id: true,
+        name: true,
+        modelFileKey: true,
+        materialId: true,
+        printFiles: {
+          orderBy: { sortOrder: 'asc' },
+          select: { fileKey: true, name: true },
+        },
+      },
+    });
+  }
+
+  async setParts(id: string, parts: readonly ProductPart[]): Promise<void> {
+    await this.prisma.product.updateMany({
+      where: { id, printParts: { equals: [] } },
+      data: { printParts: parts as unknown as Prisma.InputJsonValue },
+    });
+  }
+
   /** Everything a product may be made of. */
   async componentChoices() {
     const [parts, products] = await Promise.all([
@@ -411,6 +435,9 @@ const fields = (dto: SaveProductDto) => ({
   materialId: dto.materialId,
   // Bought or put together: nothing printed.
   printed: dto.printed,
+  printParts: (dto.printed
+    ? dto.printParts
+    : []) as unknown as Prisma.InputJsonValue,
   grams: dto.printed ? dto.grams : '0',
   printHours: dto.printed ? dto.printHours : '0',
   isCustom: dto.isCustom,
@@ -470,7 +497,7 @@ const printFileRow = (f: ProductPrintFileView, sortOrder: number) => ({
   details: {
     colours: f.colours,
     setup: { ...f.setup },
-  } as Prisma.InputJsonObject,
+  } as unknown as Prisma.InputJsonObject,
   sortOrder,
 });
 

@@ -101,6 +101,12 @@ export const PAGES: readonly {
     group: 'Orders',
   },
   {
+    path: '/admin/production/line',
+    access: 'materials.view',
+    label: 'Production line',
+    group: 'Orders',
+  },
+  {
     path: '/admin/production/results',
     access: 'production.manage',
     label: 'Production results',

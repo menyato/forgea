@@ -318,6 +318,52 @@ export class ProductExtraCostDto {
   amount!: string;
 }
 
+/** Grams of one colour of a file, in one of a product's prints. */
+export class ProductPartColourDto {
+  @Matches(HEX_COLOR_PATTERN, { message: 'Pick a colour' })
+  hex!: string;
+
+  @Matches(POSITIVE_DECIMAL, { message: 'Enter the grams' })
+  grams!: string;
+}
+
+/** One of the prints a product is made in ("Base"): read from its file, or typed. */
+export class ProductPartDto {
+  @Trim()
+  @IsString()
+  @MinLength(1, { message: 'Name the part, e.g. Base' })
+  @MaxLength(80)
+  name!: string;
+
+  @Matches(POSITIVE_DECIMAL, { message: 'Enter its grams, e.g. 42.8' })
+  grams!: string;
+
+  @Matches(POSITIVE_DECIMAL, { message: 'Enter its hours, e.g. 4.1' })
+  printHours!: string;
+
+  @IsArray()
+  @ArrayMaxSize(PRODUCT_COLOURS_MAX)
+  @ValidateNested({ each: true })
+  @Type(() => ProductPartColourDto)
+  colours: ProductPartColourDto[] = [];
+}
+
+/** The files a product's parts are read from. */
+export class ReadPartsDto {
+  @IsUUID('all', { message: 'Choose a material' })
+  materialId!: string;
+
+  @IsOptional()
+  @Matches(STORAGE_KEY_PATTERN, { message: 'Upload the model again' })
+  modelFileKey?: string;
+
+  @IsArray()
+  @ArrayMaxSize(PRODUCT_PRINT_FILES_MAX)
+  @ValidateNested({ each: true })
+  @Type(() => ProductPrintFileDto)
+  files: ProductPrintFileDto[] = [];
+}
+
 export class SaveProductDto {
   @Trim()
   @Matches(SLUG_PATTERN, { message: SLUG_MESSAGE })
@@ -459,6 +505,14 @@ export class SaveProductDto {
   @ValidateNested({ each: true })
   @Type(() => ProductComponentDto)
   components: ProductComponentDto[] = [];
+
+  /** The prints one piece is made in; none: one. */
+  @IsOptional()
+  @IsArray()
+  @ArrayMaxSize(40)
+  @ValidateNested({ each: true })
+  @Type(() => ProductPartDto)
+  printParts: ProductPartDto[] = [];
 
   /** Printed here (default); false: bought or put together from its components. */
   @IsOptional()

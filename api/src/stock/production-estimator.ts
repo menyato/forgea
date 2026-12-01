@@ -1,5 +1,5 @@
 import { Injectable } from '@nestjs/common';
-import type { ChosenOption, PrintFile } from '@forgea/types';
+import type { ChosenOption, PrintFile, ProductPart } from '@forgea/types';
 import { PrismaService } from '../database/prisma.service.js';
 import {
   extraCostOf,
@@ -12,6 +12,8 @@ import { PricingService } from '../pricing/pricing.service.js';
 import {
   type Catalog,
   estimateItem,
+  estimateParts,
+  type PartEstimate,
   type ItemEstimate,
   sizeLabel,
   valueKey,
@@ -56,6 +58,8 @@ export class ProductionEstimator {
 
   async for(lines: readonly LineConfig[]): Promise<{
     estimate: Estimate;
+    /** The prints a catalog line is made in (empty: one). */
+    parts: (line: LineConfig) => PartEstimate[];
     catalog: Catalog;
   }> {
     const productIds = [
@@ -145,6 +149,7 @@ export class ProductionEstimator {
             printHours: p.printHours.toString(),
             materialId: p.materialId,
             slicedFile: p.slicedFile,
+            printParts: p.printParts as unknown as ProductPart[],
             extraCost: extraCostOf(p, calculator),
             components: made
               .filter((m) => m.productId === p.id)
@@ -157,6 +162,7 @@ export class ProductionEstimator {
               colour: c.colour,
               grams: c.grams.toString(),
               part: c.part,
+              hex: c.hex,
               filament: filamentOf(c.stockItem),
             })),
             partColourGroup: p.partColourGroup?.name ?? null,
@@ -187,6 +193,15 @@ export class ProductionEstimator {
     };
     return {
       catalog,
+      parts: (line) =>
+        line.printFile || line.design
+          ? []
+          : estimateParts(
+              catalog,
+              calculator,
+              line.productId,
+              chosenOptions(line.options),
+            ),
       estimate: (line) =>
         line.printFile
           ? printFileEstimate(catalog, calculator, line.printFile)
