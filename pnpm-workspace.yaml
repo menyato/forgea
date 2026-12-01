@@ -16,6 +16,8 @@ overrides:
   multer: ^2.5.0
   # GHSA-7589-6fvf-x4pw (high, ReDoS). Prisma 7.10.1's config loader (pinned) locks 3.20.0.
   effect: ^3.22.1
+  # cross-spawn < 7.1.0 (critical, command injection on Windows), through Prisma's dev tools.
+  cross-spawn: ^7.1.0
 
 # One version of each shared tool across the monorepo; packages reference these as "catalog:".
 catalog:
