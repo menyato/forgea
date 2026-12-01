@@ -1,4 +1,4 @@
-import type { ChosenOption, PrintLine } from '@forgea/types';
+import type { ChosenOption, OrderedPart, PrintLine } from '@forgea/types';
 import type { OrderedSlot } from '../text-studio/design-slots.js';
 import type { Measurement } from '../text-studio/text-studio.service.js';
 
@@ -10,6 +10,7 @@ interface Item {
   options: unknown;
   design: unknown;
   slots: unknown;
+  includes: unknown;
 }
 
 /** An order's line as it prints: its name, its choices in words, its numbers. */
@@ -39,6 +40,13 @@ export function printLine(i: Item): PrintLine {
   return {
     name: i.name,
     details,
+    // What it is put together with; a component's own parts are listed with it.
+    includes: ((i.includes as OrderedPart[] | null) ?? [])
+      .filter((p) => !p.name.includes(': '))
+      .map(
+        (p) =>
+          `${p.quantity}${p.unit === 'piece' ? '' : ` ${p.unit}`} × ${p.name}`,
+      ),
     quantity: i.quantity,
     unitPrice: i.unitPrice.toFixed(2),
     total: i.lineTotal.toFixed(2),

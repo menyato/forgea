@@ -194,6 +194,8 @@ export async function placeOrder(
     quantity: number;
     /** Other choices than the size and colour (a product's recoloured parts). */
     options?: object[];
+    /** Another product than the studio's. */
+    productId?: string;
   },
   how: {
     paymentMethod: 'COD' | 'TRANSFER';
@@ -207,7 +209,7 @@ export async function placeOrder(
     .set(CSRF)
     .set('Cookie', cookie)
     .send({
-      productId: studio.product.id,
+      productId: line.productId ?? studio.product.id,
       quantity: line.quantity,
       options: line.options ?? studio.options(line.size, line.colour),
     })

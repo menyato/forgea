@@ -146,6 +146,13 @@ export const PAGES: readonly {
   },
   { path: '/admin/accounting/books/entries/new', access: 'books.manage' },
   {
+    path: '/admin/people',
+    access: 'people.view',
+    label: 'Employees',
+    group: 'Accounting',
+  },
+  { path: '/admin/people/new', access: 'people.manage' },
+  {
     path: '/admin/accounting/reports',
     access: 'books.view',
     label: 'Reports',
@@ -211,6 +218,13 @@ export const PAGES: readonly {
     label: 'Ready pieces',
     group: 'Catalog',
   },
+  {
+    path: '/admin/parts',
+    access: 'materials.view',
+    label: 'Parts',
+    group: 'Catalog',
+  },
+  { path: '/admin/parts/new', access: 'stock.manage' },
   { path: '/admin/stock/new', access: 'stock.manage' },
   { path: '/admin/stock/receive', access: 'stock.manage' },
   { path: '/admin/stock/purchase', access: 'stock.manage' },

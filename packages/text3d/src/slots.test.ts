@@ -697,6 +697,41 @@ describe('a logo the customer moves and sizes', () => {
   });
 });
 
+describe("a big initial's name the customer moves and sizes", () => {
+  const settings = {
+    style: 'INITIAL_NAME' as const,
+    maxChars: 12,
+    letterHeightMm: 60,
+    letterDepthMm: 2,
+    baseDepthMm: 3,
+    maxWidthMm: 200,
+  };
+  const design = {
+    text: 'Sara',
+    fontId: 'cairo',
+    textColour: 'white',
+    baseColour: 'black',
+  };
+  it('is where it always was when nobody moves it, and stays over its initial', () => {
+    const { logo } = buildDesign(fonts, design, settings);
+    expect(logo!.at).toEqual(logo!.usual);
+    const plates = (logoPlace: { x: number; y: number; scale: number }) => {
+      const built = buildDesign(fonts, { ...design, logoPlace }, settings);
+      return { at: built.logo!.at, plate: built.logo!.plate };
+    };
+    const far = plates({ x: 30, y: -30, scale: 1.5 });
+    const room = boundsOf(logo!.room)!;
+    expect(far.at.x - far.at.y).not.toBeCloseTo(logo!.at.x - logo!.at.y, 1);
+    expect(room.maxX - room.minX).toBeGreaterThan(5);
+    // One piece wherever it goes.
+    for (const p of [
+      { x: 30, y: -30, scale: 1.5 },
+      { x: -30, y: 30, scale: 0.5 },
+    ])
+      expect(plates(p).plate).toHaveLength(1);
+  });
+});
+
 describe("a keychain's logo the customer moves and sizes", () => {
   const settings = {
     style: 'KEYCHAIN' as const,

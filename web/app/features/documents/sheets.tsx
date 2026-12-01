@@ -116,6 +116,8 @@ export function InvoiceSheet({ p, paper }: SheetProps<PrintInvoice>) {
             amount: w('amount'),
           }}
           details={on('details')}
+          includes={on('includes') ? w('includes') : null}
+          extras={d.extras}
           unitPrice={on('unitPrice') && !narrow}
           amount
           tick={false}

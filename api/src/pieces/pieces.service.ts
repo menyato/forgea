@@ -5,7 +5,9 @@ import {
   NotFoundException,
 } from '@nestjs/common';
 import type {
+  MakingView,
   Page,
+  PiecePart,
   PieceCounts,
   PieceDetail,
   PieceHolderAccount,
@@ -15,12 +17,14 @@ import type {
 import type {
   FinishPieceDto,
   PieceListQuery,
+  PiecePartDto,
   StudioPrintDto,
   UpdatePieceDto,
 } from '@forgea/validation';
 import { toPage } from '../common/pagination/keyset.js';
 import { studioDayStart } from '../common/studio-day.js';
-import { PieceStage } from '../generated/prisma/enums.js';
+import type { Prisma } from '../generated/prisma/client.js';
+import { PieceStage, PrintJobStatus } from '../generated/prisma/enums.js';
 import { StockService } from '../stock/stock.service.js';
 import { isModelKey } from '../uploads/model-variants.js';
 import {
@@ -40,7 +44,7 @@ const accountOf = (
  * the 3MF it was printed from, its request's design or the customer's file). Null for pieces
  * made from free text with no file.
  */
-function modelOf(p: PieceRow): string | null {
+function modelOf(p: Pick<PieceRow, 'product' | 'orderItem'>): string | null {
   const line = p.orderItem;
   const request = line?.order.customRequest;
   const file = line?.printFile as PrintFile | null | undefined;
@@ -70,6 +74,7 @@ function toView(p: PieceRow): PieceView {
     printedAt: p.printedAt.toISOString(),
     grams: p.grams,
     cost: p.cost?.toFixed(2) ?? null,
+    parts: (p.parts as PiecePart[] | null) ?? [],
   };
 }
 
@@ -137,6 +142,65 @@ export class PiecesService {
         at: m.at.toISOString(),
       })),
     };
+  }
+
+  /** Orders' lines being made, whole, with how far each is. */
+  async making(): Promise<MakingView[]> {
+    const lines = await this.pieces.making();
+    return lines.map((l) => {
+      // A failed run printed again is its reprint's.
+      const runs = l.printJobs.filter(
+        (j) => !(j.status === PrintJobStatus.FAILED && j.reprints.length > 0),
+      );
+      const left = runs.filter((j) => j.status !== PrintJobStatus.DONE);
+      return {
+        itemId: l.id,
+        order: {
+          id: l.order.id,
+          orderNumber: l.order.orderNumber,
+          customer: l.order.customerName,
+        },
+        name: l.name,
+        quantity: l.quantity,
+        modelKey: modelOf({ product: null, orderItem: l }),
+        runs: runs.map((j) => ({
+          id: j.id,
+          part: j.part,
+          status: j.status,
+          hours: j.hours.toString(),
+        })),
+        done: runs.length - left.length,
+        hoursLeft: left.reduce((n, j) => n + Number(j.hours), 0).toFixed(2),
+      };
+    });
+  }
+
+  /** One of the prints a piece is made of is done (or not, after all). */
+  async part(
+    id: string,
+    dto: PiecePartDto,
+    actorId: string,
+  ): Promise<PieceDetail> {
+    const p = await this.pieces.find(id);
+    if (!p) throw new NotFoundException('Piece not found');
+    const parts = (p.parts as PiecePart[] | null) ?? [];
+    if (p.stage !== PieceStage.PRINTING || !parts[dto.part])
+      throw new ConflictException('This piece is not printing in parts');
+    const next = parts.map((x, i) =>
+      i === dto.part ? { ...x, done: dto.done } : x,
+    );
+    if (
+      !(await this.pieces.change(
+        id,
+        p.updatedAt,
+        { parts: next as unknown as Prisma.InputJsonValue },
+        actorId,
+      ))
+    )
+      throw new ConflictException(
+        'Someone else just changed this piece. Reload and try again.',
+      );
+    return this.one(id);
   }
 
   /** Moves a piece (where it is, who has it) or corrects it (name, how many, printed on). */

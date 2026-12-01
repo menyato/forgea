@@ -46,6 +46,8 @@ import { PiecesModule } from './pieces/pieces.module.js';
 import { TextStudioModule } from './text-studio/text-studio.module.js';
 import { DeletionsModule } from './deletions/deletions.module.js';
 import { InsightsModule } from './insights/insights.module.js';
+import { PartsModule } from './parts/parts.module.js';
+import { PeopleModule } from './people/people.module.js';
 import { OffersModule } from './offers/offers.module.js';
 import { DocumentsModule } from './documents/documents.module.js';
 
@@ -89,6 +91,8 @@ import { DocumentsModule } from './documents/documents.module.js';
     InsightsModule,
     DeletionsModule,
     OffersModule,
+    PartsModule,
+    PeopleModule,
     DocumentsModule,
   ],
   providers: [

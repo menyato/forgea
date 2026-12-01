@@ -10,6 +10,8 @@ const SINGLETON = { id: 1 } as const;
 const orderForPrint = {
   user: { select: { email: true } },
   items: { orderBy: { id: 'asc' } },
+  // Its own costs the studio wants seen on the invoice.
+  costs: { where: { onInvoice: true }, orderBy: { createdAt: 'asc' } },
 } as const satisfies Prisma.OrderInclude;
 export type PrintOrderRow = Prisma.OrderGetPayload<{
   include: typeof orderForPrint;

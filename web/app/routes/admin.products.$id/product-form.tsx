@@ -1,4 +1,5 @@
 import {
+  type ComponentChoices,
   type AdminProduct,
   type CategoryView,
   formatSizeCm,
@@ -24,6 +25,11 @@ import { ColoursEditor, type Filament } from './colours-editor';
 import { PricePanel } from './price-panel';
 import { type PrintFileRef, PrintFilesField } from './print-files-field';
 import { RealCostPanel } from './real-cost-panel';
+import {
+  type ComponentRow,
+  componentValues,
+  ComponentsEditor,
+} from './components-editor';
 import { SlotsEditor } from './slots-editor';
 import { TextSettingsPanel } from './text-settings';
 import type { loader as productLoader } from './route';
@@ -56,6 +62,7 @@ export function ProductForm({
   categories,
   materials,
   groups,
+  choices,
   others,
   shopProfit,
   realCost,
@@ -73,6 +80,8 @@ export function ProductForm({
   categories: readonly CategoryView[];
   materials: readonly MaterialView[];
   groups: readonly OptionGroupView[];
+  /** What it may be made of. */
+  choices: ComponentChoices;
   /** The filaments on the shelf a colour may be printed from. */
   filaments: readonly Filament[];
   /** For text and logos on the model. */
@@ -115,6 +124,13 @@ export function ProductForm({
   const [extraCosts, setExtraCosts] = useState<
     { label: string; amount: string }[]
   >(product?.extraCosts ?? []);
+  const [printed, setPrinted] = useState(product?.printed ?? true);
+  const [made, setMade] = useState<ComponentRow[]>(
+    (product?.components ?? []).map((c) => ({
+      key: c.partId ? `part:${c.partId}` : `product:${c.componentId}`,
+      quantity: c.quantity,
+    })),
+  );
   const [priceLinesOff, setPriceLinesOff] = useState<PriceLine[]>(
     product?.priceLinesOff ?? [],
   );
@@ -343,7 +359,16 @@ export function ProductForm({
           value={JSON.stringify(imageKeys)}
         />
         <input type="hidden" name="options" value={JSON.stringify(options)} />
-        <input type="hidden" name="colours" value={JSON.stringify(colours)} />
+        <input
+          type="hidden"
+          name="components"
+          value={JSON.stringify(componentValues(made))}
+        />
+        <input
+          type="hidden"
+          name="colours"
+          value={JSON.stringify(printed ? colours : [])}
+        />
         <input type="hidden" name="slots" value={JSON.stringify(slots)} />
         {/* The colours editor sends it while a part is recoloured; text and logos need it too. */}
         {!colours.some((c) => c.part) && (
@@ -459,6 +484,13 @@ export function ProductForm({
         </Panel>
 
         <Panel title="Printing" anchor="product-printing">
+          <CheckboxField
+            label="Printed here"
+            name="printed"
+            checked={printed}
+            onChange={(e) => setPrinted(e.currentTarget.checked)}
+            hint="Off: something you buy, or put together from the parts below"
+          />
           <SelectField
             label="Material"
             name="materialId"
@@ -473,12 +505,12 @@ export function ProductForm({
               </option>
             ))}
           </SelectField>
-          <div className="grid grid-cols-2 gap-4">
+          <div className={printed ? 'grid grid-cols-2 gap-4' : 'hidden'}>
             <Field
               label="Material (g)"
               name="grams"
               inputMode="decimal"
-              required
+              required={printed}
               value={grams}
               onChange={(e) => setGrams(e.currentTarget.value)}
               error={errors['grams']}
@@ -487,20 +519,46 @@ export function ProductForm({
               label="Print time (h)"
               name="printHours"
               inputMode="decimal"
-              required
+              required={printed}
               value={hours}
               onChange={(e) => setHours(e.currentTarget.value)}
               error={errors['printHours']}
             />
           </div>
-          <ColoursEditor
-            value={colours}
-            onChange={setColours}
-            partGroupId={partGroupId}
-            onPartGroupId={setPartGroupId}
-            filaments={filaments}
-            groups={groups}
-            errors={errors}
+          {printed && (
+            <ColoursEditor
+              value={colours}
+              onChange={setColours}
+              partGroupId={partGroupId}
+              onPartGroupId={setPartGroupId}
+              filaments={filaments}
+              groups={groups}
+              errors={errors}
+            />
+          )}
+        </Panel>
+        <Panel
+          title="Made of"
+          fold={{
+            open: isNew || made.length > 0 || !printed,
+            holds: count(made.length, 'part'),
+          }}
+        >
+          <p className="text-sm text-text-muted">
+            Screws, magnets, cables, a box, or another of your products. They
+            count in its cost, come off the shelf with each order, and show on
+            the invoice.
+          </p>
+          <ComponentsEditor
+            value={made}
+            onChange={setMade}
+            choices={choices}
+            mayPrice={shopProfit !== null}
+            error={
+              Object.entries(errors).find(([k]) =>
+                k.startsWith('components'),
+              )?.[1]
+            }
           />
         </Panel>
         <Panel title="Price" anchor="product-price">
@@ -516,6 +574,8 @@ export function ProductForm({
             priceOverride={priceOverride}
             onPriceOverride={setPriceOverride}
             extraCosts={extraCosts}
+            printed={printed}
+            components={componentValues(made)}
             onExtraCosts={setExtraCosts}
             priceLinesOff={priceLinesOff}
             onPriceLinesOff={setPriceLinesOff}

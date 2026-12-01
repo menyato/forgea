@@ -66,6 +66,8 @@ export interface PrintJobListItem {
   orderStatus: OrderStatus;
   /** The order line it prints; null for work added by hand that isn't one line. */
   item: { id: string; name: string } | null;
+  /** One of the several prints the line is made of ("Base"); null: all of it. */
+  part: string | null;
   /** Null until chosen: a job can't be scheduled or started without one. */
   printer: { id: string; name: string } | null;
   /** The reel (material and colour from stock); null until chosen, like the printer. */

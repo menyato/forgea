@@ -44,6 +44,7 @@ import {
   SIZE_CM_PATTERN,
   STOCK_COLOUR_MAX_LENGTH,
 } from './constants.js';
+import { ProductComponentDto } from './people.dto.js';
 import { Trim } from './email.js';
 import {
   DesignMeasurementDto,
@@ -343,11 +344,13 @@ export class SaveProductDto {
   @IsUUID('all', { message: 'Choose a material' })
   materialId!: string;
 
+  @ValidateIf((o: SaveProductDto) => o.printed !== false)
   @Matches(POSITIVE_DECIMAL, {
     message: 'Enter the grams of material, e.g. 60',
   })
   grams!: string;
 
+  @ValidateIf((o: SaveProductDto) => o.printed !== false)
   @Matches(DECIMAL_PATTERN, {
     message: 'Enter the print time in hours, e.g. 3.5',
   })
@@ -449,6 +452,19 @@ export class SaveProductDto {
   @Type(() => ProductExtraCostDto)
   extraCosts: ProductExtraCostDto[] = [];
 
+  /** What one piece is made of besides its print: parts bought, other products. */
+  @IsOptional()
+  @IsArray()
+  @ArrayMaxSize(40)
+  @ValidateNested({ each: true })
+  @Type(() => ProductComponentDto)
+  components: ProductComponentDto[] = [];
+
+  /** Printed here (default); false: bought or put together from its components. */
+  @IsOptional()
+  @IsBoolean()
+  printed: boolean = true;
+
   /** The shop's price lines it leaves out (no packaging…): pricing.manage only. */
   @IsOptional()
   @IsArray()
@@ -525,15 +541,29 @@ export class PricePreviewDto {
   @IsUUID('all', { message: 'Choose a material' })
   materialId!: string;
 
+  @ValidateIf((o: PricePreviewDto) => o.printed !== false)
   @Matches(POSITIVE_DECIMAL, {
     message: 'Enter the grams of material, e.g. 60',
   })
   grams!: string;
 
+  @ValidateIf((o: PricePreviewDto) => o.printed !== false)
   @Matches(DECIMAL_PATTERN, {
     message: 'Enter the print time in hours, e.g. 3.5',
   })
   printHours!: string;
+
+  @IsOptional()
+  @IsBoolean()
+  printed?: boolean;
+
+  /** What it is made of besides its print, as the product would be saved. */
+  @IsOptional()
+  @IsArray()
+  @ArrayMaxSize(40)
+  @ValidateNested({ each: true })
+  @Type(() => ProductComponentDto)
+  components?: ProductComponentDto[];
 
   @IsOptional()
   @IsIn(Object.values(ProfitKind), {

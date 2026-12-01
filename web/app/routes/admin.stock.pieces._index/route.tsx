@@ -79,7 +79,15 @@ export default function ReadyPieces({ loaderData }: Route.ComponentProps) {
         worth <Money amount={value} /> at cost.{' '}
         <Link to={all ? '?' : '?all=true'} className="underline">
           {all ? 'Only what is on the shelf' : 'Also show sold-out ones'}
+        </Link>{' '}
+        ·{' '}
+        <Link to="/admin/pieces?filter=IN_SHOP" className="underline">
+          See them on Where it is
         </Link>
+      </p>
+      <p className="mb-4 text-sm text-text-muted">
+        The shelf and Where it is are one: a piece moved to On the shelf there
+        counts here, and one sold or given away here moves there.
       </p>
       {pieces.length === 0 ? (
         <p className="mb-6 text-text-muted">

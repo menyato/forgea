@@ -48,6 +48,7 @@ export const DOCUMENT_LIMITS = {
 /** Every word a form prints, with the standard one; the owner may change each. */
 export const DOCUMENT_WORDS = {
   INVOICE: {
+    includes: 'Includes',
     title: 'Invoice',
     depositTitle: 'Deposit invoice',
     creditTitle: 'Credit note',
@@ -144,6 +145,7 @@ export const DOCUMENT_PARTS = {
     due: ['The due date', true],
     payment: ['How they pay', true],
     details: ["Each item's choices (colours, names, logos)", true],
+    includes: ['What each item includes (screws, parts)', true],
     unitPrice: ['Unit prices', true],
     tax: ['The tax included', true],
     currency: ['The total in the currency they pay in', true],
@@ -406,6 +408,8 @@ export interface PrintLine {
   name: string;
   /** Its choices, personalisation and logos, in words. */
   details: string[];
+  /** What it is put together with ("4 × M3 screw"). */
+  includes: string[];
   quantity: number;
   unitPrice: Money;
   total: Money;
@@ -413,7 +417,7 @@ export interface PrintLine {
 
 /** An invoice, credit note, draft or proforma (an order before its invoice), ready to print. */
 export interface PrintInvoice {
-  type: InvoiceKind | 'CREDIT_NOTE' | 'PROFORMA';
+  type: 'DEPOSIT' | 'FINAL' | 'CREDIT_NOTE' | 'PROFORMA';
   /** Null: a draft or a proforma. */
   number: string | null;
   date: string;
@@ -424,6 +428,8 @@ export interface PrintInvoice {
   paymentMethod: PaymentMethod | null;
   customer: PrintParty;
   lines: PrintLine[];
+  /** What it took besides, shown and not charged. */
+  extras: string[];
   /** Delivery, rush: after the items. */
   charges: { label: string; amount: Money }[];
   /** The deposit already invoiced, taken off. */

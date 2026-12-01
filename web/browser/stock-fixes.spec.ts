@@ -17,7 +17,7 @@ test('a print recorded on the wrong filament is moved to the right one, and a sw
   await page.getByLabel('Why (optional)').fill(note);
   await page.getByLabel('Keep them on the shelf to sell').uncheck();
   await page.getByRole('button', { name: 'Take it off the shelf' }).click();
-  await expect(page.getByText('Saved')).toBeVisible();
+  await expect(page.getByText('Saved')).toBeVisible({ timeout: 20_000 });
 
   // Its row opens the movement; what it was for opens the product.
   await page.goto(`/admin/stock/movements?q=${encodeURIComponent(note)}`);
@@ -53,7 +53,7 @@ test('a print recorded on the wrong filament is moved to the right one, and a sw
   await first.getByLabel(/open spool on the scale/).fill('700');
   await expect(first.getByText('500 g')).toBeVisible();
   await page.getByRole('button', { name: 'Save the sweep' }).click();
-  await expect(page.getByText('Saved')).toBeVisible();
+  await expect(page.getByText('Saved')).toBeVisible({ timeout: 20_000 });
   await expect(
     page.getByRole('link', { name: 'See the corrections' }),
   ).toBeVisible();

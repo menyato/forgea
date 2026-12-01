@@ -15,6 +15,7 @@ import type {
   CreateInvoiceDto,
   InvoiceDatesDto,
   InvoiceListQuery,
+  ReceiveMoneyDto,
   RecordPaymentDto,
 } from '@forgea/validation';
 import { PrismaService } from '../database/prisma.service.js';
@@ -525,73 +526,239 @@ export class Invoicing {
       where: { id: journalId },
     });
     await this.prisma.$transaction(async (tx) => {
-      // One payment per invoice at a time: two clicks (or the automatic cash payment and a
-      // manual one) can never both match the same amount.
-      await lock(tx, `invoice:${dto.invoiceId}`);
-      // The same form sent twice (a double click, a retry) is one payment.
-      if (!(await claimRequestKey(tx, dto.requestKey, 'payment'))) return;
-      const invoice = await tx.journalEntry.findUnique({
-        where: { id: dto.invoiceId },
-        include: withLines,
+      await this.pay(tx, dto, actorId, {
+        receivableAccountId: settings.receivableAccountId,
+        journalId,
+        moneyAccountId: journal.defaultAccountId,
       });
-      // A credit note's "payment" is the refund: the money goes back out to the customer.
-      const refund = invoice?.type === EntryType.CREDIT_NOTE;
-      if (!invoice || (invoice.type !== EntryType.INVOICE && !refund))
-        throw new NotFoundException('Invoice not found');
-      if (invoice.state !== 'POSTED')
-        throw new ConflictException('Post the invoice before it is paid');
-      const open = toInvoiceItem(invoice);
-      if (D(dto.amount).gt(open.residual)) {
-        throw new BadRequestException(
-          refund
-            ? `Only ${open.residual} is still to refund on ${invoice.number}`
-            : `Only ${open.residual} is still owed on ${invoice.number}`,
-        );
-      }
-      const money = {
-        accountId: journal.defaultAccountId,
-        label: `${refund ? 'To' : 'From'} ${invoice.customer?.email ?? 'customer'}`,
-      };
-      const receivable = {
-        accountId: settings.receivableAccountId,
-        label: `For ${invoice.number}`,
+    });
+    return this.invoice(dto.invoiceId);
+  }
+
+  /** One payment (or refund) in the caller's transaction, matched against what is open. */
+  private async pay(
+    tx: Prisma.TransactionClient,
+    dto: RecordPaymentDto,
+    actorId: string,
+    to: {
+      receivableAccountId: string;
+      journalId: string;
+      moneyAccountId: string;
+    },
+  ): Promise<void> {
+    // One payment per invoice at a time: two clicks (or the automatic cash payment and a
+    // manual one) can never both match the same amount.
+    await lock(tx, `invoice:${dto.invoiceId}`);
+    // The same form sent twice (a double click, a retry) is one payment.
+    if (!(await claimRequestKey(tx, dto.requestKey, 'payment'))) return;
+    const invoice = await tx.journalEntry.findUnique({
+      where: { id: dto.invoiceId },
+      include: withLines,
+    });
+    // A credit note's "payment" is the refund: the money goes back out to the customer.
+    const refund = invoice?.type === EntryType.CREDIT_NOTE;
+    if (!invoice || (invoice.type !== EntryType.INVOICE && !refund))
+      throw new NotFoundException('Invoice not found');
+    if (invoice.state !== 'POSTED')
+      throw new ConflictException('Post the invoice before it is paid');
+    const open = toInvoiceItem(invoice);
+    if (D(dto.amount).gt(open.residual)) {
+      throw new BadRequestException(
+        refund
+          ? `Only ${open.residual} is still to refund on ${invoice.number}`
+          : `Only ${open.residual} is still owed on ${invoice.number}`,
+      );
+    }
+    const money = {
+      accountId: to.moneyAccountId,
+      label: `${refund ? 'To' : 'From'} ${invoice.customer?.email ?? 'customer'}`,
+    };
+    const receivable = {
+      accountId: to.receivableAccountId,
+      label: `For ${invoice.number}`,
+      customerId: invoice.customerId,
+    };
+    const payment = await this.ledger.post(
+      {
+        type: EntryType.PAYMENT,
+        journalId: to.journalId,
+        date: new Date(dto.date),
+        label: `${refund ? 'Refund' : 'Payment'} for ${invoice.number}`,
         customerId: invoice.customerId,
-      };
-      const payment = await this.ledger.post(
+        orderId: invoice.orderId,
+        currencyCode: invoice.currencyCode,
+        exchangeRate: invoice.exchangeRate,
+        lines: refund
+          ? [
+              { ...receivable, debit: dto.amount },
+              { ...money, credit: dto.amount },
+            ]
+          : [
+              { ...money, debit: dto.amount },
+              { ...receivable, credit: dto.amount },
+            ],
+      },
+      actorId,
+      tx,
+    );
+    if (refund) {
+      await this.matchRefund(invoice, payment.id, to.receivableAccountId, tx);
+    } else {
+      await this.match(invoice, payment.id, to.receivableAccountId, tx);
+    }
+  }
+
+  /**
+   * Money received on an order, whatever it comes to: its open invoices are paid first, oldest
+   * first, and anything above them is charged on top with an invoice of its own (a far
+   * delivery, a tip), paid at once. All of it, or none.
+   */
+  async receive(
+    orderId: string,
+    dto: ReceiveMoneyDto,
+    actorId: string,
+  ): Promise<void> {
+    const date = new Date(dto.date);
+    if (Number.isNaN(date.getTime()) || date > today())
+      throw new BadRequestException('A payment cannot be dated in the future');
+    const { order, settings, rate } = await this.context(orderId);
+    const journal = await this.prisma.journal.findUniqueOrThrow({
+      where: {
+        id:
+          dto.method === 'CASH'
+            ? settings.cashJournalId
+            : settings.bankJournalId,
+      },
+    });
+    const to = {
+      receivableAccountId: settings.receivableAccountId,
+      journalId: journal.id,
+      moneyAccountId: journal.defaultAccountId,
+    };
+    await this.prisma.$transaction(async (tx) => {
+      await lock(tx, `order:${orderId}`);
+      if (!(await claimRequestKey(tx, dto.requestKey, 'receive'))) return;
+      const invoices = (
+        await tx.journalEntry.findMany({
+          where: { orderId, type: EntryType.INVOICE, state: 'POSTED' },
+          orderBy: { createdAt: 'asc' },
+          include: withLines,
+        })
+      ).map(toInvoiceItem);
+      if (
+        !invoices.some(
+          (i) => i.invoiceKind === InvoiceKind.FINAL && !i.creditedBy,
+        )
+      )
+        throw new ConflictException(
+          'Post the invoice of the order first, then record what they paid',
+        );
+      let left = D(dto.amount);
+      const payment = (invoiceId: string, amount: Prisma.Decimal) =>
+        this.pay(
+          tx,
+          {
+            invoiceId,
+            amount: amount.toFixed(2),
+            method: dto.method,
+            date: dto.date,
+          },
+          actorId,
+          to,
+        );
+      for (const i of invoices) {
+        const amount = Prisma.Decimal.min(left, i.residual);
+        if (amount.lte(0)) continue;
+        await payment(i.id, amount);
+        left = left.minus(amount);
+      }
+      if (left.lte(0)) return;
+      if (!dto.extraFor)
+        throw new BadRequestException(
+          `That is ${left.toFixed(2)} more than they owe: say what the extra is for`,
+        );
+      const delivery = dto.extraFor === 'DELIVERY';
+      const label =
+        dto.extraLabel || (delivery ? 'Extra for the delivery' : 'Extra');
+      const { base, tax } = splitTaxIncluded(left, rate);
+      const extra = await this.ledger.post(
         {
-          type: EntryType.PAYMENT,
-          journalId,
-          date: new Date(dto.date),
-          label: `${refund ? 'Refund' : 'Payment'} for ${invoice.number}`,
-          customerId: invoice.customerId,
-          orderId: invoice.orderId,
-          currencyCode: invoice.currencyCode,
-          exchangeRate: invoice.exchangeRate,
-          lines: refund
-            ? [
-                { ...receivable, debit: dto.amount },
-                { ...money, credit: dto.amount },
-              ]
-            : [
-                { ...money, debit: dto.amount },
-                { ...receivable, credit: dto.amount },
-              ],
+          type: EntryType.INVOICE,
+          invoiceKind: InvoiceKind.EXTRA,
+          journalId: settings.saleJournalId,
+          date,
+          label,
+          customerId: order.userId,
+          orderId,
+          currencyCode: order.currencyCode,
+          exchangeRate: order.exchangeRate,
+          lines: [
+            {
+              accountId: settings.receivableAccountId,
+              label: `${label}, ${order.orderNumber}`,
+              debit: left,
+              customerId: order.userId,
+              dueDate: date,
+            },
+            {
+              accountId: delivery
+                ? settings.deliveryAccountId
+                : settings.productIncomeAccountId,
+              label,
+              credit: base,
+            },
+            ...(settings.salesTax && tax.gt(0)
+              ? [
+                  {
+                    accountId: settings.salesTax.accountId,
+                    label: settings.salesTax.name,
+                    credit: tax,
+                    taxId: settings.salesTax.id,
+                  },
+                ]
+              : []),
+          ],
         },
         actorId,
         tx,
       );
-      if (refund) {
-        await this.matchRefund(
-          invoice,
-          payment.id,
-          settings.receivableAccountId,
-          tx,
-        );
-      } else {
-        await this.match(invoice, payment.id, settings.receivableAccountId, tx);
-      }
+      await payment(extra.id, left);
     });
-    return this.invoice(dto.invoiceId);
+  }
+
+  /** What was charged on top of an order, and whether for its delivery. */
+  async extrasOf(orderId: string): Promise<
+    {
+      id: string;
+      number: string;
+      label: string;
+      amount: Prisma.Decimal;
+      delivery: boolean;
+    }[]
+  > {
+    const [entries, settings] = await Promise.all([
+      this.prisma.journalEntry.findMany({
+        where: {
+          orderId,
+          type: EntryType.INVOICE,
+          invoiceKind: InvoiceKind.EXTRA,
+          state: 'POSTED',
+          reversal: { is: null },
+        },
+        orderBy: { createdAt: 'asc' },
+        include: { lines: { include: { account: true } } },
+      }),
+      this.prisma.accountingSettings.findUniqueOrThrow({ where: { id: 1 } }),
+    ]);
+    return entries.map((e) => ({
+      id: e.id,
+      number: e.number ?? '',
+      label: e.label,
+      amount: e.lines
+        .filter((l) => l.account.type === AccountType.RECEIVABLE)
+        .reduce((s, l) => s.plus(l.debit), D(0)),
+      delivery: e.lines.some((l) => l.accountId === settings.deliveryAccountId),
+    }));
   }
 
   /** Reverses an invoice: the same lines the other way round, matched against it. */

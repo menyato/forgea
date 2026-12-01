@@ -134,3 +134,15 @@ export class FinishPieceDto {
   @MaxLength(200)
   note?: string;
 }
+
+/** One of the several prints a piece is made of: done, or not after all. */
+export class PiecePartDto {
+  @Type(() => Number)
+  @IsInt()
+  @Min(0)
+  @Max(99)
+  part!: number;
+
+  @IsBoolean()
+  done!: boolean;
+}

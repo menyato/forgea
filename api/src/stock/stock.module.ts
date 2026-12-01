@@ -1,6 +1,7 @@
 import { Module } from '@nestjs/common';
 import { AccountingModule } from '../accounting/accounting.module.js';
 import { DatabaseModule } from '../database/database.module.js';
+import { PartsModule } from '../parts/parts.module.js';
 import { PiecesRepository } from '../pieces/pieces.repository.js';
 import { PricingModule } from '../pricing/pricing.module.js';
 import { OrderStock } from './order-stock.service.js';
@@ -14,7 +15,7 @@ import { StockService } from './stock.service.js';
 
 /** Filament stock per material and colour, kept as an append-only list of movements. */
 @Module({
-  imports: [DatabaseModule, PricingModule, AccountingModule],
+  imports: [DatabaseModule, PricingModule, AccountingModule, PartsModule],
   controllers: [StockController, ReadyPiecesController],
   providers: [
     StockRepository,

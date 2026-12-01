@@ -15,7 +15,7 @@ export const PIECE_STAGES = [
 export const PIECE_STAGE_LABELS: Record<PieceStage, string> = {
   PRINTING: 'Printing',
   IN_LAB: 'In the lab',
-  IN_SHOP: 'In the shop',
+  IN_SHOP: 'On the shelf',
   WITH_SOMEONE: 'With someone',
   GIVEN: 'Given',
   SOLD: 'Sold',
@@ -36,6 +36,33 @@ export interface PieceHolderAccount {
   email: string;
 }
 
+/** One of the several prints a piece is made of (its print file, or a product in it). */
+export interface PiecePart {
+  name: string;
+  hours: string;
+  grams: string;
+  done: boolean;
+}
+
+/** GET /pieces/making: an order's line being made, whole, with each of its print runs. */
+export interface MakingView {
+  itemId: string;
+  order: { id: string; orderNumber: string; customer: string };
+  name: string;
+  quantity: number;
+  modelKey: string | null;
+  runs: {
+    id: string;
+    /** "Base"; null: all of it. */
+    part: string | null;
+    status: import('./generated/prisma/enums.js').PrintJobStatus;
+    hours: string;
+  }[];
+  done: number;
+  /** Print time left, hours. */
+  hoursLeft: string;
+}
+
 /** GET /pieces: one print on the "Where it is" board. */
 export interface PieceView {
   id: string;
@@ -53,6 +80,8 @@ export interface PieceView {
   printedAt: string;
   grams: number | null;
   cost: Money | null;
+  /** Printing in several prints: each one (empty: one print). */
+  parts: PiecePart[];
 }
 
 export interface PieceMoveView {

@@ -155,7 +155,10 @@ test('an order is printed: delivery note, label, invoice and receipt, as the own
   await invoices.getByLabel('How').selectOption('CASH');
   await invoices.getByRole('button', { name: 'Record the payment' }).click();
   await expect(invoices.getByText('Paid', { exact: true })).toBeVisible();
-  await print.getByRole('link', { name: /^Invoice INV/ }).click();
+  await print
+    .getByRole('link', { name: /^Invoice INV/ })
+    .first()
+    .click();
   const invoice = page.getByRole('article', { name: /^Invoice INV/ });
   await expect(
     invoice.getByText('Paid', { exact: true }).first(),
@@ -163,9 +166,81 @@ test('an order is printed: delivery note, label, invoice and receipt, as the own
   await expect(invoice.getByText('Amount due')).toBeVisible();
   expect(await pages(page, 'invoice')).toBe(1);
   await page.goto(orderPage);
-  await print.getByRole('link', { name: /^Receipt/ }).click();
+  await print
+    .getByRole('link', { name: /^Receipt/ })
+    .first()
+    .click();
   await expect(page.getByRole('article')).toContainText('In words');
   expect(await pages(page, 'receipt')).toBe(1);
+
+  // On the order: more than they owe, someone's share, a cost; what is left is said.
+  await page.goto(orderPage);
+  const sums = page.getByRole('region', { name: 'Money and shares' });
+  await sums.getByRole('button', { name: 'Receive money' }).click();
+  await sums.getByLabel('They gave (USD)').fill('10');
+  await expect(sums.getByText('$10.00 more than they owe')).toBeVisible();
+  await sums.getByRole('button', { name: 'Record it' }).click();
+  await expect(
+    sums.getByRole('link', { name: 'Extra for the delivery' }),
+  ).toBeVisible();
+  await sums.getByRole('button', { name: 'Give a share' }).click();
+  await sums.getByLabel('Who', { exact: true }).selectOption('new');
+  await sums.getByLabel('Their name').fill(`Mira ${tag}`);
+  await sums.getByLabel('Amount (USD)').fill('6');
+  await sums.getByLabel('Paid', { exact: true }).selectOption('CASH');
+  await sums.getByRole('button', { name: 'Give the share' }).click();
+  await expect(sums.getByText(/brought the customer, paid/)).toBeVisible();
+  // From its invoice too.
+  await sums.getByRole('link', { name: 'Extra for the delivery' }).click();
+  await expect(
+    page.getByRole('heading', { name: /^INV\//, level: 1 }),
+  ).toBeVisible();
+  await sums.getByRole('button', { name: 'Add a cost' }).click();
+  await sums.getByLabel('What it is').fill('Screws');
+  await sums.getByLabel('It cost (USD)').fill('1.50');
+  await sums.getByLabel('Show it on the invoice').check();
+  await sums.getByRole('button', { name: 'Add the cost' }).click();
+  await expect(sums.getByText(/Screws/)).toBeVisible();
+  await sums.getByRole('link', { name: `Mira ${tag}` }).click();
+  await expect(
+    page.getByRole('heading', { name: `Mira ${tag}`, level: 1 }),
+  ).toBeVisible();
+  await expect(page.getByText(/^Paid \d{4}-/)).toBeVisible();
+
+  // A part bought, and a product made of it.
+  await page.goto('/admin/parts/new');
+  await page.getByLabel('Name', { exact: true }).fill(`Screw ${tag}`);
+  await page.getByLabel('One costs (USD)').fill('0.05');
+  await page.getByRole('button', { name: 'Add the part' }).click();
+  await expect(page).toHaveURL(/\/admin\/parts\/[0-9a-f-]{36}$/);
+  const bought = page.getByRole('region', { name: 'Bought' });
+  await bought.getByLabel('How many').fill('100');
+  await bought.getByLabel('For all (USD)').fill('5');
+  await bought.getByRole('button', { name: 'Put on the shelf' }).click();
+  await expect(page.getByText('+100 piece')).toBeVisible();
+  await page.goto('/admin/products/new');
+  await page.getByLabel('Name', { exact: true }).fill(`Screw pack ${tag}`);
+  await page.getByLabel('Description').fill('Ten screws in a small bag.');
+  await page.getByLabel('Printed here').uncheck();
+  const madeOf = page.getByRole('region', { name: 'Made of' });
+  await madeOf.getByRole('button', { name: 'Add a part' }).click();
+  await madeOf
+    .getByLabel('Part 1', { exact: true })
+    .selectOption({ label: `Screw ${tag}` });
+  await madeOf.getByLabel('How many').fill('10');
+  await expect(
+    madeOf.getByText('Adds $0.50 to what one piece costs.'),
+  ).toBeVisible();
+  await page.getByRole('button', { name: 'Create product' }).click();
+  await expect(page).toHaveURL(/\/admin\/products\/[0-9a-f-]{36}$/);
+  await expect(madeOf.getByLabel('Part 1', { exact: true })).not.toHaveValue(
+    '',
+  );
+  await page.goto(orderPage);
+  await print
+    .getByRole('link', { name: /^Receipt/ })
+    .first()
+    .click();
 
   // The owner makes the invoice theirs.
   await page.getByRole('link', { name: 'Change this form for good' }).click();
@@ -192,7 +267,10 @@ test('an order is printed: delivery note, label, invoice and receipt, as the own
   await page.getByRole('button', { name: 'Save the forms' }).click();
   await expect(page.getByText('Saved', { exact: true })).toBeVisible();
   await page.goto(orderPage);
-  await print.getByRole('link', { name: /^Invoice INV/ }).click();
+  await print
+    .getByRole('link', { name: /^Invoice INV/ })
+    .first()
+    .click();
   await expect(
     page.getByRole('heading', { name: 'Facture', level: 2 }),
   ).toBeVisible();

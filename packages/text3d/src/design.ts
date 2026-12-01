@@ -210,7 +210,10 @@ export interface TextDesign {
    * order). Left out: the whole logo prints in the letters' colour.
    */
   logoColours?: string[];
-  /** KEYCHAIN: the logo moved and sized by the customer (none: beside the name, as usual). */
+  /**
+   * KEYCHAIN: the logo moved and sized by the customer (none: beside the name, as usual).
+   * INITIAL_NAME: the name, moved over its initial.
+   */
   logoPlace?: LogoPlace;
   /** STANDING_INITIAL and TROPHY: the items on its face, as the customer placed them. */
   items?: BoardItem[];

@@ -1,5 +1,7 @@
 import {
+  type MakingView,
   type Page,
+  PRINT_JOB_STATUS_LABELS,
   PIECE_HELD_STAGES,
   PIECE_STAGE_LABELS,
   PIECE_STAGES,
@@ -24,6 +26,8 @@ import {
   type ListFilter,
   ListView,
 } from '~/features/admin/views';
+import { PrintsProgress } from '~/features/production/progress';
+import { formatHours } from '~/lib/duration';
 import { ModelThumbnail } from '~/features/model-viewer/model-thumbnail';
 import { apiContext } from '~/lib/request.server';
 import { studioDay, studioToday } from '~/lib/studio-time';
@@ -66,9 +70,10 @@ export async function loader({ url, context }: Route.LoaderArgs) {
   const query = pageQuery(state, state.view === 'kanban' ? 100 : 50);
   for (const [k, v] of shared) query.set(k, v);
   if (stages.length) query.set('stages', stages.join(','));
-  const [page, counted] = await Promise.all([
+  const [page, counted, making] = await Promise.all([
     api.get<Page<PieceView>>(`/pieces?${query}`),
     api.get<PieceCounts>(`/pieces/counts?${shared}`),
+    api.get<MakingView[]>('/pieces/making'),
   ]);
   if (!page.ok) throw new Response(page.message, { status: page.status });
   const counts: PieceCounts = counted.ok
@@ -79,6 +84,7 @@ export async function loader({ url, context }: Route.LoaderArgs) {
     period,
     today: studioToday(),
     pieces: page.data,
+    making: making.ok ? making.data : [],
     counts,
     total: state.q
       ? undefined
@@ -173,7 +179,8 @@ const COLUMNS: ListColumn<PieceView>[] = [
 const href = (p: PieceView) => `/admin/pieces/${p.id}`;
 
 export default function Pieces({ loaderData }: Route.ComponentProps) {
-  const { state, period, today, pieces, counts, total, columns } = loaderData;
+  const { state, period, today, pieces, making, counts, total, columns } =
+    loaderData;
   const mayMove = useCan()('stock.manage');
   const filters: ListFilter[] = PIECE_STAGES.map((s) => ({
     key: s,
@@ -216,6 +223,7 @@ export default function Pieces({ loaderData }: Route.ComponentProps) {
             }
           : {})}
       />
+      {making.length > 0 && <BeingMade lines={making} />}
       {state.view === 'kanban' ? (
         <KanbanView
           move={mayMove}
@@ -254,6 +262,18 @@ export default function Pieces({ loaderData }: Route.ComponentProps) {
                 Printed {printedDay(p)}
                 {p.grams !== null && ` · ${p.grams} g`}
               </span>
+              {p.parts.length > 1 && (
+                <PrintsProgress
+                  done={p.parts.filter((x) => x.done).length}
+                  total={p.parts.length}
+                  hoursLeft={formatHours(
+                    p.parts
+                      .filter((x) => !x.done)
+                      .reduce((n, x) => n + Number(x.hours), 0)
+                      .toFixed(2),
+                  )}
+                />
+              )}
               {who(p) && <span>{who(p)}</span>}
               {p.note && (
                 <span className="line-clamp-2 text-xs text-text-muted">
@@ -286,6 +306,75 @@ export default function Pieces({ loaderData }: Route.ComponentProps) {
         />
       )}
     </>
+  );
+}
+
+const STEP: Record<string, string> = {
+  DONE: 'border-success text-success',
+  PRINTING: 'border-accent text-accent',
+  FAILED: 'border-danger text-danger',
+};
+
+/** Orders being made: each piece whole, with every print it takes and the time left. */
+function BeingMade({ lines }: { lines: readonly MakingView[] }) {
+  return (
+    <section aria-labelledby="being-made" className="mb-6 grid gap-3">
+      <h2 id="being-made" className="font-display text-lg font-bold">
+        Being made
+      </h2>
+      <ul className="grid grid-cols-1 gap-3 sm:grid-cols-[repeat(2,minmax(0,1fr))] xl:grid-cols-[repeat(4,minmax(0,1fr))]">
+        {lines.map((l) => (
+          <li
+            key={l.itemId}
+            className="grid content-start gap-2 rounded-lg border border-border bg-surface p-3 text-sm"
+          >
+            {l.modelKey && (
+              <span className="block aspect-[16/9] w-full overflow-hidden rounded-md">
+                <ModelThumbnail
+                  modelKey={l.modelKey}
+                  color="#9a9ea3"
+                  turning={false}
+                  fallback={null}
+                />
+              </span>
+            )}
+            <span className="font-semibold">
+              {l.quantity > 1 && `${l.quantity} × `}
+              {l.name}
+            </span>
+            <span className="text-text-muted">
+              <Link
+                to={`/admin/orders/${l.order.id}`}
+                className="font-mono underline underline-offset-4"
+              >
+                {l.order.orderNumber}
+              </Link>{' '}
+              {l.order.customer}
+            </span>
+            <PrintsProgress
+              done={l.done}
+              total={l.runs.length}
+              hoursLeft={
+                Number(l.hoursLeft) > 0 ? formatHours(l.hoursLeft) : null
+              }
+            />
+            <span className="flex flex-wrap gap-1.5">
+              {l.runs.map((r) => (
+                <Link
+                  key={r.id}
+                  to={`/admin/production/${r.id}`}
+                  className={`rounded-pill border px-2 py-0.5 text-xs hover:underline ${
+                    STEP[r.status] ?? 'border-border text-text-muted'
+                  }`}
+                >
+                  {r.part ?? 'Print'}: {PRINT_JOB_STATUS_LABELS[r.status]}
+                </Link>
+              ))}
+            </span>
+          </li>
+        ))}
+      </ul>
+    </section>
   );
 }
 

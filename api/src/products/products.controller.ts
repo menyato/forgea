@@ -12,6 +12,7 @@ import {
 import { Throttle } from '@nestjs/throttler';
 import type {
   AdminProduct,
+  ComponentChoices,
   AdminProductListItem,
   HomePlate,
   ModelFileInfo,
@@ -98,6 +99,13 @@ export class ProductsController {
   @Put('plate')
   setPlate(@Body() dto: SetHomePlateDto): Promise<HomePlate> {
     return this.products.setPlate(dto.productIds);
+  }
+
+  /** What a product may be made of: the bought parts, and other products. */
+  @RequirePermission('catalog.manage')
+  @Get('components')
+  components(): Promise<ComponentChoices> {
+    return this.products.componentChoices();
   }
 
   /** Products for a quotation line, hidden ones too (Dashboard → Quotations). */

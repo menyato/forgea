@@ -3,33 +3,49 @@ import { LOGO_PLACE_LIMITS, type LogoPlace } from '@forgea/text3d/design';
 import type { ProductTextOffer, TextDesignInput } from '@forgea/types';
 import { PlaceLogo } from '~/features/placing/place-logo';
 
-/** A keychain's logo, dragged and sized beside its name: the plate grows around it. */
+/**
+ * A keychain's logo, dragged and sized beside its name, or a big initial's name over it: the
+ * plate grows around it.
+ */
 export function KeychainLogo({
   logo,
   offer,
   design,
   place,
   onPlace,
+  name = false,
 }: {
   logo: MovableLogo;
   offer: ProductTextOffer;
   design: TextDesignInput;
   place: LogoPlace | null;
   onPlace: (place: LogoPlace | null) => void;
+  /** It is the name that moves. */
+  name?: boolean;
 }) {
   const hex = (id: string) =>
     offer.colours.find((c) => c.id === id)?.swatchHex ?? '#888888';
   const scale = place?.scale ?? 1;
   return (
     <PlaceLogo
-      id="design-logo-place"
-      label="Logo"
+      id={name ? 'design-name-place' : 'design-logo-place'}
+      label={name ? 'Name' : 'Logo'}
+      what={name ? 'text' : 'logo'}
       piece={logo}
       place={{
         hex: hex(design.baseColour ?? design.textColour),
         regions: logo.plate,
       }}
-      around={[{ hex: hex(design.textColour), regions: logo.name }]}
+      around={[
+        {
+          hex: hex(
+            name
+              ? (design.accentColour ?? design.textColour)
+              : design.textColour,
+          ),
+          regions: logo.name,
+        },
+      ]}
       shape={logo.shape.map((s) => ({
         hex: hex(s.colour),
         regions: s.regions,
@@ -40,15 +56,20 @@ export function KeychainLogo({
       min={LOGO_PLACE_LIMITS.minScale * 100}
       max={LOGO_PLACE_LIMITS.maxScale * 100}
       unitLabel="%"
-      stays="It stays beside the name, and the plate follows it."
+      stays={
+        name
+          ? 'It stays over the initial, and the piece follows it.'
+          : 'It stays beside the name, and the plate follows it.'
+      }
       moved={place !== null}
       onPlace={({ x, y, size }) => {
         // Sized in place: its centre stays where it is, though its usual place moves with it.
         const next = size / 100;
-        const usualX =
-          logo.usual.x +
-          ((next - scale) / scale) *
-            (halfWidth(logo) * (logo.usual.x < nameCentre(logo) ? -1 : 1));
+        const usualX = name
+          ? logo.usual.x
+          : logo.usual.x +
+            ((next - scale) / scale) *
+              (halfWidth(logo) * (logo.usual.x < nameCentre(logo) ? -1 : 1));
         onPlace({
           x: round3((x - usualX) / logo.unit),
           y: round3((y - logo.usual.y) / logo.unit),

@@ -23,6 +23,9 @@ model PrintJob {
   /// The reel: a material and colour from stock (required to schedule or start it).
   stockItemId     String?        @db.Uuid
   stockItem       StockItem?     @relation(fields: [stockItemId], references: [id], onDelete: Restrict)
+  /// One of the several prints its product is made of (its print file's name: "Base");
+  /// null = all of it.
+  part            String?
   /// Pieces this run makes.
   quantity        Int            @default(1)
   /// The estimate (the product's grams and hours × the pieces).

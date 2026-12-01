@@ -4,6 +4,7 @@ import { PrismaService } from '../database/prisma.service.js';
 import {
   extraCostOf,
   priceLinesOffOf,
+  withComponents,
 } from '../products/product-configurator.js';
 import { OptionKind } from '../generated/prisma/enums.js';
 import type { UnitCostCalculator } from '@forgea/pricing';
@@ -65,9 +66,19 @@ export class ProductionEstimator {
         lines.flatMap((l) => chosenOptions(l.options).map((o) => o.group)),
       ),
     ];
-    const products = await (productIds.length
+    // The other products a line is made of are printed with it: they are loaded too.
+    const made = productIds.length
+      ? await this.prisma.productComponent.findMany({
+          where: { productId: { in: productIds }, componentId: { not: null } },
+          select: { productId: true, componentId: true, quantity: true },
+        })
+      : [];
+    const loaded = [
+      ...new Set([...productIds, ...made.map((m) => m.componentId!)]),
+    ];
+    const products = await (loaded.length
       ? this.prisma.product.findMany({
-          where: { id: { in: productIds } },
+          where: { id: { in: loaded } },
           include: {
             sizes: { orderBy: { sortOrder: 'asc' } },
             colours: {
@@ -86,6 +97,7 @@ export class ProductionEstimator {
             category: { select: { name: true } },
             partColourGroup: { select: { name: true } },
             extraCosts: { select: { amount: true } },
+            components: withComponents,
           },
         })
       : []);
@@ -133,7 +145,13 @@ export class ProductionEstimator {
             printHours: p.printHours.toString(),
             materialId: p.materialId,
             slicedFile: p.slicedFile,
-            extraCost: extraCostOf(p),
+            extraCost: extraCostOf(p, calculator),
+            components: made
+              .filter((m) => m.productId === p.id)
+              .map((m) => ({
+                productId: m.componentId!,
+                quantity: m.quantity.toString(),
+              })),
             priceLinesOff: priceLinesOffOf(p),
             colours: p.colours.map((c) => ({
               colour: c.colour,

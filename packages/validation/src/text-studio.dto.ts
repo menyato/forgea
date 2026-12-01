@@ -218,7 +218,7 @@ export class TextDesignDto {
   @IsUUID('all', { each: true, message: 'Choose one of the colours offered' })
   logoColours?: string[];
 
-  /** The keychain's logo, moved and sized by the customer. */
+  /** The keychain's logo, or the big initial's name, moved and sized by the customer. */
   @IsOptional()
   @ValidateNested()
   @Type(() => LogoPlaceDto)

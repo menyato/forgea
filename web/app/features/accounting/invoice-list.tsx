@@ -19,13 +19,15 @@ export function stateOf(i: InvoiceListItem) {
     : { label: 'Settled', tone: 'text-text-muted' };
 }
 
-/** "Credit note", "Deposit" or "Invoice". */
+/** "Credit note", "Deposit", "Extra" or "Invoice". */
 export const kindOf = (i: InvoiceListItem) =>
   i.type === 'CREDIT_NOTE'
     ? 'Credit note'
     : i.invoiceKind === 'DEPOSIT'
       ? 'Deposit'
-      : 'Invoice';
+      : i.invoiceKind === 'EXTRA'
+        ? 'Extra'
+        : 'Invoice';
 
 /** "INV/2026/00001", or "Draft" before it is posted. */
 export const numberOf = (i: InvoiceListItem) =>

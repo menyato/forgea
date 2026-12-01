@@ -35,6 +35,9 @@ export class Purchases {
       amount: Prisma.Decimal;
       label: string;
       actorId: string;
+      /** The order it was bought for, and the day it was paid (today unless given). */
+      orderId?: string;
+      date?: Date;
     },
   ): Promise<{ id: string; number: string }> {
     const settings = await tx.accountingSettings.findUniqueOrThrow({
@@ -58,8 +61,9 @@ export class Purchases {
       {
         type: EntryType.ENTRY,
         journalId: journal.id,
-        date: today(),
+        date: purchase.date ?? today(),
         label: purchase.label,
+        orderId: purchase.orderId ?? null,
         lines: [
           {
             accountId: settings.purchasesAccountId,

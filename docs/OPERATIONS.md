@@ -241,6 +241,20 @@ made it, and an order's page shows where its pieces are.
 
 ## 6. Checking
 
+- **Money and shares** (on the order and on its invoice): *Receive money* takes whatever they
+  gave: their invoice is paid first, anything above is charged on top (a far delivery, a tip).
+  *Add a cost* (screws, fuel: paid from the cash box, or parts off the shelf; tick *Show it on the
+  invoice* to name it there). *Give a share* to whoever brought the customer, made it or delivered
+  it: an amount or a percentage, paid now or owed. The sum says what is left for Forgea, and the
+  profit after making it.
+- **Employees** (Accounting): everyone who gets shares, what each earned, was paid and is owed;
+  tick what you pay. No attendance.
+- **Parts** (Catalog): what you buy and don't print. A product lists the parts (and other products)
+  it is made of; they count in its price, come off the shelf with each order and show on the
+  invoice. A product that isn't printed at all: untick *Printed here*.
+- **On the shelf** is one list: a piece moved to *On the shelf* on Where it is counts in Ready
+  pieces, and one sold there moves on the board. *Being made* above the board shows each order's
+  piece whole, every print it takes and the time left.
 - **Business** (Accounting): revenue, estimated production cost and profit for any period. Sales
   count on their invoice's date, paid or not: *What the revenue is made of* lists each one, for
   whom, and what is still owed.

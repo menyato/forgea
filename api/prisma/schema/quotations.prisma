@@ -15,26 +15,26 @@ enum QuotationStatus {
 /// order, so every sale — shop, custom request, quotation — is fulfilled and invoiced the same
 /// way. `status` history is written by a database trigger, like orders.
 model Quotation {
-  id            String          @id @default(uuid(7)) @db.Uuid
+  id              String          @id @default(uuid(7)) @db.Uuid
   /// "Q-2026-0001", from a yearly sequence.
-  number        String          @unique
-  status        QuotationStatus @default(DRAFT)
+  number          String          @unique
+  status          QuotationStatus @default(DRAFT)
   /// Who it is for: sent there by email, with a link that needs no account. Lowercased.
-  customerEmail String
+  customerEmail   String
   /// Their account, when they have one (linked when they accept with that address).
-  customerId    String?         @db.Uuid
-  customer      User?           @relation("QuotationCustomer", fields: [customerId], references: [id], onDelete: Restrict)
-  leadId        String?         @db.Uuid
-  lead          Lead?           @relation(fields: [leadId], references: [id], onDelete: SetNull)
+  customerId      String?         @db.Uuid
+  customer        User?           @relation("QuotationCustomer", fields: [customerId], references: [id], onDelete: Restrict)
+  leadId          String?         @db.Uuid
+  lead            Lead?           @relation(fields: [leadId], references: [id], onDelete: SetNull)
   /// The custom request it answers (its customer's own): sending it quotes the request, its order
   /// accepts it.
-  customRequestId String?       @db.Uuid
-  customRequest CustomRequest?  @relation("RequestQuotations", fields: [customRequestId], references: [id], onDelete: SetNull)
+  customRequestId String?         @db.Uuid
+  customRequest   CustomRequest?  @relation("RequestQuotations", fields: [customRequestId], references: [id], onDelete: SetNull)
   /// The request whose quote it is now (CustomRequest.quotationId).
-  standsFor     CustomRequest[] @relation("RequestQuote")
-  validUntil    DateTime        @db.Date
+  standsFor       CustomRequest[] @relation("RequestQuote")
+  validUntil      DateTime        @db.Date
   /// Shown to the customer under the lines.
-  note          String?
+  note            String?
 
   // How it will be delivered and paid once confirmed (the order's fields).
   customerName  String

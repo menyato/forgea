@@ -162,6 +162,10 @@ export interface AdminProduct {
   priceOverride: Money | null;
   /** What else one piece costs (a key ring, a lamp's wiring), added to its cost. */
   extraCosts: { label: string; amount: Money }[];
+  /** What it is made of besides its print (costs only for whoever manages pricing). */
+  components: import('./people.js').ProductComponentView[];
+  /** Printed here; false: bought or put together. */
+  printed: boolean;
   /** The shop's price lines it leaves out (no packaging…); empty for those who don't price. */
   priceLinesOff: PriceLine[];
   /** Multi-colour (from its 3MF): grams per colour at its own size; empty = one colour. */

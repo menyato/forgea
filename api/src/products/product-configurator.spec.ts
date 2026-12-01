@@ -89,6 +89,8 @@ function product(): ConfigurableProduct {
     slicedFile: false,
     printFiles: [],
     extraCosts: [],
+    components: [],
+    printed: true,
     priceLinesOff: [],
     profitKind: null,
     profitValue: null,

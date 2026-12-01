@@ -38,11 +38,14 @@ export interface Layout {
   parts: Part[];
   /** The whole piece's size, mm. */
   size: { x: number; y: number; z: number };
-  /** A keychain with a name and a logo: the logo as placed, to be dragged and sized. */
+  /**
+   * What the customer may drag and size: a keychain's logo beside its name, a big initial's
+   * name across it.
+   */
   logo?: MovableLogo;
 }
 
-/** A keychain's logo on its plate, flat (mm, as the parts are). */
+/** A keychain's logo on its plate (or a name on its big initial), flat (mm, as the parts are). */
 export interface MovableLogo {
   plate: Region[];
   name: Region[];
@@ -62,6 +65,12 @@ interface Placed {
   colour: string;
   /** A gap (mm) cut around it in what lies behind, so it reads even in the same colour. */
   gap?: number;
+  /** The customer may move it: where its centre is, usually is, and may be. */
+  movable?: {
+    at: { x: number; y: number };
+    usual: { x: number; y: number };
+    room: Region[];
+  };
 }
 
 /**
@@ -200,6 +209,40 @@ function layoutAt(
         at: centre,
         usual: here(usual),
         room: moved(room, -raw.minX, -raw.minY),
+        unit: h,
+      };
+    }
+    const name = piece.find((p) => p.movable);
+    if (name?.movable) {
+      const centre = {
+        x: name.movable.at.x - raw.minX,
+        y: name.movable.at.y - raw.minY,
+      };
+      // Wherever it was moved, its backing is one piece with the initial's.
+      if (design.logoPlace)
+        backing = joinedTo(
+          backing,
+          [...backing].sort(
+            (a, b) =>
+              Math.abs(signedArea(b.outer)) - Math.abs(signedArea(a.outer)),
+          )[0],
+          Math.max(2.5, h * 0.1),
+        );
+      logo = {
+        plate: backing,
+        name: piece.filter((p) => p !== name).flatMap((p) => p.regions),
+        shape: [
+          {
+            colour: name.colour,
+            regions: moved(name.regions, -centre.x, -centre.y),
+          },
+        ],
+        at: centre,
+        usual: {
+          x: name.movable.usual.x - raw.minX,
+          y: name.movable.usual.y - raw.minY,
+        },
+        room: moved(name.movable.room, -raw.minX, -raw.minY),
         unit: h,
       };
     }
@@ -417,7 +460,24 @@ function initialWithName(
       gap,
     };
   });
-  const nameAt = moved(shaped.regions, 0, ib.minY + ih * 0.3, k);
+  // Across the initial, or where the customer moved it: its centre stays over the letter.
+  const place = design.logoPlace;
+  const usual = { x: 0, y: ib.minY + ih * 0.3 };
+  const room: Region[] = [
+    {
+      outer: rectangle(
+        (ib.minX + ib.maxX) / 2,
+        (ib.minY + ib.maxY) / 2,
+        ib.maxX - ib.minX,
+        ih,
+      ),
+      holes: [],
+    },
+  ];
+  const [nx, ny] = place
+    ? nearestIn([usual.x + place.x * h, usual.y + place.y * h], room)!
+    : [usual.x, usual.y];
+  const nameAt = moved(shaped.regions, nx, ny, k * (place?.scale ?? 1));
   // The extra line: under the initial, as wide as the name may be, joined by the backing.
   const line = subtitleLine(fonts, design, h * 0.15, widest);
   const lb = line && boundsOf(line.regions);
@@ -436,7 +496,12 @@ function initialWithName(
   return [
     initial,
     ...decorations,
-    { colour: design.textColour, regions: nameAt, gap },
+    {
+      colour: design.textColour,
+      regions: nameAt,
+      gap,
+      movable: { at: { x: nx, y: ny }, usual, room },
+    },
     ...under,
   ];
 }

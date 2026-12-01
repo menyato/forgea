@@ -191,7 +191,9 @@ export function TextDesigner({
     ...(shape !== 'OUTLINE' ? { shape } : {}),
     ...(logoId ? { logoId } : {}),
     ...(logoColours ? { logoColours } : {}),
-    ...(logoId && logoPlace ? { logoPlace } : {}),
+    ...((logoId || offer.style === 'INITIAL_NAME') && logoPlace
+      ? { logoPlace }
+      : {}),
     ...(perLetter
       ? {
           letters: chars.map((_, i) => {
@@ -428,6 +430,16 @@ export function TextDesigner({
           )}
         </fieldset>
 
+        {offer.style === 'INITIAL_NAME' && typed && placed && (
+          <KeychainLogo
+            name
+            logo={placed}
+            offer={offer}
+            design={design}
+            place={logoPlace}
+            onPlace={setLogoPlace}
+          />
+        )}
         {offer.style === 'INITIAL_NAME' && fonts.length > 1 && (
           <label className="grid gap-1.5 text-sm">
             <span className="font-medium">Font for the big initial</span>

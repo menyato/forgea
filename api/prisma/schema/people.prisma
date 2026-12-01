@@ -1,0 +1,89 @@
+/// Why someone gets a share of an order.
+enum ShareReason {
+  /// Brought the customer.
+  SALE
+  /// Made it.
+  WORK
+  DESIGN
+  /// Delivered it.
+  DELIVERY
+  OTHER
+}
+
+/// What a share's percentage is of.
+enum ShareBase {
+  /// The goods (the order without its delivery, and what was charged on top for them).
+  GOODS
+  /// The delivery: its fee and what was charged on top for it, less what a company kept.
+  DELIVERY
+  ALL
+  /// What is left after the cost to make it and the order's own costs.
+  PROFIT
+}
+
+/// Someone who works with the studio and may get a share of orders.
+model Person {
+  id        String     @id @default(uuid(7)) @db.Uuid
+  name      String     @unique
+  role      String     @default("")
+  phone     String?
+  note      String     @default("")
+  /// Suggested when they are given a share: a percentage of what.
+  percent   Decimal?   @db.Decimal(5, 2)
+  base      ShareBase?
+  active    Boolean    @default(true)
+  createdAt DateTime   @default(now()) @db.Timestamptz(3)
+  updatedAt DateTime   @updatedAt @db.Timestamptz(3)
+
+  shares OrderShare[]
+
+  @@map("people")
+}
+
+/// What someone gets of an order: an amount, or a percentage worked out when it was given.
+/// Paid by an entry in the books; unpaid, it is owed to them.
+model OrderShare {
+  id          String        @id @default(uuid(7)) @db.Uuid
+  orderId     String        @db.Uuid
+  order       Order         @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  personId    String        @db.Uuid
+  person      Person        @relation(fields: [personId], references: [id], onDelete: Restrict)
+  reason      ShareReason
+  /// USD, above 0 (CHECK).
+  amount      Decimal       @db.Decimal(12, 2)
+  /// The percentage it came from, and of what: both or neither (CHECK).
+  percent     Decimal?      @db.Decimal(5, 2)
+  base        ShareBase?
+  note        String        @default("")
+  paidEntryId String?       @unique @db.Uuid
+  paidEntry   JournalEntry? @relation(fields: [paidEntryId], references: [id], onDelete: Restrict)
+  createdById String?       @db.Uuid
+  createdBy   User?         @relation(fields: [createdById], references: [id], onDelete: Restrict)
+  createdAt   DateTime      @default(now()) @db.Timestamptz(3)
+
+  @@index([orderId])
+  @@index([personId])
+  @@map("order_shares")
+}
+
+/// What an order cost besides making it (screws, a taxi): paid out (booked as an expense) or
+/// taken from the parts on the shelf.
+model OrderCost {
+  id          String        @id @default(uuid(7)) @db.Uuid
+  orderId     String        @db.Uuid
+  order       Order         @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  label       String
+  /// USD, above 0 (CHECK).
+  amount      Decimal       @db.Decimal(12, 2)
+  /// Shown on the order's invoice, under its lines, with no amount of its own.
+  onInvoice   Boolean       @default(false)
+  entryId     String?       @unique @db.Uuid
+  entry       JournalEntry? @relation(fields: [entryId], references: [id], onDelete: Restrict)
+  movement    PartMovement?
+  createdById String?       @db.Uuid
+  createdBy   User?         @relation(fields: [createdById], references: [id], onDelete: Restrict)
+  createdAt   DateTime      @default(now()) @db.Timestamptz(3)
+
+  @@index([orderId])
+  @@map("order_costs")
+}

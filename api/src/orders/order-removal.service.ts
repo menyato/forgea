@@ -44,6 +44,12 @@ export class OrderRemoval {
         await tx.reconciliation.deleteMany({
           where: { id: { in: ids.reconciliations } },
         });
+      // Its shares and costs point at entries going with it; its parts come back.
+      await tx.orderShare.deleteMany({ where: { orderId } });
+      await tx.partMovement.deleteMany({
+        where: { OR: [{ orderItem: { orderId } }, { orderCost: { orderId } }] },
+      });
+      await tx.orderCost.deleteMany({ where: { orderId } });
       const entries = [...ids.entries, ...ids.payments];
       if (entries.length) {
         await tx.journalLine.deleteMany({

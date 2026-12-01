@@ -56,6 +56,7 @@ export class PrintDocuments {
       paymentMethod: o.paymentMethod,
       customer: partyOf(o),
       lines: o.items.map(printLine),
+      extras: o.costs.map((c) => c.label),
       charges: chargesOf(o),
       deposit: null,
       taxes: [],
@@ -211,7 +212,11 @@ function invoiceOf(e: PrintEntryRow, item: InvoiceListItem): PrintInvoice {
   // The order's own lines, when the entry is for all of it; else the entry's.
   const whole = kind === InvoiceKind.FINAL && o !== null && gross.eq(o.total);
   return {
-    type: credit ? 'CREDIT_NOTE' : kind,
+    type: credit
+      ? 'CREDIT_NOTE'
+      : kind === InvoiceKind.EXTRA
+        ? InvoiceKind.FINAL
+        : kind,
     number: e.number,
     date: item.date,
     dueDate: credit ? null : item.dueDate,
@@ -235,11 +240,14 @@ function invoiceOf(e: PrintEntryRow, item: InvoiceListItem): PrintInvoice {
                 ? `Deposit for order ${o?.orderNumber ?? ''}`.trim()
                 : e.label,
             details: [],
+            includes: [],
             quantity: 1,
             unitPrice: gross.toFixed(2),
             total: gross.toFixed(2),
           },
         ],
+    // Shown, not charged: what it took besides, when the studio wants it seen.
+    extras: whole ? o.costs.map((c) => c.label) : [],
     charges: whole ? chargesOf(o) : [],
     deposit: deposit.gt(0)
       ? {

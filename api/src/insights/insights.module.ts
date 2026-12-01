@@ -12,6 +12,8 @@ import { OrderProductionService } from './order-production.service.js';
 @Module({
   imports: [DatabaseModule, AccountingModule, StockModule],
   controllers: [InsightsController, OrderProductionController],
+  // An order's money shows what making it costs.
+  exports: [OrderProductionService],
   providers: [InsightsService, InsightsRepository, OrderProductionService],
 })
 export class InsightsModule {}

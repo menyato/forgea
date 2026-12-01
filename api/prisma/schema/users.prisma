@@ -61,12 +61,15 @@ model User {
   rolePermissionEdits RolePermissions[]
   savedThemes         SavedTheme[]
   stockMovements      StockMovement[]
-  stockMovementsMoved StockMovement[]     @relation("StockMovementMover")
+  stockMovementsMoved StockMovement[]              @relation("StockMovementMover")
   readyPieceMovements ReadyPieceMovement[]
   piecesRecorded      Piece[]                      @relation("PieceCreator")
   pieceMoves          PieceMove[]                  @relation("PieceMover")
   piecesHeld          Piece[]                      @relation("PieceHolder")
   pieceMovesHeld      PieceMove[]                  @relation("PieceMoveHolder")
+  orderShares         OrderShare[]
+  orderCosts          OrderCost[]
+  partMovements       PartMovement[]
 
   @@map("users")
 }

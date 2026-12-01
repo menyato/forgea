@@ -7,6 +7,7 @@ import {
 import { averagePricePerGram, PricingError } from '@forgea/pricing';
 import type {
   AdminProduct,
+  ComponentChoices,
   AdminProductListItem,
   HomePlate,
   OptionSelection,
@@ -47,6 +48,8 @@ import { TextStudio } from '../text-studio/text-studio.service.js';
 import { UploadsService } from '../uploads/uploads.service.js';
 import {
   type ConfigurableProduct,
+  componentCost,
+  type CostedComponent,
   extraCostOf,
   priceLinesOffOf,
   ProductConfigurator,
@@ -244,6 +247,7 @@ export class ProductsService {
     )
       throw profitNotYours();
     dto = await this.checkSetup(dto);
+    await this.checkComponents(dto, null);
     return this.toAdmin(
       await this.withSample(
         await this.products.create(
@@ -320,6 +324,7 @@ export class ProductsService {
         throw profitNotYours();
     }
     dto = await this.checkSetup(dto);
+    await this.checkComponents(dto, id);
     return this.toAdmin(
       await this.withSample(
         await this.products.update(
@@ -333,8 +338,89 @@ export class ProductsService {
     );
   }
 
+  /** Everything a product may be made of, with what one costs. */
+  async componentChoices(): Promise<ComponentChoices> {
+    const [{ parts, products }, calculator] = await Promise.all([
+      this.products.componentChoices(),
+      this.pricing.costCalculator(),
+    ]);
+    return {
+      parts: parts.map((p) => ({ ...p, unitCost: p.unitCost.toString() })),
+      products: products.map((p) => ({
+        id: p.id,
+        name: p.name,
+        unitCost: componentCost(calculator, p),
+      })),
+    };
+  }
+
+  /**
+   * What it is made of must exist; a product in it is a plain one (no products of its own, not
+   * itself), so a piece is never made of itself. One that isn't printed has nothing to print.
+   */
+  private async checkComponents(
+    dto: SaveProductDto,
+    id: string | null,
+  ): Promise<void> {
+    if (
+      !dto.printed &&
+      (dto.colours.length > 0 ||
+        dto.sizes.length > 0 ||
+        dto.printFiles.length > 0 ||
+        dto.text)
+    )
+      throw new BadRequestException(
+        'A product that is not printed has no colours, sizes, print files or text',
+      );
+    if (dto.components.length === 0) return;
+    const keys = dto.components.map((c) => c.partId ?? c.componentId);
+    if (new Set(keys).size !== keys.length)
+      throw new BadRequestException(
+        'The same part is listed twice: put how many on one line',
+      );
+    const { parts, products } = await this.products.components(dto.components);
+    for (const c of dto.components) {
+      if (c.partId ? !parts.has(c.partId) : !products.has(c.componentId ?? ''))
+        throw new BadRequestException('Choose its parts again');
+      const p = c.componentId ? products.get(c.componentId) : undefined;
+      if (!p) continue;
+      if (p.id === id)
+        throw new BadRequestException('A product cannot be made of itself');
+      if (p.textStyle !== null)
+        throw new BadRequestException(
+          `${p.name} is made for each customer: it cannot be a part of another product`,
+        );
+      if (p.components.some((x) => x.componentId))
+        throw new BadRequestException(
+          `${p.name} is made of other products itself: list those instead`,
+        );
+    }
+    if (
+      id &&
+      dto.components.some((c) => c.componentId) &&
+      (await this.products.isComponent(id))
+    )
+      throw new BadRequestException(
+        'Another product is made of this one: it can only have bought parts',
+      );
+  }
+
+  /** The components as chosen on the form, costed. */
+  private async costed(
+    chosen: PricePreviewDto['components'],
+  ): Promise<CostedComponent[]> {
+    if (!chosen?.length) return [];
+    const { parts, products } = await this.products.components(chosen);
+    return chosen.map((c) => ({
+      quantity: c.quantity,
+      part: (c.partId && parts.get(c.partId)) || null,
+      component: (c.componentId && products.get(c.componentId)) || null,
+    }));
+  }
+
   /** The product takes its sliced 3MF's own grams and time (purge, tower, supports in them). */
   private slicedFile(dto: {
+    printed?: boolean;
     modelFileKey?: string | undefined;
     materialId: string;
     grams: string;
@@ -342,6 +428,7 @@ export class ProductsService {
     printFiles?: { key: string }[];
     printFileKeys?: string[] | undefined;
   }): Promise<boolean> {
+    if (dto.printed === false) return Promise.resolve(false);
     return this.files.slicedNumbers(
       dto.modelFileKey,
       dto.materialId,
@@ -450,7 +537,10 @@ export class ProductsService {
       dto.profitKind !== undefined && dto.profitValue !== undefined
         ? { kind: dto.profitKind, value: dto.profitValue }
         : null;
-    const wasteIncluded = await this.slicedFile(dto);
+    const printed = dto.printed !== false;
+    const wasteIncluded = printed && (await this.slicedFile(dto));
+    const calculator = await this.pricing.costCalculator();
+    const components = await this.costed(dto.components);
     // Colours printed from filaments on the shelf cost what those filaments cost.
     const filaments = await this.filamentPrices(dto.colours ?? []);
     const pricePerGram = averagePricePerGram(
@@ -464,13 +554,16 @@ export class ProductsService {
     );
     let b;
     try {
-      b = (await this.pricing.costCalculator()).price(
+      b = calculator.price(
         {
-          grams: dto.grams,
-          printHours: dto.printHours,
+          grams: printed ? dto.grams : '0',
+          printHours: printed ? dto.printHours : '0',
           pricePerGram,
           wasteIncluded,
-          extraCost: extraCostOf({ extraCosts: dto.extraCosts ?? [] }),
+          extraCost: extraCostOf(
+            { extraCosts: dto.extraCosts ?? [], components },
+            calculator,
+          ),
           off: dto.priceLinesOff ?? [],
         },
         profit,
@@ -748,6 +841,21 @@ export class ProductsService {
           }))
         : [],
       priceLinesOff: mayPrice ? priceLinesOffOf(p) : [],
+      printed: p.printed,
+      components: p.components.map((c) => ({
+        partId: c.partId,
+        componentId: c.componentId,
+        name: c.part?.name ?? c.component?.name ?? '',
+        unit: c.part?.unit ?? 'piece',
+        quantity: c.quantity.toString(),
+        unitCost: !mayPrice
+          ? ''
+          : c.part
+            ? c.part.unitCost.toString()
+            : c.component
+              ? componentCost(calculator, c.component)
+              : '0',
+      })),
       colours: p.colours.map((c) => ({
         colour: c.colour,
         hex: c.hex,

@@ -142,7 +142,7 @@ describe('estimateItem', () => {
     const broken: Catalog = {
       ...catalog,
       products: new Map([
-        ['zero', { ...catalog.products.get('stand')!, grams: '0' }],
+        ['zero', { ...catalog.products.get('stand')!, grams: '-1' }],
       ]),
     };
     expect(estimateItem(broken, calculator, 'zero', [])).toBeNull();

@@ -301,15 +301,17 @@ describe('Products with sliced print files (e2e)', () => {
     expect(books.lines[0]!.cost).toBe(books.money!.cost);
     await as(customer.cookie).get(`/orders/${order.id}/production`).expect(403);
 
-    // Its one print run finished with the slicer's total (both colours, 50 g): the order took
-    // all of it already, so nothing more comes off any reel.
-    const [run] = (
+    // A run for each of its prints, finished with the slicer's grams (50 g together): the order
+    // took all of it already, so nothing more comes off any reel.
+    const runs = (
       (
         await as(staff.cookie)
           .get(`/print-jobs?orderId=${order.id}`)
           .expect(200)
-      ).body as { items: { id: string }[] }
+      ).body as { items: { id: string; part: string; grams: string }[] }
     ).items;
+    expect(runs).toHaveLength(2);
+    expect(runs.reduce((n, r) => n + Number(r.grams), 0)).toBeCloseTo(50);
     const red = await prisma.stockItem.findFirstOrThrow({
       where: { materialId: studio.material.id, colour: 'Red' },
     });
@@ -322,25 +324,27 @@ describe('Products with sliced print files (e2e)', () => {
         })
         .expect(201)
     ).body.id as string;
-    await http()
-      .patch(`/print-jobs/${run!.id}`)
-      .set(CSRF)
-      .set('Cookie', staff.cookie)
-      .send({ printerId: printer, stockItemId: red.id })
-      .expect(200);
-    for (const step of [
-      { status: 'PRINTING' },
-      { status: 'DONE', actualGrams: '50', actualHours: '6' },
-    ])
+    for (const run of runs) {
       await http()
-        .patch(`/print-jobs/${run!.id}`)
+        .patch(`/print-jobs/${run.id}`)
         .set(CSRF)
         .set('Cookie', staff.cookie)
-        .send(step)
+        .send({ printerId: printer, stockItemId: red.id })
         .expect(200);
+      for (const step of [
+        { status: 'PRINTING' },
+        { status: 'DONE', actualGrams: run.grams, actualHours: '6' },
+      ])
+        await http()
+          .patch(`/print-jobs/${run.id}`)
+          .set(CSRF)
+          .set('Cookie', staff.cookie)
+          .send(step)
+          .expect(200);
+    }
     expect(
       await prisma.stockMovement.count({
-        where: { printJobId: run!.id, kind: 'PRINTED' },
+        where: { printJobId: { in: runs.map((r) => r.id) }, kind: 'PRINTED' },
       }),
     ).toBe(0);
 

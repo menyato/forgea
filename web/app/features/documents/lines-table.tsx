@@ -6,6 +6,8 @@ export function LinesTable({
   lines,
   words,
   details,
+  includes = null,
+  extras = [],
   unitPrice,
   amount,
   tick,
@@ -19,6 +21,10 @@ export function LinesTable({
     tick?: string;
   };
   details: boolean;
+  /** The word before what a line includes; null: not shown. */
+  includes?: string | null;
+  /** What the whole order took besides, under the items. */
+  extras?: readonly string[];
   unitPrice: boolean;
   amount: boolean;
   tick: boolean;
@@ -58,6 +64,11 @@ export function LinesTable({
               <p dir="auto" className="font-semibold">
                 {l.name}
               </p>
+              {includes !== null && l.includes.length > 0 && (
+                <p className="text-[0.85em] text-[var(--forgea-color-text-muted)]">
+                  {includes}: {l.includes.join(', ')}
+                </p>
+              )}
               {details &&
                 l.details.map((d, n) => (
                   <p
@@ -87,6 +98,16 @@ export function LinesTable({
             )}
           </tr>
         ))}
+        {includes !== null && extras.length > 0 && (
+          <tr className="break-inside-avoid border-b border-[var(--forgea-color-border)]">
+            <td
+              colSpan={2 + Number(unitPrice) + Number(amount) + Number(tick)}
+              className="py-[0.7em] text-[0.85em] text-[var(--forgea-color-text-muted)]"
+            >
+              {includes}: {extras.join(', ')}
+            </td>
+          </tr>
+        )}
       </tbody>
     </table>
   );

@@ -1,6 +1,6 @@
 import { ConflictException, Injectable } from '@nestjs/common';
 import type { OrderQuote } from '@forgea/pricing';
-import type { ChosenOption } from '@forgea/types';
+import type { OrderedPart, ChosenOption } from '@forgea/types';
 import type {
   CheckoutDto,
   MyOrdersQuery,
@@ -184,6 +184,10 @@ export class OrdersRepository {
           // The first history row is written by the database trigger; tell it who acted.
           await setStatusActor(tx, o.actorId ?? o.userId, null);
           if (o.claims) await o.claims(tx);
+          const includes = await includesOf(
+            tx,
+            o.quote.lines.flatMap((l) => lineOf(o, l.id).productId ?? []),
+          );
           const order = await tx.order.create({
             data: {
               orderNumber: await nextOrderNumber(tx),
@@ -224,6 +228,13 @@ export class OrdersRepository {
                       : {}),
                     ...(source.slots?.length
                       ? { slots: source.slots as Prisma.InputJsonValue }
+                      : {}),
+                    ...(source.productId && includes.has(source.productId)
+                      ? {
+                          includes: includes.get(
+                            source.productId,
+                          ) as unknown as Prisma.InputJsonValue,
+                        }
                       : {}),
                     ...(source.freeOfferId
                       ? { freeOfferId: source.freeOfferId }
@@ -544,4 +555,61 @@ function isUniqueViolation(error: unknown): boolean {
     error instanceof Prisma.PrismaClientKnownRequestError &&
     error.code === 'P2002'
   );
+}
+
+/** What one unit of each product is made of besides its print, as it is now (OrderedPart[]). */
+async function includesOf(
+  tx: Prisma.TransactionClient,
+  productIds: readonly string[],
+): Promise<Map<string, OrderedPart[]>> {
+  const part = { select: { id: true, name: true, unit: true } } as const;
+  const rows = await tx.productComponent.findMany({
+    where: { productId: { in: [...new Set(productIds)] } },
+    orderBy: { sortOrder: 'asc' },
+    select: {
+      productId: true,
+      quantity: true,
+      part,
+      component: {
+        select: {
+          name: true,
+          components: {
+            orderBy: { sortOrder: 'asc' },
+            select: { quantity: true, part },
+          },
+        },
+      },
+    },
+  });
+  const out = new Map<string, OrderedPart[]>();
+  const add = (productId: string, p: OrderedPart) =>
+    out.set(productId, [...(out.get(productId) ?? []), p]);
+  for (const r of rows) {
+    const quantity = r.quantity.toString();
+    if (r.part)
+      add(r.productId, {
+        partId: r.part.id,
+        name: r.part.name,
+        unit: r.part.unit,
+        quantity,
+      });
+    if (r.component) {
+      add(r.productId, {
+        partId: null,
+        name: r.component.name,
+        unit: 'piece',
+        quantity,
+      });
+      // Its own bought parts are taken with it (listed under it, not on the invoice).
+      for (const c of r.component.components)
+        if (c.part)
+          add(r.productId, {
+            partId: c.part.id,
+            name: `${r.component.name}: ${c.part.name}`,
+            unit: c.part.unit,
+            quantity: c.quantity.times(r.quantity).toString(),
+          });
+    }
+  }
+  return out;
 }

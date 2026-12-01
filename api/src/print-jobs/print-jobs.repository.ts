@@ -72,6 +72,8 @@ export type PrintJobRow = Prisma.PrintJobGetPayload<{
 export interface NewPrintJob {
   orderId: string;
   orderItemId: string | null;
+  /** One of the prints the line is made of ("Base"); absent: all of it. */
+  part?: string | null;
   printerId: string | null;
   stockItemId: string | null;
   quantity: number;
@@ -287,7 +289,12 @@ export class PrintJobsRepository {
         // all its colours, so it is weighed against all the line took (from every reel); runs
         // split one per reel each against their own reel.
         const taken = job.orderItemId
-          ? await this.takenFor(tx, job.orderItemId, alone, reel.id)
+          ? await this.takenFor(
+              tx,
+              job.orderItemId,
+              alone || job.part !== null,
+              reel.id,
+            )
           : 0;
         const used = Math.ceil(Number(job.actualGrams));
         // Several jobs for one line share its estimate: each counts its own share.
@@ -433,6 +440,7 @@ export class PrintJobsRepository {
       data: {
         orderId: job.orderId,
         orderItemId: job.orderItemId,
+        part: job.part,
         printerId: job.printerId,
         stockItemId: job.stockItemId,
         quantity: missing,
@@ -499,6 +507,8 @@ export class PrintJobsRepository {
       });
       if (original?.status !== PrintJobStatus.FAILED) return 0;
     }
+    // One of several prints: its own grams, of what the line took for all of them.
+    if (job.part) return Math.min(taken, Math.round(Number(job.grams)));
     const line = await tx.orderItem.findUnique({
       where: { id: job.orderItemId! },
       select: { quantity: true },
@@ -714,6 +724,20 @@ export class PrintJobsRepository {
         // A 3MF line's estimate comes from its file; its reels from the team's picks.
         printFile: true,
         quantity: true,
+        // Made in several prints: a run for each.
+        product: {
+          select: {
+            printFiles: {
+              orderBy: { sortOrder: 'asc' },
+              select: {
+                name: true,
+                grams: true,
+                printHours: true,
+                details: true,
+              },
+            },
+          },
+        },
         filaments: { select: { colour: true, stockItemId: true } },
       },
     });

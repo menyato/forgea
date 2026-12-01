@@ -37,6 +37,16 @@ export {
   MyOrdersQuery,
   RemoveTestOrderDto,
 } from './orders.dto.js';
+export {
+  AddOrderCostDto,
+  GiveShareDto,
+  MovePartsDto,
+  PaySharesDto,
+  ReceiveMoneyDto,
+  ReceivePartsDto,
+  SavePartDto,
+  SavePersonDto,
+} from './people.dto.js';
 export { DeliveryAreasDto, UpdateStoreSettingsDto } from './settings.dto.js';
 export {
   AddTeamMemberDto,
@@ -150,6 +160,7 @@ export {
 export {
   FinishPieceDto,
   PieceListQuery,
+  PiecePartDto,
   UpdatePieceDto,
 } from './pieces.dto.js';
 export { SaveDocumentSettingsDto } from './documents.dto.js';

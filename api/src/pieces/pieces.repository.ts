@@ -4,7 +4,16 @@ import { keysetPage } from '../common/pagination/keyset.js';
 import { studioDayPlus, studioDayStart } from '../common/studio-day.js';
 import { PrismaService } from '../database/prisma.service.js';
 import { Prisma } from '../generated/prisma/client.js';
-import { PieceStage } from '../generated/prisma/enums.js';
+import {
+  OrderStatus,
+  PieceStage,
+  PrintJobStatus,
+  ReadyPieceMovementKind,
+} from '../generated/prisma/enums.js';
+import {
+  type PiecesIn,
+  ReadyPiecesRepository,
+} from '../stock/ready-pieces.repository.js';
 
 const account = { select: { id: true, name: true, email: true } } as const;
 
@@ -56,6 +65,7 @@ export interface NewPiece {
   grams?: number | null;
   cost?: Prisma.Decimal | string | null;
   plan?: Prisma.InputJsonValue | null;
+  parts?: Prisma.InputJsonValue | null;
   createdById?: string | null;
 }
 
@@ -70,6 +80,7 @@ export interface PieceChange {
   grams?: number | null;
   cost?: Prisma.Decimal | string | null;
   plan?: Prisma.InputJsonValue | typeof Prisma.DbNull;
+  parts?: Prisma.InputJsonValue | typeof Prisma.DbNull;
 }
 
 /** The board's filters (all but the page and the sort). */
@@ -109,7 +120,10 @@ function pieceWhere(
 /** The "Where it is" board: every print, where it is and who has it. */
 @Injectable()
 export class PiecesRepository {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly shelf: ReadyPiecesRepository,
+  ) {}
 
   list(query: PieceListQuery) {
     const where = pieceWhere(query);
@@ -191,6 +205,7 @@ export class PiecesRepository {
         grams: p.grams ?? null,
         cost: p.cost ?? null,
         plan: p.plan ?? Prisma.DbNull,
+        parts: p.parts ?? Prisma.DbNull,
         createdById: p.createdById ?? null,
         moves: {
           create: {
@@ -204,7 +219,40 @@ export class PiecesRepository {
       },
       select: { id: true },
     });
+    if (p.stage === PieceStage.IN_SHOP)
+      await this.shelve(tx, id, ReadyPieceMovementKind.PRINTED);
     return id;
+  }
+
+  /** A piece now on the shelf: the ready pieces count it. */
+  private async shelve(
+    tx: Prisma.TransactionClient,
+    id: string,
+    kind: PiecesIn['kind'],
+  ): Promise<void> {
+    const p = await tx.piece.findUniqueOrThrow({
+      where: { id },
+      include: { product: { select: { name: true } } },
+    });
+    // "Name (Colour: Beige)": its product's shelf, told apart by what is in brackets.
+    const product = p.product?.name;
+    const details =
+      product && p.name.startsWith(`${product} (`) && p.name.endsWith(')')
+        ? p.name.slice(product.length + 2, -1)
+        : '';
+    const readyPieceId = await this.shelf.shelve(tx, {
+      productId: p.productId,
+      name: product && (details || p.name === product) ? product : p.name,
+      details,
+      kind,
+      quantity: p.quantity,
+      unitCost: (p.cost ?? new Prisma.Decimal(0))
+        .div(p.quantity)
+        .toDecimalPlaces(2),
+      note: p.note,
+      createdById: p.createdById,
+    });
+    await tx.piece.update({ where: { id }, data: { readyPieceId } });
   }
 
   /**
@@ -222,12 +270,43 @@ export class PiecesRepository {
       const before = await db.piece.findUnique({ where: { id } });
       if (!before || before.updatedAt.getTime() !== expected.getTime())
         return false;
+      const stage = change.stage ?? before.stage;
+      const leaves =
+        before.readyPieceId !== null && stage !== PieceStage.IN_SHOP;
       const { count } = await db.piece.updateMany({
         where: { id, updatedAt: expected },
-        data: change,
+        data: { ...change, ...(leaves ? { readyPieceId: null } : {}) },
       });
       if (count === 0) return false;
-      const stage = change.stage ?? before.stage;
+      // The shelf follows: what leaves it, what comes on it, how many it is.
+      if (leaves)
+        await this.shelf.leave(
+          db,
+          before.readyPieceId!,
+          stage === PieceStage.SOLD
+            ? ReadyPieceMovementKind.SOLD
+            : stage === PieceStage.FAILED
+              ? ReadyPieceMovementKind.SCRAPPED
+              : ReadyPieceMovementKind.USED,
+          -before.quantity,
+          'Moved on Where it is',
+          actorId,
+        );
+      else if (stage === PieceStage.IN_SHOP && before.readyPieceId === null)
+        await this.shelve(db, id, ReadyPieceMovementKind.ADDED);
+      else if (
+        before.readyPieceId !== null &&
+        change.quantity !== undefined &&
+        change.quantity !== before.quantity
+      )
+        await this.shelf.leave(
+          db,
+          before.readyPieceId,
+          ReadyPieceMovementKind.COUNTED,
+          change.quantity - before.quantity,
+          'How many, corrected on Where it is',
+          actorId,
+        );
       const holder =
         change.holder !== undefined ? change.holder : before.holder;
       const holderId =
@@ -283,6 +362,21 @@ export class PiecesRepository {
       },
     });
     if (!line || line.piece || line.printJobs.length === 0) return;
+    // Made in several prints: whole once the last part is off the printer.
+    const waiting = await this.prisma.printJob.count({
+      where: {
+        orderItemId,
+        part: { not: null },
+        status: {
+          in: [
+            PrintJobStatus.QUEUED,
+            PrintJobStatus.SCHEDULED,
+            PrintJobStatus.PRINTING,
+          ],
+        },
+      },
+    });
+    if (waiting > 0) return;
     const jobs = line.printJobs;
     const sold = line.order.total.gt(0);
     const sum = (f: (j: (typeof jobs)[number]) => Prisma.Decimal | null) =>
@@ -324,5 +418,48 @@ export class PiecesRepository {
           return;
         throw error;
       });
+  }
+
+  /** The lines of open orders being made: every run they take, whole with their model. */
+  making() {
+    return this.prisma.orderItem.findMany({
+      where: {
+        piece: { is: null },
+        order: {
+          status: { in: [OrderStatus.CONFIRMED, OrderStatus.IN_PRODUCTION] },
+        },
+        printJobs: { some: { status: { not: PrintJobStatus.CANCELLED } } },
+      },
+      orderBy: { id: 'asc' },
+      take: 60,
+      select: {
+        id: true,
+        name: true,
+        quantity: true,
+        product: { select: { modelFileKey: true } },
+        printFile: true,
+        order: {
+          select: {
+            id: true,
+            orderNumber: true,
+            customerName: true,
+            customRequest: {
+              select: { designPreviewKey: true, fileKey: true },
+            },
+          },
+        },
+        printJobs: {
+          where: { status: { not: PrintJobStatus.CANCELLED } },
+          orderBy: { createdAt: 'asc' },
+          select: {
+            id: true,
+            part: true,
+            status: true,
+            hours: true,
+            reprints: { select: { id: true } },
+          },
+        },
+      },
+    });
   }
 }

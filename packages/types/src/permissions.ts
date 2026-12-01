@@ -88,6 +88,16 @@ export const PERMISSION_GROUPS = [
         sensitive: true,
       },
       {
+        key: 'people.view',
+        label: 'See employees and what each got of orders',
+        sensitive: true,
+      },
+      {
+        key: 'people.manage',
+        label: 'Give shares of orders, add order costs, pay employees',
+        sensitive: true,
+      },
+      {
         key: 'pricing.manage',
         label: 'Change the pricing rules',
         sensitive: true,
@@ -214,6 +224,7 @@ export const PERMISSION_INCLUDES: Partial<
   'invoices.create': ['invoices.view'],
   'payments.record': ['invoices.view'],
   'books.manage': ['books.view'],
+  'people.manage': ['people.view', 'orders.view', 'invoices.view'],
   'catalog.manage': ['catalog.view', 'materials.view'],
   'homebed.manage': ['catalog.view'],
   'materials.manage': ['materials.view'],

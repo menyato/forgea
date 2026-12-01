@@ -500,6 +500,8 @@ export class StockService {
     // Still on the printer: on the board, nothing off the shelf until it is done.
     if (dto.printing && !failed && !started) {
       const { requestKey: _key, printing: _printing, ...plan } = dto;
+      // Made in several prints: each is ticked as it comes off.
+      const prints = await this.stock.printFilesOf(product.id);
       let pieceId: string | null = null;
       await this.stock.transaction(async (tx) => {
         if (!(await claimRequestKey(tx, dto.requestKey, 'stock.studio-print')))
@@ -514,6 +516,15 @@ export class StockService {
           grams,
           cost,
           plan: JSON.parse(JSON.stringify(plan)) as Prisma.InputJsonValue,
+          parts:
+            prints.length > 1
+              ? prints.map((f) => ({
+                  name: f.name,
+                  hours: f.printHours.times(dto.quantity).toFixed(2),
+                  grams: f.grams.times(dto.quantity).toFixed(1),
+                  done: false,
+                }))
+              : null,
           createdById: actorId,
         });
       });
@@ -564,6 +575,7 @@ export class StockService {
             note: note ?? undefined,
             printedAt: new Date(),
             plan: Prisma.DbNull,
+            parts: Prisma.DbNull,
           },
           actorId,
           tx,
@@ -588,18 +600,6 @@ export class StockService {
         tx,
         movements.map((m) => ({ ...m, pieceId })),
       );
-      // Printed to sell: the pieces wait on the shelf, at what they cost to make.
-      if (!failed && dto.toShelf)
-        await this.pieces.add(tx, {
-          productId: product.id,
-          name: product.name,
-          details,
-          kind: ReadyPieceMovementKind.PRINTED,
-          quantity: dto.quantity,
-          unitCost: e.unitCost,
-          note: dto.note || null,
-          createdById: actorId,
-        });
     });
     return { grams, cost, pieceId };
   }

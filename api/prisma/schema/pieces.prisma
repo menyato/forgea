@@ -37,6 +37,11 @@ model Piece {
   /// The filament it took and what it cost to make (filament and machine), when recorded.
   grams       Int?
   cost        Decimal?   @db.Decimal(10, 2)
+  /// On the shelf (IN_SHOP): the ready pieces it counts in (the shelf follows its moves).
+  readyPieceId String?   @db.Uuid
+  readyPiece  ReadyPiece? @relation(fields: [readyPieceId], references: [id], onDelete: Restrict)
+  /// PRINTING, made in several prints: each one and whether it is done (PiecePart[]).
+  parts       Json?
   /// PRINTING: what was started (the studio print to record when it is done).
   plan        Json?
   createdById String?    @db.Uuid
@@ -49,6 +54,7 @@ model Piece {
 
   @@index([printedAt])
   @@index([stage])
+  @@index([readyPieceId])
   @@map("pieces")
 }
 

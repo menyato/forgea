@@ -74,6 +74,7 @@ export class CustomerOrdersService {
 const KIND = {
   DEPOSIT: 'deposit',
   FINAL: 'final',
+  EXTRA: 'extra',
 } as const;
 
 /** No address, phone or internal ids: only what the customer needs to follow the order. */

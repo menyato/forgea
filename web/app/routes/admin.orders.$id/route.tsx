@@ -35,6 +35,11 @@ import { relatedOf } from '~/features/admin/related.server';
 import { apiContext } from '~/lib/request.server';
 import { studioDateTime } from '~/lib/studio-time';
 import type { Route } from './+types/route';
+import { MoneyPanel } from '~/features/order-money/money-panel';
+import {
+  orderMoney,
+  orderMoneyAction,
+} from '~/features/order-money/order-money.server';
 import { CourierPanel } from '~/features/courier/courier-panel';
 import { saveCourier } from '~/features/courier/courier.server';
 import { PrintPanel } from './print-panel';
@@ -47,34 +52,45 @@ import { validateForm } from '~/lib/forms.server';
 
 export async function loader({ params, context }: Route.LoaderArgs) {
   const api = context.get(apiContext);
-  const [r, related, jobs, production, removal, pieces, filaments, payments] =
-    await Promise.all([
-      api.get<StaffOrder>(`/orders/${encodeURIComponent(params.id)}`),
-      relatedOf(api, 'order', params.id),
-      // Only for staff who run production (others get a 403 and no panel).
-      api.get<Page<PrintJobListItem>>(
-        `/print-jobs?limit=100&orderId=${encodeURIComponent(params.id)}`,
-      ),
-      api.get<OrderProduction>(
-        `/orders/${encodeURIComponent(params.id)}/production`,
-      ),
-      // Admins only (others get 403): what removing it as a test order would take away.
-      api.get<OrderRemovalPreview>(
-        `/orders/${encodeURIComponent(params.id)}/removal`,
-      ),
-      // Where its pieces are now (the "Where it is" board), for whoever sees the stock.
-      api.get<Page<PieceView>>(
-        `/pieces?limit=50&orderId=${encodeURIComponent(params.id)}`,
-      ),
-      // Its 3MF lines' colours and their reels (orders.manage).
-      api.get<OrderFilaments>(
-        `/orders/${encodeURIComponent(params.id)}/filaments`,
-      ),
-      // Its receipts (invoices.view).
-      api.get<OrderPayment[]>(
-        `/accounting/orders/${encodeURIComponent(params.id)}/payments`,
-      ),
-    ]);
+  const [
+    r,
+    related,
+    jobs,
+    production,
+    removal,
+    pieces,
+    filaments,
+    payments,
+    money,
+  ] = await Promise.all([
+    api.get<StaffOrder>(`/orders/${encodeURIComponent(params.id)}`),
+    relatedOf(api, 'order', params.id),
+    // Only for staff who run production (others get a 403 and no panel).
+    api.get<Page<PrintJobListItem>>(
+      `/print-jobs?limit=100&orderId=${encodeURIComponent(params.id)}`,
+    ),
+    api.get<OrderProduction>(
+      `/orders/${encodeURIComponent(params.id)}/production`,
+    ),
+    // Admins only (others get 403): what removing it as a test order would take away.
+    api.get<OrderRemovalPreview>(
+      `/orders/${encodeURIComponent(params.id)}/removal`,
+    ),
+    // Where its pieces are now (the "Where it is" board), for whoever sees the stock.
+    api.get<Page<PieceView>>(
+      `/pieces?limit=50&orderId=${encodeURIComponent(params.id)}`,
+    ),
+    // Its 3MF lines' colours and their reels (orders.manage).
+    api.get<OrderFilaments>(
+      `/orders/${encodeURIComponent(params.id)}/filaments`,
+    ),
+    // Its receipts (invoices.view).
+    api.get<OrderPayment[]>(
+      `/accounting/orders/${encodeURIComponent(params.id)}/payments`,
+    ),
+    // What came in, what it cost, who got what (people.view).
+    orderMoney(api, params.id),
+  ]);
   const withFiles = filaments.ok && filaments.data.lines.length > 0;
   if (!r.ok) throw new Response(r.message, { status: r.status });
   return {
@@ -83,6 +99,7 @@ export async function loader({ params, context }: Route.LoaderArgs) {
     jobs: jobs.ok ? jobs.data.items : null,
     production: production.ok ? production.data : null,
     removal: removal.ok ? removal.data : null,
+    money,
     payments: payments.ok ? payments.data : null,
     pieces: pieces.ok ? pieces.data.items : null,
     filaments: withFiles ? filaments.data : null,
@@ -98,6 +115,8 @@ export async function action({ request, params, context }: Route.ActionArgs) {
   const form = await request.formData();
   const intent = form.get('intent');
   const orderPath = `/accounting/orders/${encodeURIComponent(params.id)}`;
+  const moneyResult = await orderMoneyAction(api, params.id, form);
+  if (moneyResult) return moneyResult;
   // A test order removed entirely (admins only): back to the orders.
   if (intent === 'remove-test') {
     const result = await save(
@@ -635,6 +654,13 @@ export default function OrderPage({ loaderData }: Route.ComponentProps) {
                 requestKey={loaderData.requestKey}
               />
             </div>
+          )}
+          {loaderData.money && (
+            <MoneyPanel
+              key={loaderData.requestKey}
+              money={loaderData.money}
+              requestKey={loaderData.requestKey}
+            />
           )}
           {o.status !== OrderStatus.CANCELLED && (
             <CourierPanel

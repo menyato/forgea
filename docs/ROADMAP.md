@@ -1,22 +1,22 @@
 # Roadmap
 
-| Phase | Scope | Status |
-|---|---|---|
-| 1 | Monorepo, shared packages, Prisma schema + first migration | Done |
-| 2 | Pricing engine in `packages/pricing` (pure, fully tested); constants as admin-editable DB settings | Done |
-| 3 | Security: Helmet, CORS allowlist, DTO validation, throttling, RBAC guards, uploads quarantine, CSRF, audit log, `docs/SECURITY.md` | Done — Google sign-in needs OAuth credentials to try live |
-| 4 | Cursor pagination on every list endpoint via a shared DTO in `packages/validation` | Done |
-| 5 | Cart (visitors and customers, merged on sign-in) and checkout (cash on delivery or money transfer to the studio's number, 50% deposit on custom items) | Done — ordering needs an account + phone (2026-10-27) |
-| 6 | Order tracking: My Orders, WhatsApp chat per order, status history on every change | Done — history enforced by a database trigger |
-| 7 | **3D experience** — the main selling point (see below) | Done — 7a (with the 3D logo printing on the bed), 7b, 7d (printing-logo motion) and the shop's 3D cards 2026-10-27; 7c (compressed copies of every model) 2026-10-28 |
-| 8 | Admin dashboard, **including live theme control** (see below) | Done 2026-10-27 — 8a catalog; 8b orders pipeline, custom requests (quotes, designs, instant estimates), theme control, pricing, exchange rates, team with a designer role, audit log, catalog import/export, production planner (2026-10-28) |
-| 9 | Google Workspace: Gmail and Calendar | Done 2026-10-28 — Gmail API + Calendar API with a service account (docs/BACK_OFFICE.md); order, request and quotation emails, email verification, print jobs on the studio calendar. Needs the key to send for real; until then emails are `.eml` files |
-| 10 | Design system: final logo, palette and fonts | Done — logo (option 0, build plate) and palette (copper) chosen 2026-10-26; fonts League Spartan + Inter kept 2026-10-28. The owner can change colours in Dashboard → Theme |
-| 11 | **Back office: CRM, sales and accounting** (replaces the Odoo bridge — see below) | Done 2026-10-28 — leads pipeline, quotations (customer accepts online), double-entry books with automatic invoices and payments, reports. VAT is set up but off until the owner decides |
-| 12 | Tests and CI | Running since Phase 1: unit, API e2e (real Postgres), browser (Playwright, real Chrome), knip, audit; every deploy runs them first |
-| 13 | Deployment | Done — live on forgea-lab.com since 2026-11-07 (Hostinger VPS, Cloudflare, GitHub Actions: development → staging → production, a backup before every production deploy, nightly backups) |
-| 14 | Team permissions and saved themes (see below) | Done 2026-10-30 |
-| 15 | **3D print files and production costs** (see below) | Done 2026-11-12 |
+| Phase | Scope                                                                                                                                                  | Status                                                                                                                                                                                                                                                  |
+| ----- | ------------------------------------------------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 1     | Monorepo, shared packages, Prisma schema + first migration                                                                                             | Done                                                                                                                                                                                                                                                    |
+| 2     | Pricing engine in `packages/pricing` (pure, fully tested); constants as admin-editable DB settings                                                     | Done                                                                                                                                                                                                                                                    |
+| 3     | Security: Helmet, CORS allowlist, DTO validation, throttling, RBAC guards, uploads quarantine, CSRF, audit log, `docs/SECURITY.md`                     | Done — Google sign-in needs OAuth credentials to try live                                                                                                                                                                                               |
+| 4     | Cursor pagination on every list endpoint via a shared DTO in `packages/validation`                                                                     | Done                                                                                                                                                                                                                                                    |
+| 5     | Cart (visitors and customers, merged on sign-in) and checkout (cash on delivery or money transfer to the studio's number, 50% deposit on custom items) | Done — ordering needs an account + phone (2026-10-27)                                                                                                                                                                                                   |
+| 6     | Order tracking: My Orders, WhatsApp chat per order, status history on every change                                                                     | Done — history enforced by a database trigger                                                                                                                                                                                                           |
+| 7     | **3D experience** — the main selling point (see below)                                                                                                 | Done — 7a (with the 3D logo printing on the bed), 7b, 7d (printing-logo motion) and the shop's 3D cards 2026-10-27; 7c (compressed copies of every model) 2026-10-28                                                                                    |
+| 8     | Admin dashboard, **including live theme control** (see below)                                                                                          | Done 2026-10-27 — 8a catalog; 8b orders pipeline, custom requests (quotes, designs, instant estimates), theme control, pricing, exchange rates, team with a designer role, audit log, catalog import/export, production planner (2026-10-28)            |
+| 9     | Google Workspace: Gmail and Calendar                                                                                                                   | Done 2026-10-28 — Gmail API + Calendar API with a service account (docs/BACK_OFFICE.md); order, request and quotation emails, email verification, print jobs on the studio calendar. Needs the key to send for real; until then emails are `.eml` files |
+| 10    | Design system: final logo, palette and fonts                                                                                                           | Done — logo (option 0, build plate) and palette (copper) chosen 2026-10-26; fonts League Spartan + Inter kept 2026-10-28. The owner can change colours in Dashboard → Theme                                                                             |
+| 11    | **Back office: CRM, sales and accounting** (replaces the Odoo bridge — see below)                                                                      | Done 2026-10-28 — leads pipeline, quotations (customer accepts online), double-entry books with automatic invoices and payments, reports. VAT is set up but off until the owner decides                                                                 |
+| 12    | Tests and CI                                                                                                                                           | Running since Phase 1: unit, API e2e (real Postgres), browser (Playwright, real Chrome), knip, audit; every deploy runs them first                                                                                                                      |
+| 13    | Deployment                                                                                                                                             | Done — live on forgea-lab.com since 2026-11-07 (Hostinger VPS, Cloudflare, GitHub Actions: development → staging → production, a backup before every production deploy, nightly backups)                                                                |
+| 14    | Team permissions and saved themes (see below)                                                                                                          | Done 2026-10-30                                                                                                                                                                                                                                         |
+| 15    | **3D print files and production costs** (see below)                                                                                                    | Done 2026-11-12                                                                                                                                                                                                                                         |
 
 ## Phase 7 — 3D experience (main selling point)
 
@@ -196,7 +196,6 @@ Done 2026-11-08 to 2026-11-12, in steps the owner approved one by one.
   custom requests are cancelled, never deleted.
 - **Report days** follow the studio's day (Beirut), like documents.
 
-
 ## Phase 16 — Every record a list, a form and a safe delete
 
 - **Delete, seen first:** a record's page and every list (tick rows) open a window saying, for
@@ -214,3 +213,12 @@ Done 2026-11-08 to 2026-11-12, in steps the owner approved one by one.
 Still open (owner's choice): the catalog file does not carry print files; Zero Trust in front
 of staging; enforcing the content security policy; Dependabot updates; order search indexes
 (not needed at today's size).
+
+## Phase 17 — Order money, people, parts
+
+- **Order money:** received (with extras charged on top), costs, shares of people and what is left,
+  on the order and its invoice; employees with what they earned, were paid and are owed.
+- **Parts:** bought parts and other products in a product's make-up, with stock, cost and invoice;
+  products that aren't printed.
+- **Prints in parts** and the shelf joined with Where it is.
+- Not yet: a public showcase of custom work (the client's picture beside our model).

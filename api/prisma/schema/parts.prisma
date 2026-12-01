@@ -1,0 +1,83 @@
+/// Something bought, not printed: screws, a lamp's cable, a magnet, a box. Products are made of
+/// them. `onHand` follows its movements (a trigger); `unitCost` is the average of what is in.
+model Part {
+  id        String   @id @default(uuid(7)) @db.Uuid
+  name      String   @unique
+  /// How it is counted: piece, metre, set.
+  unit      String   @default("piece")
+  /// USD for one, 0 or more (CHECK).
+  unitCost  Decimal  @default(0) @db.Decimal(10, 4)
+  onHand    Decimal  @default(0) @db.Decimal(12, 2)
+  /// Restock at or under this many; null = not watched.
+  lowStock  Decimal? @db.Decimal(12, 2)
+  /// Where it is bought, its size: the owner's own words.
+  note      String   @default("")
+  active    Boolean  @default(true)
+  createdAt DateTime @default(now()) @db.Timestamptz(3)
+  updatedAt DateTime @updatedAt @db.Timestamptz(3)
+
+  movements  PartMovement[]
+  components ProductComponent[]
+
+  @@map("parts")
+}
+
+enum PartMovementKind {
+  RECEIVED
+  /// An order went into production.
+  ORDER
+  /// An order cancelled before it was made.
+  RETURNED
+  USED
+  /// Counted: the difference, either way.
+  COUNTED
+}
+
+/// Append-only (a trigger refuses changes): every part in or out, why and who.
+model PartMovement {
+  id             String           @id @default(uuid(7)) @db.Uuid
+  partId         String           @db.Uuid
+  part           Part             @relation(fields: [partId], references: [id], onDelete: Restrict)
+  kind           PartMovementKind
+  /// Signed: + in, − out, never 0 (CHECK).
+  quantity       Decimal          @db.Decimal(12, 2)
+  /// What one cost, USD.
+  unitCost       Decimal          @db.Decimal(10, 4)
+  /// ORDER and RETURNED: the order line.
+  orderItemId    String?          @db.Uuid
+  orderItem      OrderItem?       @relation(fields: [orderItemId], references: [id], onDelete: Restrict)
+  /// USED for an order: its cost.
+  orderCostId    String?          @unique @db.Uuid
+  orderCost      OrderCost?       @relation(fields: [orderCostId], references: [id], onDelete: SetNull)
+  /// RECEIVED and paid: the expense entry it was booked with.
+  journalEntryId String?          @db.Uuid
+  journalEntry   JournalEntry?    @relation(fields: [journalEntryId], references: [id], onDelete: Restrict)
+  note           String           @default("")
+  createdById    String?          @db.Uuid
+  createdBy      User?            @relation(fields: [createdById], references: [id], onDelete: Restrict)
+  createdAt      DateTime         @default(now()) @db.Timestamptz(3)
+
+  @@index([partId, createdAt])
+  @@index([orderItemId])
+  @@map("part_movements")
+}
+
+/// What one piece of a product is made of besides its own print: a part, or another product
+/// (one of the two, CHECK).
+model ProductComponent {
+  id          String   @id @default(uuid(7)) @db.Uuid
+  productId   String   @db.Uuid
+  product     Product  @relation("ProductComponents", fields: [productId], references: [id], onDelete: Cascade)
+  partId      String?  @db.Uuid
+  part        Part?    @relation(fields: [partId], references: [id], onDelete: Restrict)
+  componentId String?  @db.Uuid
+  component   Product? @relation("ComponentOf", fields: [componentId], references: [id], onDelete: Restrict)
+  /// For one piece, above 0 (CHECK).
+  quantity    Decimal  @db.Decimal(10, 2)
+  sortOrder   Int      @default(0)
+
+  @@index([productId])
+  @@index([partId])
+  @@index([componentId])
+  @@map("product_components")
+}

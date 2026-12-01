@@ -32,6 +32,8 @@ export function PricePanel({
   onProfit,
   priceOverride,
   onPriceOverride,
+  printed,
+  components,
   extraCosts,
   onExtraCosts,
   priceLinesOff,
@@ -42,6 +44,10 @@ export function PricePanel({
 }: {
   /** Told while a price is being asked for: the form saves once it has answered. */
   onPricing: (pricing: boolean) => void;
+  /** Printed here; false: bought or put together (no grams, no hours). */
+  printed: boolean;
+  /** What it is made of besides its print. */
+  components: readonly object[];
   /** What else one piece costs (a key ring, a lamp's wiring): pricing.manage only. */
   extraCosts: readonly { label: string; amount: string }[];
   onExtraCosts: (next: { label: string; amount: string }[]) => void;
@@ -74,8 +80,10 @@ export function PricePanel({
       : { profitKind: profit.kind, profitValue: profit.value };
   const ask = JSON.stringify({
     materialId,
-    grams,
-    printHours,
+    ...(printed ? { grams, printHours } : { printed: 'no' }),
+    ...(components.length > 0
+      ? { components: JSON.stringify(components) }
+      : {}),
     ...(modelFileKey ? { modelFileKey } : {}),
     ...(printFileKeys.length > 0
       ? { printFileKeys: JSON.stringify(printFileKeys) }
@@ -106,7 +114,7 @@ export function PricePanel({
   });
   // What the latest request asked: until it is this form's, a price is on its way.
   const [asked, setAsked] = useState<string | null>(null);
-  const priceable = Boolean(materialId && grams && printHours);
+  const priceable = Boolean(materialId && (!printed || (grams && printHours)));
   // Re-priced a moment after the last change.
   useEffect(() => {
     if (!priceable) return;

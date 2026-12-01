@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto';
 import type {
   InvoiceListItem,
   JournalEntryView,
@@ -20,6 +21,11 @@ import {
   text,
 } from '~/features/admin/staff.server';
 import { StatusBar } from '~/features/admin/views';
+import { MoneyPanel } from '~/features/order-money/money-panel';
+import {
+  orderMoney,
+  orderMoneyAction,
+} from '~/features/order-money/order-money.server';
 import { apiContext } from '~/lib/request.server';
 import type { Route } from './+types/route';
 import { studioToday } from '~/lib/studio-time';
@@ -43,6 +49,11 @@ export async function loader({ params, context }: Route.LoaderArgs) {
     : null;
   return {
     invoice: invoice.data,
+    // Its order's money: paid here, with what it cost and who got what.
+    money: invoice.data.orderId
+      ? await orderMoney(api, invoice.data.orderId)
+      : null,
+    requestKey: randomUUID(),
     entry: entry?.ok ? entry.data : null,
     payments: payments?.ok
       ? payments.data.filter((p) => p.invoiceIds.includes(invoice.data.id))
@@ -55,6 +66,16 @@ export async function action({ request, params, context }: Route.ActionArgs) {
   const api = context.get(apiContext);
   const form = await request.formData();
   const intent = form.get('intent');
+  if (typeof intent === 'string' && intent.startsWith('money-')) {
+    const invoice = await api.get<InvoiceListItem>(
+      `/accounting/invoices/${encodeURIComponent(params.id)}`,
+    );
+    const orderId = invoice.ok ? invoice.data.orderId : null;
+    const result = orderId ? await orderMoneyAction(api, orderId, form) : null;
+    return (
+      result ?? data<SaveResult>({ error: 'No such order' }, { status: 404 })
+    );
+  }
   const base = `/accounting/invoices/${encodeURIComponent(params.id)}`;
   if (intent === 'post' || intent === 'discard') {
     const r =
@@ -94,7 +115,7 @@ const CREDIT_STEPS = [
 
 /** An invoice or credit note: a draft's dates still change; posted ones never do. */
 export default function InvoicePage({ loaderData }: Route.ComponentProps) {
-  const { invoice: i, entry, payments } = loaderData;
+  const { invoice: i, entry, payments, money, requestKey } = loaderData;
   const state = stateOf(i).label;
   const credit = i.type === 'CREDIT_NOTE';
   return (
@@ -107,7 +128,7 @@ export default function InvoicePage({ loaderData }: Route.ComponentProps) {
         intro={
           i.state === 'DRAFT'
             ? `${kindOf(i)} of ${i.date}${i.orderNumber ? ` for order ${i.orderNumber}` : ''}, not posted yet: it has no number and is not in the books. Posting it makes it final.`
-            : `${kindOf(i)} of ${i.date}${i.orderNumber ? ` for order ${i.orderNumber}` : ''}. Posted entries never change: payments, refunds and credit notes are recorded from the order's page.`
+            : `${kindOf(i)} of ${i.date}${i.orderNumber ? ` for order ${i.orderNumber}` : ''}. Posted entries never change: payments are recorded here, refunds and credit notes from the order's page.`
         }
         action={
           <>
@@ -179,6 +200,9 @@ export default function InvoicePage({ loaderData }: Route.ComponentProps) {
           </dl>
         </Panel>
         {i.state === 'DRAFT' && <DraftActions invoice={i} />}
+        {money && i.state === 'POSTED' && (
+          <MoneyPanel key={requestKey} money={money} requestKey={requestKey} />
+        )}
         {payments.length > 0 && (
           <Panel title="Receipts" className="lg:col-span-2">
             <ul className="grid gap-2 text-sm">

@@ -56,8 +56,8 @@ model CustomRequest {
 
   /// The quotation that is its quote (the customer answers it there); null: a price on the
   /// request itself, or none.
-  quotationId String?    @db.Uuid
-  quotation   Quotation? @relation("RequestQuote", fields: [quotationId], references: [id], onDelete: SetNull)
+  quotationId String?     @db.Uuid
+  quotation   Quotation?  @relation("RequestQuote", fields: [quotationId], references: [id], onDelete: SetNull)
   /// Every quotation written for it.
   quotations  Quotation[] @relation("RequestQuotations")
 

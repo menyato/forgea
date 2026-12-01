@@ -1,5 +1,6 @@
 export { unlessAsking as shouldRevalidate } from '~/lib/revalidate';
 import type {
+  ComponentChoices,
   AdminProduct,
   AdminProductListItem,
   CategoryView,
@@ -49,6 +50,7 @@ export async function loader({ params, context }: Route.LoaderArgs) {
     realCost,
     stock,
     fonts,
+    choices,
     logos,
   ] = await Promise.all([
     isNew
@@ -77,6 +79,7 @@ export async function loader({ params, context }: Route.LoaderArgs) {
     filamentChoices(api),
     // Text and logos added to the model: the fonts, and the logos as they print.
     api.get<FontView[]>('/fonts'),
+    api.get<ComponentChoices>('/products/components'),
     api
       .get<LogoView[]>('/logos')
       .then(async (r) =>
@@ -106,6 +109,7 @@ export async function loader({ params, context }: Route.LoaderArgs) {
     // The filaments on the shelf a colour may be printed from (none for someone who can't
     // see the stock).
     filaments: stock.filter((i) => i.colour !== ''),
+    choices: choices.ok ? choices.data : { parts: [], products: [] },
     fonts: fonts.ok ? fonts.data.filter((f) => f.active) : [],
     logos,
     others: list
@@ -148,6 +152,8 @@ export async function action({ request, params, context }: Route.ActionArgs) {
       modelFileKey: text(form, 'modelFileKey'),
       printFileKeys: jsonField(form, 'printFileKeys') ?? undefined,
       extraCosts: jsonField(form, 'extraCosts') ?? undefined,
+      components: jsonField(form, 'components') ?? undefined,
+      ...(form.get('printed') === 'no' ? { printed: false } : {}),
       priceLinesOff: jsonField(form, 'priceLinesOff') ?? undefined,
     });
     if (!parsed.ok) return data({ preview: null }, { status: 400 });
@@ -253,6 +259,8 @@ export async function action({ request, params, context }: Route.ActionArgs) {
       profitValue: text(form, 'profitValue'),
       priceOverride: text(form, 'priceOverride'),
       extraCosts: jsonField(form, 'extraCosts') ?? [],
+      components: jsonField(form, 'components') ?? [],
+      printed: checked(form, 'printed'),
       priceLinesOff: jsonField(form, 'priceLinesOff') ?? [],
     },
     (dto) =>
@@ -324,6 +332,11 @@ async function duplicate(api: ApiClient, id: string) {
         : {}),
       ...(p.priceOverride ? { priceOverride: p.priceOverride } : {}),
       extraCosts: p.extraCosts,
+      printed: p.printed,
+      components: p.components.map((c) => ({
+        ...(c.partId ? { partId: c.partId } : { componentId: c.componentId }),
+        quantity: c.quantity,
+      })),
       priceLinesOff: p.priceLinesOff,
     });
     if (created.ok) throw redirect(`/admin/products/${created.data.id}`);

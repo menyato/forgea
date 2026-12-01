@@ -9,6 +9,7 @@ import { BOARD_STYLES, type TextStyle } from '@forgea/text3d/design';
 import { SAMPLE_MODEL_NAMES } from '../text-studio/text-studio.service.js';
 import {
   type ConfigurableProduct,
+  withComponents,
   withConfiguration,
 } from './product-configurator.js';
 
@@ -277,9 +278,67 @@ export class ProductsRepository {
         sizes: { create: dto.sizes.map(sizeRow) },
         colours: { create: dto.colours.map(colourRow) },
         extraCosts: { create: dto.extraCosts.map(extraCostRow) },
+        components: { create: dto.components.map(componentRow) },
       },
       include: withConfiguration,
     });
+  }
+
+  /** The parts and products chosen as components, as they are costed. */
+  async components(
+    chosen: readonly { partId?: string; componentId?: string }[],
+  ) {
+    const ids = (pick: (c: (typeof chosen)[number]) => string | undefined) =>
+      chosen.flatMap((c) => pick(c) ?? []);
+    const [parts, products] = await Promise.all([
+      this.prisma.part.findMany({
+        where: { id: { in: ids((c) => c.partId) } },
+        select: { id: true, name: true, unit: true, unitCost: true },
+      }),
+      this.prisma.product.findMany({
+        where: { id: { in: ids((c) => c.componentId) } },
+        select: {
+          ...withComponents.include.component.select,
+          textStyle: true,
+          components: {
+            select: {
+              componentId: true,
+              ...withComponents.include.component.select.components.select,
+            },
+          },
+        },
+      }),
+    ]);
+    return {
+      parts: new Map(parts.map((p) => [p.id, p])),
+      products: new Map(products.map((p) => [p.id, p])),
+    };
+  }
+
+  /** Everything a product may be made of. */
+  async componentChoices() {
+    const [parts, products] = await Promise.all([
+      this.prisma.part.findMany({
+        where: { active: true },
+        orderBy: { name: 'asc' },
+        select: { id: true, name: true, unit: true, unitCost: true },
+      }),
+      this.prisma.product.findMany({
+        where: { textStyle: null, components: { none: { partId: null } } },
+        orderBy: { name: 'asc' },
+        select: withComponents.include.component.select,
+      }),
+    ]);
+    return { parts, products };
+  }
+
+  /** Whether something is made of it. */
+  async isComponent(id: string): Promise<boolean> {
+    return (
+      (await this.prisma.productComponent.count({
+        where: { componentId: id },
+      })) > 0
+    );
   }
 
   /** Replaces the product's fields and its whole option set-up in one transaction. */
@@ -295,6 +354,7 @@ export class ProductsRepository {
       await tx.productOptionGroup.deleteMany({ where: { productId: id } });
       await tx.productColour.deleteMany({ where: { productId: id } });
       await tx.productExtraCost.deleteMany({ where: { productId: id } });
+      await tx.productComponent.deleteMany({ where: { productId: id } });
       // Sizes keep their ids (matched by name), so carts holding one still find it.
       const labels = dto.sizes.map((s) => s.label);
       await tx.productSize.deleteMany({
@@ -320,6 +380,7 @@ export class ProductsRepository {
           colours: { create: dto.colours.map(colourRow) },
           printFiles: { create: printFiles.map(printFileRow) },
           extraCosts: { create: dto.extraCosts.map(extraCostRow) },
+          components: { create: dto.components.map(componentRow) },
         },
         include: withConfiguration,
       });
@@ -332,14 +393,26 @@ const extraCostRow = (
   sortOrder: number,
 ) => ({ label: e.label, amount: e.amount, sortOrder });
 
+const componentRow = (
+  c: SaveProductDto['components'][number],
+  sortOrder: number,
+) => ({
+  partId: c.partId ?? null,
+  componentId: c.componentId ?? null,
+  quantity: c.quantity,
+  sortOrder,
+});
+
 const fields = (dto: SaveProductDto) => ({
   slug: dto.slug,
   name: dto.name,
   description: dto.description,
   categoryId: dto.categoryId ?? null,
   materialId: dto.materialId,
-  grams: dto.grams,
-  printHours: dto.printHours,
+  // Bought or put together: nothing printed.
+  printed: dto.printed,
+  grams: dto.printed ? dto.grams : '0',
+  printHours: dto.printed ? dto.printHours : '0',
   isCustom: dto.isCustom,
   designer: dto.designer ?? null,
   active: dto.active,

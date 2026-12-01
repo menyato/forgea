@@ -50,7 +50,7 @@ const printerKey = (id: string) => `printer:${id}`;
 const NO_PRINTER = { id: 'none', name: 'No printer yet' };
 /** What a job prints, for its card and row. */
 const what = (j: PrintJobListItem) =>
-  `${j.quantity} × ${j.item?.name ?? 'print'}`;
+  `${j.quantity} × ${j.item?.name ?? 'print'}${j.part ? `: ${j.part}` : ''}`;
 const reel = (j: PrintJobListItem) => reelsOf(j) ?? 'Reel not chosen';
 
 const DAY = studioFormat({

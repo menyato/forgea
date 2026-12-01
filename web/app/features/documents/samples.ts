@@ -18,6 +18,7 @@ const lines = [
   {
     name: 'Graduation trophy',
     details: ['Name: “Example” in Gold silk', 'Your logo: Cedar in Gold silk'],
+    includes: ['4 × M3 screw', '1 × Gift box'],
     quantity: 1,
     unitPrice: '25.00',
     total: '25.00',
@@ -25,6 +26,7 @@ const lines = [
   {
     name: 'Name keychain',
     details: ['“Example” in White on Black'],
+    includes: [],
     quantity: 10,
     unitPrice: '4.00',
     total: '40.00',
@@ -84,6 +86,7 @@ export function samples(
         paymentMethod: 'COD',
         customer,
         lines,
+        extras: [],
         charges,
         deposit: null,
         taxes: [],

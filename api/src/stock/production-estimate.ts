@@ -19,6 +19,8 @@ interface CatalogProduct {
   slicedFile: boolean;
   /** Its extra parts (a key ring, a lamp's wiring), USD per piece. */
   extraCost: string;
+  /** The other products it is made of (their cost is in `extraCost`): printed with it. */
+  components?: { productId: string; quantity: string }[];
   /** The shop's price lines it leaves out (no packaging…): not part of its cost either. */
   priceLinesOff: PriceLine[];
   /**
@@ -110,6 +112,69 @@ export const sizeLabel = (s: {
  * when the line can't be estimated (no catalog product, or a product that can't be priced).
  */
 export function estimateItem(
+  catalog: Catalog,
+  calculator: UnitCostCalculator,
+  productId: string | null,
+  options: readonly ChosenOption[],
+): ItemEstimate | null {
+  const own = estimateOwn(catalog, calculator, productId, options);
+  const components =
+    (productId && catalog.products.get(productId)?.components) || [];
+  return own && components.length > 0
+    ? withComponents(catalog, calculator, own, components)
+    : own;
+}
+
+/** The grams, hours and colours of the products a piece is made of, added to its own. */
+function withComponents(
+  catalog: Catalog,
+  calculator: UnitCostCalculator,
+  own: ItemEstimate,
+  components: readonly { productId: string; quantity: string }[],
+): ItemEstimate {
+  const parts = [
+    { e: own, times: 1 },
+    ...components.flatMap((c) => {
+      const e = estimateOwn(catalog, calculator, c.productId, []);
+      return e ? [{ e, times: Number(c.quantity) }] : [];
+    }),
+  ].filter((p) => Number(p.e.gramsPerUnit) > 0);
+  const main = parts[0];
+  if (!main) return own;
+  const reels = new Map<
+    string,
+    { colour: string; materialId: string; grams: number }
+  >();
+  for (const { e, times } of parts)
+    for (const c of e.colours ?? [
+      { colour: e.colour, gramsPerUnit: e.gramsPerUnit },
+    ]) {
+      const materialId =
+        ('materialId' in c ? c.materialId : undefined) ?? e.materialId;
+      const key = `${materialId}\u0000${c.colour}`;
+      const reel = reels.get(key) ?? { colour: c.colour, materialId, grams: 0 };
+      reel.grams += Number(c.gramsPerUnit) * times;
+      reels.set(key, reel);
+    }
+  const total = (of: (e: ItemEstimate) => string) =>
+    parts.reduce((n, p) => n + Number(of(p.e)) * p.times, 0).toFixed(2);
+  const colours = [...reels.values()].map((r) => ({
+    colour: r.colour,
+    materialId: r.materialId,
+    gramsPerUnit: r.grams.toFixed(2),
+  }));
+  return {
+    unitCost: own.unitCost,
+    gramsPerUnit: total((e) => e.gramsPerUnit),
+    hoursPerUnit: total((e) => e.hoursPerUnit),
+    materialId: main.e.materialId,
+    colour: colours[0]!.colour,
+    ...(colours.length > 1 ? { colours } : {}),
+  };
+}
+
+/** One product's own estimate, without what it is made of. */
+function estimateOwn(
   catalog: Catalog,
   calculator: UnitCostCalculator,
   productId: string | null,

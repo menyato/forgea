@@ -16,11 +16,18 @@ export interface CourierOrder {
   selfDelivery: boolean;
 }
 
-/** What the customer has paid on an order: its invoices' settled part (credited ones aside). */
+/**
+ * What the customer has paid on an order: its invoices' settled part (credited ones aside, and
+ * what was charged on top of the order).
+ */
 export function paidOn(invoices: readonly InvoiceListItem[]): Prisma.Decimal {
   return invoices
     .filter(
-      (i) => i.type === 'INVOICE' && i.state === 'POSTED' && !i.creditedBy,
+      (i) =>
+        i.type === 'INVOICE' &&
+        i.state === 'POSTED' &&
+        i.invoiceKind !== 'EXTRA' &&
+        !i.creditedBy,
     )
     .reduce((s, i) => s.plus(D(i.total).minus(i.residual)), D(0));
 }

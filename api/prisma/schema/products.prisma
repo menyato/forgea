@@ -91,6 +91,9 @@ model Product {
   /// "Designed by …" on the product page: a studio or guest designer, by name.
   designer   String?
   active     Boolean  @default(true)
+  /// Printed here; false = bought or put together from its components (no grams, no hours:
+  /// CHECK), so it makes no print run of its own.
+  printed    Boolean  @default(true)
   /// Never sold: studio prints and cost tracking only (private pieces, tests). Never shown in
   /// the shop (CHECK), never quoted or ordered.
   studioOnly Boolean  @default(false)
@@ -110,6 +113,9 @@ model Product {
   pieces         Piece[]
   /// What else one piece costs besides filament and machine (a key ring, a lamp's wiring).
   extraCosts     ProductExtraCost[]
+  /// What it is made of besides its own print: parts bought, other products.
+  components     ProductComponent[]   @relation("ProductComponents")
+  componentOf    ProductComponent[]   @relation("ComponentOf")
 
   /// Giveaways of this product (free offers).
   freeOffers FreeOffer[]

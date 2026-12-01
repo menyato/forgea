@@ -21,6 +21,45 @@ import {
 import { Prisma } from '../generated/prisma/client.js';
 import { OptionKind, type ProfitKind } from '../generated/prisma/enums.js';
 
+/** What a product is made of besides its own print, as it is costed and listed. */
+export const withComponents = {
+  orderBy: { sortOrder: 'asc' },
+  include: {
+    part: { select: { id: true, name: true, unit: true, unitCost: true } },
+    component: {
+      select: {
+        id: true,
+        name: true,
+        grams: true,
+        printHours: true,
+        slicedFile: true,
+        priceLinesOff: true,
+        material: { select: { pricePerGram: true } },
+        colours: {
+          select: {
+            grams: true,
+            stockItem: {
+              select: {
+                pricePerGram: true,
+                material: { select: { pricePerGram: true } },
+              },
+            },
+          },
+        },
+        extraCosts: { select: { amount: true } },
+        components: {
+          select: {
+            quantity: true,
+            part: {
+              select: { id: true, name: true, unit: true, unitCost: true },
+            },
+          },
+        },
+      },
+    },
+  },
+} as const satisfies Prisma.Product$componentsArgs;
+
 /** Everything needed to show, configure and price a product. */
 export const withConfiguration = {
   material: {
@@ -64,6 +103,7 @@ export const withConfiguration = {
   },
   printFiles: { orderBy: { sortOrder: 'asc' } },
   extraCosts: { orderBy: { sortOrder: 'asc' } },
+  components: withComponents,
   // Multi-colour products: the colours customers recolour named parts in.
   partColourGroup: {
     include: {
@@ -281,7 +321,7 @@ export class ProductConfigurator {
           .toString(),
         pricePerGram: filamentPricePerGram(product),
         wasteIncluded: product.slicedFile,
-        extraCost: extraCostOf(product),
+        extraCost: extraCostOf(product, calculator),
         off: priceLinesOffOf(product),
       },
       configuration.effects,
@@ -456,6 +496,7 @@ export function withPriceOverride(
     | 'slicedFile'
     | 'colours'
     | 'extraCosts'
+    | 'components'
     | 'priceLinesOff'
   >,
   calculated: string,
@@ -468,7 +509,7 @@ export function withPriceOverride(
       printHours: product.printHours.toString(),
       pricePerGram: filamentPricePerGram(product),
       wasteIncluded: product.slicedFile,
-      extraCost: extraCostOf(product),
+      extraCost: extraCostOf(product, calculator),
       off: priceLinesOffOf(product),
     },
     [],
@@ -484,9 +525,18 @@ export function withPriceOverride(
  * printed from filaments on the shelf, each colour's grams at that filament's own price (its
  * spools as bought, else its material's), averaged over the product's grams.
  */
-function filamentPricePerGram(
-  product: Pick<ConfigurableProduct, 'material' | 'colours'>,
-): string {
+type FilamentColours = readonly {
+  grams: { toString(): string };
+  stockItem: {
+    pricePerGram: { toString(): string } | null;
+    material: { pricePerGram: { toString(): string } };
+  } | null;
+}[];
+
+function filamentPricePerGram(product: {
+  material: { pricePerGram: { toString(): string } };
+  colours: FilamentColours;
+}): string {
   return averagePricePerGram(
     product.material.pricePerGram.toString(),
     product.colours.map((c) => ({
@@ -519,11 +569,73 @@ export function priceLinesOffOf(product: {
   );
 }
 
-/** What one piece's extra parts cost (a key ring, a lamp's wiring), USD. */
-export function extraCostOf(product: {
+/** A component as it is costed: a part at its price, or another product at what it takes. */
+export interface CostedComponent {
+  quantity: { toString(): string };
+  part: { unitCost: { toString(): string } } | null;
+  component: ComponentProduct | null;
+}
+interface ComponentProduct {
+  grams: { toString(): string };
+  printHours: { toString(): string };
+  slicedFile: boolean;
+  priceLinesOff?: readonly string[];
+  material: { pricePerGram: { toString(): string } };
+  colours: FilamentColours;
   extraCosts?: readonly { amount: { toString(): string } }[];
-}): string {
-  return (product.extraCosts ?? [])
-    .reduce((n, e) => n.plus(e.amount.toString()), new Prisma.Decimal(0))
+  components?: readonly {
+    quantity: { toString(): string };
+    part: { unitCost: { toString(): string } } | null;
+  }[];
+}
+
+/**
+ * What one piece costs besides its own print, USD: its extra costs (a key ring, a lamp's
+ * wiring), the bought parts it is made of, and the other products in it (each at what making
+ * it costs, packed once).
+ */
+export function extraCostOf(
+  product: {
+    extraCosts?: readonly { amount: { toString(): string } }[];
+    components?: readonly CostedComponent[];
+  },
+  calculator?: UnitCostCalculator,
+): string {
+  const typed = (product.extraCosts ?? []).reduce(
+    (n, e) => n.plus(e.amount.toString()),
+    new Prisma.Decimal(0),
+  );
+  return (product.components ?? [])
+    .reduce(
+      (n, c) =>
+        n.plus(
+          new Prisma.Decimal(
+            c.part
+              ? c.part.unitCost.toString()
+              : c.component && calculator
+                ? componentCost(calculator, c.component)
+                : 0,
+          ).times(c.quantity.toString()),
+        ),
+      typed,
+    )
     .toFixed(2);
+}
+
+/** What making one of a component product costs (it has no products in it itself). */
+export function componentCost(
+  calculator: UnitCostCalculator,
+  c: ComponentProduct,
+): string {
+  return calculator.price({
+    grams: c.grams.toString(),
+    printHours: c.printHours.toString(),
+    pricePerGram: filamentPricePerGram(c),
+    wasteIncluded: c.slicedFile,
+    extraCost: extraCostOf({
+      ...(c.extraCosts ? { extraCosts: c.extraCosts } : {}),
+      components: (c.components ?? []).map((x) => ({ ...x, component: null })),
+    }),
+    off: [...priceLinesOffOf(c), 'packaging'],
+  }).subtotal;
 }

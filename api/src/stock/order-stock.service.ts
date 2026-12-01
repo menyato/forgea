@@ -11,6 +11,7 @@ import {
   pieceDetails,
   ReadyPiecesRepository,
 } from './ready-pieces.repository.js';
+import { PartsRepository } from '../parts/parts.repository.js';
 import { ProductionEstimator } from './production-estimator.js';
 import { type ReelMovement, StockRepository } from './stock.repository.js';
 
@@ -21,6 +22,9 @@ export interface OrderStockPlan {
    * picked, a catalog line's from its material and colour's line.
    */
   onReels: ReelMovement[];
+  /** Whose bought parts are taken with them. */
+  orderId: string;
+  actorId: string;
 }
 
 /**
@@ -42,6 +46,7 @@ export class OrderStock {
     private readonly estimator: ProductionEstimator,
     private readonly stock: StockRepository,
     private readonly pieces: ReadyPiecesRepository,
+    private readonly parts: PartsRepository,
   ) {}
 
   /** Never throws: a line that can't be estimated is skipped (and logged), never blocking. */
@@ -162,10 +167,10 @@ export class OrderStock {
           });
         }
       }
-      return { onReels };
+      return { onReels, orderId, actorId };
     } catch (error) {
       this.logger.warn(`Stock plan for order ${orderId}: ${String(error)}`);
-      return { onReels: [] };
+      return { onReels: [], orderId, actorId };
     }
   }
 
@@ -174,6 +179,7 @@ export class OrderStock {
     plan: OrderStockPlan,
   ): Promise<void> {
     await this.stock.recordOnReels(tx, plan.onReels);
+    await this.parts.takeForOrder(tx, plan.orderId, plan.actorId);
   }
 
   /**
@@ -234,6 +240,7 @@ export class OrderStock {
     const items = await tx.orderItem.findMany({
       where: { orderId },
       select: {
+        id: true,
         quantity: true,
         printJobs: {
           // A reprint stands in for pieces its original job already counts.
@@ -255,6 +262,7 @@ export class OrderStock {
         item.quantity,
         item.printJobs.reduce((n, j) => n + j.quantity, 0),
       );
+      await this.parts.giveBack(tx, item, covered, orderNumber, actorId);
       // What each reel gave the line, net: reels changed on the order (OrderFilaments) moved
       // what was taken with a return to one reel and a take from another.
       const byReel = new Map<

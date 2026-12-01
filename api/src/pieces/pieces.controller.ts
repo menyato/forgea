@@ -9,6 +9,7 @@ import {
   Query,
 } from '@nestjs/common';
 import type {
+  MakingView,
   Page,
   PieceCounts,
   PieceDetail,
@@ -18,6 +19,7 @@ import type {
 import {
   FinishPieceDto,
   PieceListQuery,
+  PiecePartDto,
   UpdatePieceDto,
 } from '@forgea/validation';
 import { Audit } from '../audit-log/audit.interceptor.js';
@@ -53,6 +55,13 @@ export class PiecesController {
     return this.pieces.accounts();
   }
 
+  /** Orders' lines being made, with each print they take. */
+  @RequirePermission('materials.view')
+  @Get('making')
+  making(): Promise<MakingView[]> {
+    return this.pieces.making();
+  }
+
   @RequirePermission('materials.view')
   @Get(':id')
   one(@Param('id', ParseUUIDPipe) id: string): Promise<PieceDetail> {
@@ -68,6 +77,18 @@ export class PiecesController {
     @CurrentUser() user: AuthenticatedUser,
   ): Promise<PieceDetail> {
     return this.pieces.update(id, dto, user.id);
+  }
+
+  /** One of the prints a piece is made of: done, or not. */
+  @RequirePermission('stock.manage')
+  @Audit({ action: 'piece.part', targetType: 'Piece' })
+  @Patch(':id/parts')
+  part(
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body() dto: PiecePartDto,
+    @CurrentUser() user: AuthenticatedUser,
+  ): Promise<PieceDetail> {
+    return this.pieces.part(id, dto, user.id);
   }
 
   /** A print still on the printer: done (filament off the shelf) or failed. */

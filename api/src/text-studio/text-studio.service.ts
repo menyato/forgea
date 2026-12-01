@@ -324,7 +324,7 @@ export class TextStudio {
       ...(shape ? { shape } : {}),
       ...(logo ? { logoId: logo.id } : {}),
       ...(logoColours ? { logoColours } : {}),
-      ...(logo && design.logoPlace
+      ...((logo || settings.style === 'INITIAL_NAME') && design.logoPlace
         ? {
             logoPlace: {
               x: design.logoPlace.x,

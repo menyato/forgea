@@ -197,6 +197,15 @@ export class StockRepository {
     return id;
   }
 
+  /** The prints a product is made of, when it is made of several. */
+  printFilesOf(productId: string) {
+    return this.prisma.productPrintFile.findMany({
+      where: { productId },
+      orderBy: { sortOrder: 'asc' },
+      select: { name: true, grams: true, printHours: true },
+    });
+  }
+
   /**
    * Adds movements (the database trigger keeps the material's total). An order line already
    * taken out of stock is skipped, so running this twice never takes it twice.

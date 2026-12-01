@@ -79,6 +79,8 @@ model Order {
   updatedAt DateTime @updatedAt @db.Timestamptz(3)
 
   items               OrderItem[]
+  shares              OrderShare[]
+  costs               OrderCost[]
   statusHistory       OrderStatusHistory[]
   printJobs           PrintJob[]
   readyPieceMovements ReadyPieceMovement[]
@@ -122,7 +124,12 @@ model OrderItem {
   /// line takes, per colour (PrintFile in @forgea/types). A snapshot from when it was ordered.
   printFile Json?
 
+  /// The bought parts and other products one unit is made of, as ordered (OrderedPart[]): what
+  /// stock gives and the invoice lists.
+  includes Json?
+
   stockMovements StockMovement[]
+  partMovements  PartMovement[]
   printJobs      PrintJob[]
   piece          Piece?
   /// The reels each colour of its 3MF prints from, picked by the team before it goes into

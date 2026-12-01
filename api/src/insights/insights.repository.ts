@@ -94,7 +94,7 @@ export class InsightsRepository {
     >`
       SELECT
         coalesce(sum(CASE WHEN e.type = 'INVOICE' THEN l.credit ELSE -l.debit END) FILTER (
-          WHERE l."taxId" IS NOT NULL AND e."invoiceKind" = 'FINAL'
+          WHERE l."taxId" IS NOT NULL AND e."invoiceKind" IN ('FINAL', 'EXTRA')
             AND e.type IN ('INVOICE', 'CREDIT_NOTE') AND e.date >= ${range.from}::date
         ), 0) AS tax,
         coalesce(sum(l.debit - l.credit) FILTER (

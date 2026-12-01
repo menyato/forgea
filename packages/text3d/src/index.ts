@@ -39,7 +39,7 @@ export interface BuiltDesign {
   parts: { colour: string; geometry: BufferGeometry; volumeMm3: number }[];
   /** Overall size, mm. */
   size: { x: number; y: number; z: number };
-  /** A keychain with a name and a logo: its logo, ready to be dragged and sized. */
+  /** A keychain's logo, or a big initial's name: ready to be dragged and sized. */
   logo?: MovableLogo;
 }
 

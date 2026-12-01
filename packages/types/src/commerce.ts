@@ -89,7 +89,7 @@ export interface CustomerOrder {
   /** Its invoices and credit notes, with what is still owed. */
   invoices: {
     number: string;
-    kind: 'deposit' | 'final' | 'credit note';
+    kind: 'deposit' | 'final' | 'extra' | 'credit note';
     date: string;
     total: Money;
     residual: Money;

@@ -137,11 +137,13 @@ export class UnitCostCalculator {
   price(input: UnitCostInput, profit?: ProfitRule | null): UnitPriceBreakdown {
     const rule = profit ? checkedProfit(profit, 'product profit') : this.profit;
     const grams = toBig(input.grams, 'grams');
-    if (grams.lte(0)) throw new PricingError('grams must be greater than 0');
     const hours = requireNonNegative(
       toBig(input.printHours, 'printHours'),
       'printHours',
     );
+    // Nothing printed (bought, or put together from others): no grams and no time.
+    if (grams.lt(0) || (grams.eq(0) && hours.gt(0)))
+      throw new PricingError('grams must be greater than 0');
     const pricePerGram = requireNonNegative(
       toBig(input.pricePerGram, 'pricePerGram'),
       'pricePerGram',

@@ -15,8 +15,11 @@ export {
   PaymentMethod,
   PieceStage,
   PrintJobStatus,
+  PartMovementKind,
   ProfitKind,
   Role,
+  ShareBase,
+  ShareReason,
   StockMovementKind,
   TextDecor,
   TextStyle,
@@ -29,6 +32,8 @@ export type * from './catalog-transfer.js';
 export type * from './crm.js';
 export type * from './text-studio.js';
 export type * from './offers.js';
+export type * from './people.js';
+export { SHARE_BASES, SHARE_REASONS } from './people.js';
 export { HTTP } from './http.js';
 export type * from './auth.js';
 export {
@@ -133,6 +138,8 @@ export {
   PIECE_STAGES,
 } from './pieces.js';
 export type {
+  MakingView,
+  PiecePart,
   PieceCounts,
   PieceDetail,
   PieceHolderAccount,
