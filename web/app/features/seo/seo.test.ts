@@ -126,5 +126,14 @@ describe('sitemapXml', () => {
     );
     expect(xml).toContain('<loc>https://forgea-lab.com/products/a&amp;b</loc>');
     expect(xml).not.toContain('/admin');
+    expect(xml).not.toContain('/showcase');
+  });
+
+  it('lists the showcase and its pages once it has some', () => {
+    const xml = sitemapXml(origin, [], ['smart-cane-stick']);
+    expect(xml).toContain('<loc>https://forgea-lab.com/showcase</loc>');
+    expect(xml).toContain(
+      '<loc>https://forgea-lab.com/showcase/smart-cane-stick</loc>',
+    );
   });
 });

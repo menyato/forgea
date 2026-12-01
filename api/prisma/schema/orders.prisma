@@ -88,6 +88,8 @@ model Order {
   customRequest       CustomRequest?
   /// Set when the order was made by confirming a quotation.
   quotation           Quotation?
+  /// The showcase page started from it, published or not.
+  showcase            ShowcaseItem?
   journalEntries      JournalEntry[]
 
   @@index([userId, id])

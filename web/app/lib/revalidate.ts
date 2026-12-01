@@ -13,6 +13,8 @@ const ASKS = new Set([
   'print-file',
   'upload-model',
   'upload-image',
+  // A showcase page's model, copied from its order.
+  'order-model',
   // A custom request's estimate.
   'estimate',
   // A customer's own logo, read into an outline (POST /your-logo).

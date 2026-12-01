@@ -19,5 +19,8 @@ export const modelSource = (key: string, variant?: ModelVariant) => {
   };
 };
 
+/** Grey, for a model that has no colour of its own to be shown in. */
+export const NEUTRAL_MODEL = '#9a9ea3';
+
 /** A Bambu Studio (or other slicer) project: colours, plates and grams of its own. */
 export const isThreeMf = (key: string) => key.endsWith('.3mf');

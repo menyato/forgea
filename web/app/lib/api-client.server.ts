@@ -15,12 +15,13 @@ export type ApiResult<T> =
 type Body = { json: unknown } | { form: FormData } | undefined;
 
 /**
- * Public reads that are the same for every visitor and that every page's shell makes: kept for
- * a few seconds in this server, so a busy minute costs the API one call each, not one per page.
+ * Public reads that are the same for every visitor and that busy pages (or every page's shell)
+ * make: kept for a few seconds in this server, so a busy minute costs the API one call each, not one per page.
  * A change this server sends to one forgets it at once (the owner sees their save on the next
  * page); another server process would see it within the TTL.
  */
-export type SharedPath = '/store-settings' | '/site-theme' | '/offers/current';
+export type SharedPath =
+  '/store-settings' | '/site-theme' | '/offers/current' | '/showcase/published';
 const SHARED_TTL_MS = 10_000;
 const shared = new Map<
   SharedPath,

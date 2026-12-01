@@ -14,6 +14,7 @@ const LISTS = [
   '/admin/categories?filter=',
   '/admin/options?filter=',
   '/admin/fonts?filter=',
+  '/admin/showcase',
   '/admin/lead-stages?filter=',
   '/admin/lost-reasons?filter=',
   '/admin/currencies',

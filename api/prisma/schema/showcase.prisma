@@ -1,0 +1,37 @@
+/// Custom work shown to visitors: the client's picture beside the model made of it and photos
+/// of the print, with a short story. Nothing here sells: the product it may take its model from
+/// keeps its own rules (a studio-only one is never shown in the shop, quoted or ordered).
+model ShowcaseItem {
+  id              String   @id @default(uuid(7)) @db.Uuid
+  /// Public URL segment: /showcase/<slug>.
+  slug            String   @unique
+  title           String   @db.VarChar(120)
+  story           String
+  /// Who it was made for: the studio's own note. Shown to visitors only when `clientNameShown`,
+  /// which needs a name (CHECK).
+  clientName      String?  @db.VarChar(80)
+  clientNameShown Boolean  @default(false)
+  /// What the client gave, in display order (object keys of SHOWCASE_IMAGE uploads).
+  beforeImageKeys String[]
+  /// The finished print, in display order (the same kind of uploads).
+  photoKeys       String[]
+  /// Its model: a file of its own, or a product's. One at most (CHECK); visitors get only the
+  /// compressed copies.
+  modelFileKey    String?
+  productId       String?  @db.Uuid
+  product         Product? @relation(fields: [productId], references: [id], onDelete: SetNull)
+  /// The order it was started from (one page per order); visitors never see it.
+  orderId         String?  @unique @db.Uuid
+  order           Order?   @relation(fields: [orderId], references: [id], onDelete: SetNull)
+  /// Its place on the showcase page: lowest first. 0 or more (CHECK).
+  sortOrder       Int      @default(0)
+  published       Boolean  @default(false)
+  createdAt       DateTime @default(now()) @db.Timestamptz(3)
+  updatedAt       DateTime @updatedAt @db.Timestamptz(3)
+
+  @@index([published, sortOrder])
+  // Every model a visitor loads is checked against the showcase too.
+  @@index([modelFileKey])
+  @@index([productId])
+  @@map("showcase_items")
+}

@@ -74,6 +74,28 @@ export class UploadsController {
     return this.accept(file, UploadPurpose.PRODUCT_IMAGE, user);
   }
 
+  /** A showcase picture (the client's, or a photo of the print): PNG, JPEG or WebP. */
+  @RequirePermission('showcase.manage')
+  @Post('showcase-image')
+  @UseInterceptors(single(UploadPurpose.SHOWCASE_IMAGE))
+  showcaseImage(
+    @UploadedFile() file: Express.Multer.File | undefined,
+    @CurrentUser() user: AuthenticatedUser,
+  ): Promise<UploadedFileView> {
+    return this.accept(file, UploadPurpose.SHOWCASE_IMAGE, user);
+  }
+
+  /** A 3D model shown on a showcase page: STL, GLB or 3MF. */
+  @RequirePermission('showcase.manage')
+  @Post('showcase-model')
+  @UseInterceptors(single(UploadPurpose.SHOWCASE_MODEL))
+  showcaseModel(
+    @UploadedFile() file: Express.Multer.File | undefined,
+    @CurrentUser() user: AuthenticatedUser,
+  ): Promise<UploadedFileView> {
+    return this.accept(file, UploadPurpose.SHOWCASE_MODEL, user);
+  }
+
   private async accept(
     file: Express.Multer.File | undefined,
     purpose: UploadPurpose,

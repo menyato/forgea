@@ -178,4 +178,20 @@ export class DeletionsController {
   leadStage(@Param('id', ParseUUIDPipe) id: string): Promise<void> {
     return this.deletions.delete('leadStage', id);
   }
+
+  @RequirePermission('showcase.manage')
+  @Get('showcase/:id/deletion')
+  showcaseItemImpact(
+    @Param('id', ParseUUIDPipe) id: string,
+  ): Promise<DeletionImpact> {
+    return this.deletions.impact('showcaseItem', id);
+  }
+
+  @RequirePermission('showcase.manage')
+  @Audit({ action: 'showcase.delete', targetType: 'ShowcaseItem' })
+  @HttpCode(204)
+  @Delete('showcase/:id')
+  showcaseItem(@Param('id', ParseUUIDPipe) id: string): Promise<void> {
+    return this.deletions.delete('showcaseItem', id);
+  }
 }

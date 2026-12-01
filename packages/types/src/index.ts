@@ -32,6 +32,7 @@ export type * from './catalog-transfer.js';
 export type * from './crm.js';
 export type * from './text-studio.js';
 export type * from './offers.js';
+export type * from './showcase.js';
 export type * from './people.js';
 export { SHARE_BASES, SHARE_REASONS } from './people.js';
 export { HTTP } from './http.js';

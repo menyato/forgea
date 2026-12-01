@@ -20,6 +20,7 @@ const PAGES: Record<string, string> = {
   Material: '/admin/materials',
   OptionGroup: '/admin/options',
   Font: '/admin/fonts',
+  ShowcaseItem: '/admin/showcase',
   PrintJob: '/admin/production',
   Invoice: '/admin/accounting/invoices',
   JournalEntry: '/admin/accounting/books/entries',

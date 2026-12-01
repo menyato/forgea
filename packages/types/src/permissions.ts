@@ -118,6 +118,11 @@ export const PERMISSION_GROUPS = [
         label: 'Edit products, categories, options and 3D files',
       },
       { key: 'homebed.manage', label: 'Choose the home page bed' },
+      {
+        key: 'showcase.manage',
+        label: 'Show custom work to visitors (clients’ pictures and names)',
+        sensitive: true,
+      },
       { key: 'materials.view', label: 'See materials and stock' },
       {
         key: 'materials.manage',
@@ -227,6 +232,8 @@ export const PERMISSION_INCLUDES: Partial<
   'people.manage': ['people.view', 'orders.view', 'invoices.view'],
   'catalog.manage': ['catalog.view', 'materials.view'],
   'homebed.manage': ['catalog.view'],
+  // A page is started from an order, with what its customer sent.
+  'showcase.manage': ['catalog.view', 'orders.view', 'requests.view'],
   'materials.manage': ['materials.view'],
   'stock.manage': ['materials.view'],
 };

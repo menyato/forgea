@@ -10,7 +10,9 @@ import {
   PAYMENT_METHOD_LABELS,
   PIECE_STAGE_LABELS,
   type PieceView,
+  type AdminShowcaseView,
   type PrintJobListItem,
+  type ShowcaseOfOrder,
   type StaffOrder,
 } from '@forgea/types';
 import {
@@ -43,6 +45,7 @@ import {
 import { CourierPanel } from '~/features/courier/courier-panel';
 import { saveCourier } from '~/features/courier/courier.server';
 import { PrintPanel } from './print-panel';
+import { ShowcasePanel } from './showcase-panel';
 import { InvoicesPanel } from './invoices-panel';
 import { OrderFigures } from './order-figures';
 import { ProductionPanel } from './production-panel';
@@ -62,6 +65,7 @@ export async function loader({ params, context }: Route.LoaderArgs) {
     filaments,
     payments,
     money,
+    showcase,
   ] = await Promise.all([
     api.get<StaffOrder>(`/orders/${encodeURIComponent(params.id)}`),
     relatedOf(api, 'order', params.id),
@@ -90,6 +94,10 @@ export async function loader({ params, context }: Route.LoaderArgs) {
     ),
     // What came in, what it cost, who got what (people.view).
     orderMoney(api, params.id),
+    // Its showcase page, if any (showcase.manage).
+    api.get<ShowcaseOfOrder>(
+      `/showcase/orders/${encodeURIComponent(params.id)}`,
+    ),
   ]);
   const withFiles = filaments.ok && filaments.data.lines.length > 0;
   if (!r.ok) throw new Response(r.message, { status: r.status });
@@ -99,6 +107,7 @@ export async function loader({ params, context }: Route.LoaderArgs) {
     jobs: jobs.ok ? jobs.data.items : null,
     production: production.ok ? production.data : null,
     removal: removal.ok ? removal.data : null,
+    showcase: showcase.ok ? showcase.data : null,
     money,
     payments: payments.ok ? payments.data : null,
     pieces: pieces.ok ? pieces.data.items : null,
@@ -127,6 +136,14 @@ export async function action({ request, params, context }: Route.ActionArgs) {
     if (result.data && 'ok' in result.data && result.data.ok)
       throw redirect('/admin/orders?filter=');
     return result;
+  }
+  // A showcase page with what this order holds; the page opens.
+  if (intent === 'showcase') {
+    const r = await api.post<AdminShowcaseView>(
+      `/showcase/orders/${encodeURIComponent(params.id)}`,
+    );
+    if (r.ok) throw redirect(`/admin/showcase/${r.data.id}`);
+    return data<SaveResult>({ error: r.message }, { status: r.status });
   }
   // The reel each colour of a 3MF line prints from: fields named reel:<line>:<colour>.
   if (intent === 'filaments') {
@@ -670,6 +687,9 @@ export default function OrderPage({ loaderData }: Route.ComponentProps) {
             />
           )}
           <PrintPanel order={o} payments={loaderData.payments} />
+          {loaderData.showcase && (
+            <ShowcasePanel item={loaderData.showcase.item} />
+          )}
           <Panel title="History">
             <ol className="grid gap-3 border-l border-border pl-4 text-sm">
               {o.history.map((h) => (

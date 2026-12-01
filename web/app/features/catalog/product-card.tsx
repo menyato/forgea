@@ -5,10 +5,8 @@ import { Link } from 'react-router';
 import { Money } from '~/components/money';
 import { buttonClass } from '~/components/ui/button';
 import { AddToCart } from '~/features/cart/add-to-cart';
+import { NEUTRAL_MODEL } from '~/features/model-viewer/model-source';
 import { ModelThumbnail } from '~/features/model-viewer/model-thumbnail';
-
-/** Grey for products whose options have no colour swatch. */
-const NEUTRAL = '#9a9ea3';
 
 /**
  * One catalog tile: the product's real 3D model on its print plate (it turns while the card
@@ -42,7 +40,7 @@ export function ProductCard({
         {product.modelKey ? (
           <ModelThumbnail
             modelKey={product.modelKey}
-            color={product.previewColor ?? NEUTRAL}
+            color={product.previewColor ?? NEUTRAL_MODEL}
             turning={active}
             fallback={materialTile}
           />
