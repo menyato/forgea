@@ -76,6 +76,8 @@ export interface OrderMoney {
   /** The order's total and what was charged on top of it. */
   total: Money;
   extras: { id: string; number: string; label: string; amount: Money }[];
+  /** Taken off after the invoice was posted. */
+  discounts: { id: string; number: string; label: string; amount: Money }[];
   received: Money;
   owed: Money;
   /** Open posted invoices' total: what a payment settles first. */

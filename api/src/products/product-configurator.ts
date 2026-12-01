@@ -29,6 +29,7 @@ export const withComponents = {
     component: {
       select: {
         id: true,
+        slug: true,
         name: true,
         grams: true,
         printHours: true,

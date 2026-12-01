@@ -342,6 +342,8 @@ export class PiecesService {
     if (dto.holder !== undefined) change.holder = dto.holder || null;
     if (dto.holderId !== undefined) change.holderId = dto.holderId;
     if (dto.note !== undefined) change.note = dto.note || null;
+    if (dto.grams !== undefined) change.grams = dto.grams;
+    if (dto.cost !== undefined) change.cost = dto.cost;
     if (dto.printedOn !== undefined)
       change.printedAt = studioDayStart(dto.printedOn);
     // Back in the lab or the shop: nobody holds it any more.

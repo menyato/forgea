@@ -4,6 +4,7 @@ import type {
   DesignSlot,
   KeychainShape,
   LogoInk,
+  CouplePlaces,
   LogoPlace,
   Region,
 } from '@forgea/text3d/design';
@@ -107,6 +108,8 @@ export interface TextDesignInput {
   logoColours?: string[];
   /** Name keychains: the logo moved and sized (none: beside the name, as usual). */
   logoPlace?: LogoPlace;
+  /** Couple: the names, the heart and the line as moved and sized. */
+  couplePlaces?: CouplePlaces;
   /** Standing initials and trophies: the items on its face, as placed (colours are ids). */
   items?: BoardItem[];
 }

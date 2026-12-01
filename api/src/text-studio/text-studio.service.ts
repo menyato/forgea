@@ -11,10 +11,13 @@ import {
   BOARD_STYLES,
   type BoardItem,
   COUPLE_JOIN,
+  COUPLE_PIECES,
   coupleNames,
   KEYCHAIN_SHAPE_LABELS,
+  type CouplePlaces,
   type KeychainShape,
   lettersOf,
+  type LogoPlace,
   PER_LETTER_STYLES,
   STANDING_STYLES,
   SUBTITLE_STYLES,
@@ -296,6 +299,17 @@ export class TextStudio {
     for (const c of logoColours ?? [])
       if (!colours.has(c))
         throw new BadRequestException('Choose one of the colours offered');
+    // What was moved of a couple's pieces (its line only when it has one).
+    const couplePlaces = Object.fromEntries(
+      settings.style === 'COUPLE'
+        ? COUPLE_PIECES.flatMap((k) => {
+            const place = design.couplePlaces?.[k];
+            return place && (k !== 'line' || subtitle)
+              ? [[k, placeOf(place)]]
+              : [];
+          })
+        : [],
+    ) as CouplePlaces;
     // As made: letters only where they apply, a backing colour only when it differs.
     const clean: TextDesignInput = {
       // A couple's names always joined the same way ("Sara & Ali").
@@ -328,18 +342,9 @@ export class TextStudio {
       ...(logo ? { logoId: logo.id } : {}),
       ...(logoColours ? { logoColours } : {}),
       ...((logo || settings.style === 'INITIAL_NAME') && design.logoPlace
-        ? {
-            logoPlace: {
-              x: design.logoPlace.x,
-              y: design.logoPlace.y,
-              scale: design.logoPlace.scale,
-              ...(design.logoPlace.stretch !== undefined &&
-              design.logoPlace.stretch !== 1
-                ? { stretch: design.logoPlace.stretch }
-                : {}),
-            },
-          }
+        ? { logoPlace: placeOf(design.logoPlace) }
         : {}),
+      ...(Object.keys(couplePlaces).length ? { couplePlaces } : {}),
       ...(standingLogo ? { logoId: standingLogo.id } : {}),
       ...(standingLogo &&
       design.accentColour &&
@@ -726,3 +731,11 @@ const SAMPLE_TEXT: Record<TextSettings['style'], string> = {
   TROPHY: '',
   STANDING_LOGO: '',
 };
+
+/** A place as kept: its stretch only when it has one. */
+const placeOf = (p: LogoPlace): LogoPlace => ({
+  x: p.x,
+  y: p.y,
+  scale: p.scale,
+  ...(p.stretch !== undefined && p.stretch !== 1 ? { stretch: p.stretch } : {}),
+});

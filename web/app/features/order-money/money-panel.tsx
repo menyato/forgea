@@ -19,7 +19,7 @@ import { studioToday } from '~/lib/studio-time';
 const cents = (v: string | null) => Math.round(Number(v ?? 0) * 100);
 const usd = (c: number) => (c / 100).toFixed(2);
 
-type Open = 'receive' | 'cost' | 'share' | null;
+type Open = 'receive' | 'discount' | 'cost' | 'share' | null;
 
 /**
  * Everything that came in and went out of one order, as one sum: what the customer paid, what
@@ -40,6 +40,11 @@ export function MoneyPanel({
   const toggle = (what: Open) => setOpen(open === what ? null : what);
   const steps: { key: Open; label: string; show: boolean }[] = [
     { key: 'receive', label: 'Receive money', show: receive },
+    {
+      key: 'discount',
+      label: 'Give a discount',
+      show: can('books.manage') && !m.cancelled && cents(m.openInvoices) > 0,
+    },
     { key: 'cost', label: 'Add a cost', show: manage },
     { key: 'share', label: 'Give a share', show: manage },
   ];
@@ -62,6 +67,22 @@ export function MoneyPanel({
             }
             hint="charged on top"
             amount={e.amount}
+          />
+        ))}
+        {m.discounts.map((d) => (
+          <Row
+            key={d.id}
+            label={
+              <Link
+                to={`/admin/accounting/invoices/${d.id}`}
+                className="underline underline-offset-4"
+              >
+                {d.label}
+              </Link>
+            }
+            hint="discount"
+            amount={d.amount}
+            minus
           />
         ))}
         {cents(m.keeps) > 0 && (
@@ -131,6 +152,9 @@ export function MoneyPanel({
       </div>
       {open === 'receive' && (
         <ReceiveForm money={m} requestKey={requestKey} done={done} />
+      )}
+      {open === 'discount' && (
+        <DiscountForm money={m} requestKey={requestKey} done={done} />
       )}
       {open === 'cost' && (
         <CostForm money={m} requestKey={requestKey} done={done} />
@@ -386,6 +410,41 @@ function ReceiveForm({ money: m, requestKey, done }: FormProps) {
             <option value="CASH">Cash</option>
             <option value="BANK">Money transfer</option>
           </SelectField>
+          <DayField />
+        </>
+      )}
+    </StepForm>
+  );
+}
+
+/** Taken off what they still owe: part of it, or all the rest. */
+function DiscountForm({ money: m, requestKey, done }: FormProps) {
+  return (
+    <StepForm
+      intent="money-discount"
+      requestKey={requestKey}
+      done={done}
+      submit="Give the discount"
+    >
+      {(errors) => (
+        <>
+          <Field
+            label="Take off (USD)"
+            name="amount"
+            inputMode="decimal"
+            required
+            defaultValue={m.openInvoices}
+            error={errors['amount']}
+            hint={`$${m.openInvoices} is still owed: all of it forgives the rest`}
+          />
+          <Field
+            label="Why"
+            name="reason"
+            required
+            defaultValue="Discount"
+            hint="Said on the credit note"
+            error={errors['reason']}
+          />
           <DayField />
         </>
       )}

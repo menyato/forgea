@@ -2,7 +2,9 @@ import { createHash } from 'node:crypto';
 import { BadRequestException, HttpException, Injectable } from '@nestjs/common';
 import type {
   CatalogAsset,
+  AdminProduct,
   CatalogFile,
+  CatalogProduct,
   CatalogImportReport,
   OptionGroupView,
 } from '@forgea/types';
@@ -11,6 +13,7 @@ import {
   SaveMaterialDto,
   SaveOptionGroupDto,
   SaveOptionValueDto,
+  SavePartDto,
   SaveFontDto,
   SaveProductDto,
   UpdateFontDto,
@@ -20,6 +23,7 @@ import { validate } from 'class-validator';
 import { CategoriesService } from '../categories/categories.service.js';
 import { UploadPurpose, UploadStatus } from '../generated/prisma/enums.js';
 import { MaterialsService } from '../materials/materials.service.js';
+import { PartsService } from '../parts/parts.service.js';
 import { ProductOptionsService } from '../product-options/product-options.service.js';
 import { ProductsService } from '../products/products.service.js';
 import { FontsService } from '../text-studio/fonts.service.js';
@@ -34,6 +38,7 @@ const KINDS = [
   'optionGroups',
   'optionValues',
   'fonts',
+  'parts',
   'products',
 ] as const;
 type Kind = (typeof KINDS)[number];
@@ -56,6 +61,7 @@ export class CatalogImporter {
     private readonly products: ProductsService,
     private readonly uploads: UploadsService,
     private readonly fonts: FontsService,
+    private readonly parts: PartsService,
   ) {}
 
   async import(
@@ -211,6 +217,24 @@ export class CatalogImporter {
       });
     }
 
+    // Parts: how many there are is this installation's own.
+    const parts = new Map((await this.parts.list()).map((x) => [x.name, x]));
+    for (const [i, x] of (catalog.parts ?? []).entries()) {
+      await at(`parts[${i}] "${x.name}"`, async () => {
+        const found = parts.get(x.name);
+        if (found && mode === 'add') return void report.skipped++;
+        const dto = await valid(SavePartDto, {
+          ...pick(x, ['name', 'unit', 'unitCost', 'note', 'active']),
+          ...(x.lowStock ? { lowStock: x.lowStock } : {}),
+        });
+        const saved = found
+          ? await this.parts.update(found.id, dto)
+          : await this.parts.create(dto);
+        parts.set(saved.name, saved);
+        count('parts', !!found);
+      });
+    }
+
     const groupId = (name: string) => {
       const g = groups.get(name);
       if (!g) throw new BadRequestException(`unknown option group "${name}"`);
@@ -244,7 +268,28 @@ export class CatalogImporter {
       };
     };
 
-    for (const [i, p] of catalog.products.entries()) {
+    // Products made of other products come after them.
+    const madeOfProducts = (p: CatalogProduct) =>
+      (p.components ?? []).some((c) => c.product) ? 1 : 0;
+    const ordered = [...catalog.products.entries()].sort(
+      ([, a], [, b]) => madeOfProducts(a) - madeOfProducts(b),
+    );
+    const component = async (
+      c: NonNullable<CatalogProduct['components']>[number],
+    ) => {
+      const part = c.part === undefined ? null : parts.get(c.part);
+      if (part) return { partId: part.id, quantity: c.quantity };
+      const product =
+        c.part === undefined && c.product !== undefined
+          ? await this.products.manageBySlug(c.product)
+          : null;
+      if (!product)
+        throw new BadRequestException(
+          `components: unknown ${c.part === undefined ? 'product' : 'part'} "${c.part ?? c.product}"`,
+        );
+      return { componentId: product.id, quantity: c.quantity };
+    };
+    for (const [i, p] of ordered) {
       await at(`products[${i}] "${p.slug}"`, async () => {
         const found = await this.products.manageBySlug(p.slug);
         if (found && mode === 'add') return void report.skipped++;
@@ -262,7 +307,25 @@ export class CatalogImporter {
             await this.asset(image, UploadPurpose.PRODUCT_IMAGE, actorId),
           );
         }
+        const printFiles = [];
+        for (const f of p.printFiles ?? [])
+          printFiles.push({
+            name: f.name,
+            key: await this.asset(f.file, UploadPurpose.PRODUCT_MODEL, actorId),
+          });
+        const components = [];
+        for (const c of p.components ?? []) components.push(await component(c));
+        // What the file doesn't carry (an older one, or made without its print files) stays
+        // as it is here: never wiped by an update.
+        const kept = keptFrom(found);
         const dto = await valid(SaveProductDto, {
+          ...kept,
+          ...(p.printed === undefined ? {} : { printed: p.printed }),
+          ...(p.printParts ? { printParts: p.printParts } : {}),
+          ...(p.components ? { components } : {}),
+          ...(p.extraCosts ? { extraCosts: p.extraCosts } : {}),
+          ...(p.priceLinesOff ? { priceLinesOff: p.priceLinesOff } : {}),
+          ...(p.printFiles ? { printFiles } : {}),
           ...pick(p, [
             'slug',
             'name',
@@ -290,6 +353,7 @@ export class CatalogImporter {
             colour: c.colour,
             hex: c.hex,
             grams: c.grams,
+            ...reelOf(found, c),
             ...(c.part ? { part: c.part } : {}),
             ...(c.part && c.startsAs ? { startsAs: c.startsAs } : {}),
           })),
@@ -310,6 +374,17 @@ export class CatalogImporter {
                   ]),
                   colourGroupId: groupId(p.text.colourGroup),
                   sizesMm: p.text.sizesMm ?? [],
+                  // Its shapes, logos and example text are this installation's own.
+                  ...(found?.text
+                    ? {
+                        shapes: found.text.shapes,
+                        logoIds: found.text.logoIds,
+                        ownLogo: found.text.ownLogo,
+                        ...(found.text.sample
+                          ? { sample: found.text.sample }
+                          : {}),
+                      }
+                    : {}),
                   ...(p.text.decor ? { decor: p.text.decor } : {}),
                   ...colourIds(p.text),
                 },
@@ -381,6 +456,7 @@ function parseCatalogFile(input: unknown): CatalogFile {
     'categories',
     'optionGroups',
     'fonts',
+    'parts',
     'products',
   ] as const) {
     if (file[list] !== undefined && !Array.isArray(file[list])) {
@@ -394,8 +470,36 @@ function parseCatalogFile(input: unknown): CatalogFile {
     categories: file.categories ?? [],
     optionGroups: file.optionGroups ?? [],
     fonts: file.fonts ?? [],
+    parts: file.parts ?? [],
     products: file.products ?? [],
   };
+}
+
+/** A product's own settings a catalog file may not carry, as they are. */
+function keptFrom(p: AdminProduct | null) {
+  if (!p) return {};
+  return {
+    printed: p.printed,
+    printParts: p.printParts,
+    components: p.components.map((c) => ({
+      ...(c.partId ? { partId: c.partId } : {}),
+      ...(c.componentId ? { componentId: c.componentId } : {}),
+      quantity: c.quantity,
+    })),
+    extraCosts: p.extraCosts,
+    priceLinesOff: p.priceLinesOff,
+    printFiles: p.printFiles.map((f) => ({ key: f.fileKey, name: f.name })),
+    slots: p.slots,
+  };
+}
+
+/** The filament a colour is printed from here, when it already has that colour. */
+function reelOf(
+  p: AdminProduct | null,
+  c: { colour: string; hex: string },
+): { stockItemId?: string } {
+  const had = p?.colours.find((x) => x.colour === c.colour && x.hex === c.hex);
+  return had?.stockItemId ? { stockItemId: had.stockItemId } : {};
 }
 
 function productOption(

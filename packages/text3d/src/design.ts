@@ -217,6 +217,8 @@ export interface TextDesign {
    * INITIAL_NAME: the name, moved over its initial.
    */
   logoPlace?: LogoPlace;
+  /** COUPLE: what the customer moved and sized (the rest stays as usual). */
+  couplePlaces?: CouplePlaces;
   /** STANDING_INITIAL and TROPHY: the items on its face, as the customer placed them. */
   items?: BoardItem[];
 }
@@ -233,6 +235,11 @@ export interface LogoPlace {
   /** How many times as wide as it is drawn (1 when not set). */
   stretch?: number;
 }
+
+/** A couple's pieces: the first name typed, the second, the heart and the line under them. */
+export const COUPLE_PIECES = ['first', 'second', 'heart', 'line'] as const;
+export type CouplePiece = (typeof COUPLE_PIECES)[number];
+export type CouplePlaces = Partial<Record<CouplePiece, LogoPlace>>;
 
 /** How much a text or logo may be widened or narrowed, its height kept. */
 export const STRETCH_LIMITS = { min: 0.4, max: 2.5 } as const;
@@ -584,6 +591,8 @@ export interface SlotChoice {
    * without a recorded face takes only the size, up to the owner's.
    */
   place?: SlotPlace;
+  /** Moved to the face another of the product's places is on (that place's id). */
+  face?: string;
 }
 
 export interface SlotPlace {
@@ -624,6 +633,7 @@ export function slotState(slot: DesignSlot, choice: SlotChoice | undefined) {
     colour: own.colour ?? slot.colour,
     logoColours: slot.kind === 'LOGO' ? own.logoColours : undefined,
     place: own.place,
+    face: own.face,
   };
 }
 

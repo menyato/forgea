@@ -189,6 +189,27 @@ export class ReceiveMoneyDto {
   extraLabel?: string;
 }
 
+/** An amount taken off a posted invoice: a discount, or the rest forgiven. */
+export class GiveDiscountDto {
+  @IsOptional()
+  @IsUUID()
+  requestKey?: string;
+
+  @Matches(MONEY, amount)
+  @Matches(/[1-9]/, some)
+  amount!: string;
+
+  /** Said on the credit note. */
+  @Trim()
+  @IsString()
+  @MinLength(2, { message: 'Say why, e.g. Friends and family' })
+  @MaxLength(80)
+  reason!: string;
+
+  @Matches(DAY, { message: 'Choose the day' })
+  date!: string;
+}
+
 export class SavePartDto {
   @Trim()
   @IsString()

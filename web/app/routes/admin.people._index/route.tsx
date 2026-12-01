@@ -119,6 +119,7 @@ export default function People({ loaderData }: Route.ComponentProps) {
           columns={COLUMNS}
           href={href}
           state={state}
+          remove="person"
           empty="No one yet. Add someone, or give a share on an order."
         />
       )}

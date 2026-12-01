@@ -38,8 +38,10 @@ const KIND_LABELS = {
   categories: 'categories',
   optionGroups: 'option groups',
   optionValues: 'option values',
+  fonts: 'fonts',
+  parts: 'parts',
   products: 'products',
-} as const;
+} as const satisfies Record<keyof CatalogImportReport['created'], string>;
 
 export default function Catalog() {
   const fetcher = useFetcher<ImportResult>();
@@ -53,7 +55,7 @@ export default function Catalog() {
     <>
       <AdminHeader
         title="Import & export"
-        intro="Move the whole catalog in one file: materials, categories, options with their price rules, and products with their 3D models and photos. Export here, then import on the other site. Orders, customers and stock never leave."
+        intro="Move the whole catalog in one file: materials, categories, options with their price rules, parts, and products with their 3D models, photos, prints and what they are made of. Export here, then import on the other site. Orders, customers and stock never leave."
       />
       <div className="grid gap-6 lg:grid-cols-2">
         <Panel title="Export">
@@ -75,6 +77,13 @@ export default function Catalog() {
               download
             >
               Personalised-text products only
+            </a>
+            <a
+              href="/admin/catalog-export?with=print-files"
+              className={buttonClass('secondary')}
+              download
+            >
+              With the sliced print files (large)
             </a>
           </div>
         </Panel>

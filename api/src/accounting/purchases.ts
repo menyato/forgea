@@ -37,6 +37,8 @@ export class Purchases {
       actorId: string;
       /** The order it was bought for, and the day it was paid (today unless given). */
       orderId?: string;
+      /** Another expense account than the purchases one (a subscription's). */
+      accountId?: string;
       date?: Date;
     },
   ): Promise<{ id: string; number: string }> {
@@ -48,7 +50,8 @@ export class Purchases {
         bankJournal: { select: { id: true, defaultAccountId: true } },
       },
     });
-    if (!settings.purchasesAccountId) {
+    const accountId = purchase.accountId ?? settings.purchasesAccountId;
+    if (!accountId) {
       throw new BadRequestException(
         'Purchases have no expense account yet (Accounting settings)',
       );
@@ -66,7 +69,7 @@ export class Purchases {
         orderId: purchase.orderId ?? null,
         lines: [
           {
-            accountId: settings.purchasesAccountId,
+            accountId,
             label: purchase.label,
             debit: purchase.amount,
           },

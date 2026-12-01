@@ -7,7 +7,13 @@ import type { Route } from './+types/route';
 export async function loader({ url, context }: Route.LoaderArgs) {
   const api = context.get(apiContext);
   // "?only=text": just the personalised-text products and what they use.
-  const only = url.searchParams.get('only') === 'text' ? '?only=text' : '';
+  // "?with=print-files": the sliced print files too (large).
+  const only =
+    url.searchParams.get('only') === 'text'
+      ? '?only=text'
+      : url.searchParams.get('with') === 'print-files'
+        ? '?with=print-files'
+        : '';
   const upstream = await api.file(`/catalog-transfer/export${only}`);
   if (!upstream.ok) {
     return new Response(await upstream.text(), { status: upstream.status });

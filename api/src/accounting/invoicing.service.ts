@@ -13,6 +13,7 @@ import type {
 } from '@forgea/types';
 import type {
   CreateInvoiceDto,
+  GiveDiscountDto,
   InvoiceDatesDto,
   InvoiceListQuery,
   ReceiveMoneyDto,
@@ -44,7 +45,19 @@ const withLines = {
       account: { select: { type: true } },
       asDebit: {
         include: {
-          creditLine: { select: { entry: { select: { type: true } } } },
+          creditLine: {
+            select: {
+              entry: {
+                select: {
+                  id: true,
+                  type: true,
+                  number: true,
+                  label: true,
+                  reversedEntryId: true,
+                },
+              },
+            },
+          },
         },
       },
       asCredit: true,
@@ -761,6 +774,148 @@ export class Invoicing {
     }));
   }
 
+  /**
+   * An amount taken off an order's open invoices after they were posted (a discount, the rest
+   * forgiven), newest first: a credit note for each, off the sales, matched with what is owed.
+   */
+  async discount(
+    orderId: string,
+    dto: GiveDiscountDto,
+    actorId: string,
+  ): Promise<void> {
+    const date = new Date(dto.date);
+    if (Number.isNaN(date.getTime()) || date > today())
+      throw new BadRequestException('A discount cannot be dated in the future');
+    const { order, settings, rate } = await this.context(orderId);
+    await this.prisma.$transaction(async (tx) => {
+      await lock(tx, `order:${orderId}`);
+      if (!(await claimRequestKey(tx, dto.requestKey, 'discount'))) return;
+      const rows = await tx.journalEntry.findMany({
+        where: {
+          orderId,
+          type: EntryType.INVOICE,
+          state: 'POSTED',
+          reversal: { is: null },
+        },
+        orderBy: { createdAt: 'desc' },
+        select: { id: true },
+      });
+      // Their payments one at a time too: one being recorded now comes first or waits.
+      for (const r of rows) await lock(tx, `invoice:${r.id}`);
+      let left = D(dto.amount);
+      for (const { id } of rows) {
+        const invoice = await tx.journalEntry.findUniqueOrThrow({
+          where: { id },
+          include: withLines,
+        });
+        const off = Prisma.Decimal.min(left, toInvoiceItem(invoice).residual);
+        if (off.lte(0)) continue;
+        left = left.minus(off);
+        const { base, tax } = splitTaxIncluded(off, rate);
+        const income =
+          invoice.lines.find(
+            (l) => l.account.type === AccountType.INCOME && l.credit.gt(0),
+          )?.accountId ?? settings.productIncomeAccountId;
+        const note = await this.ledger.post(
+          {
+            type: EntryType.CREDIT_NOTE,
+            invoiceKind: InvoiceKind.EXTRA,
+            journalId: invoice.journalId,
+            date,
+            label: dto.reason,
+            customerId: invoice.customerId,
+            orderId,
+            currencyCode: invoice.currencyCode,
+            exchangeRate: invoice.exchangeRate,
+            lines: [
+              {
+                accountId: settings.receivableAccountId,
+                label: `Off ${invoice.number}, ${order.orderNumber}`,
+                credit: off,
+                customerId: invoice.customerId,
+              },
+              { accountId: income, label: dto.reason, debit: base },
+              ...(settings.salesTax && tax.gt(0)
+                ? [
+                    {
+                      accountId: settings.salesTax.accountId,
+                      label: settings.salesTax.name,
+                      debit: tax,
+                      taxId: settings.salesTax.id,
+                    },
+                  ]
+                : []),
+            ],
+          },
+          actorId,
+          tx,
+        );
+        await this.match(invoice, note.id, settings.receivableAccountId, tx);
+      }
+      if (left.gt(0))
+        throw new BadRequestException(
+          `Only ${D(dto.amount).minus(left).toFixed(2)} is still owed on this order`,
+        );
+    });
+  }
+
+  /**
+   * An invoice reversed whole: what was taken off it before is put back, so only what was
+   * really paid is owed back.
+   */
+  private async undoDiscounts(
+    invoice: EntryRow,
+    noteId: string,
+    receivableAccountId: string,
+    actorId: string,
+    tx: Prisma.TransactionClient,
+  ): Promise<void> {
+    const credit = await tx.journalLine.findFirstOrThrow({
+      where: {
+        entryId: noteId,
+        accountId: receivableAccountId,
+        credit: { gt: 0 },
+      },
+    });
+    for (const d of toInvoiceItem(invoice).discounts) {
+      const given = await tx.journalEntry.findUniqueOrThrow({
+        where: { id: d.id },
+        include: { lines: true },
+      });
+      const label = `${given.number} put back: ${invoice.number} was credited`;
+      const back = await this.ledger.post(
+        {
+          type: EntryType.ENTRY,
+          journalId: given.journalId,
+          date: today(),
+          label,
+          customerId: given.customerId,
+          orderId: given.orderId,
+          currencyCode: given.currencyCode,
+          exchangeRate: given.exchangeRate,
+          lines: given.lines.map((l) => ({
+            accountId: l.accountId,
+            label,
+            debit: l.credit,
+            credit: l.debit,
+            customerId: l.customerId,
+            taxId: l.taxId,
+          })),
+        },
+        actorId,
+        tx,
+      );
+      const debit = await tx.journalLine.findFirstOrThrow({
+        where: {
+          entryId: back.id,
+          accountId: receivableAccountId,
+          debit: { gt: 0 },
+        },
+      });
+      await this.ledger.reconcile(debit.id, credit.id, tx);
+    }
+  }
+
   /** Reverses an invoice: the same lines the other way round, matched against it. */
   async creditNote(
     invoiceId: string,
@@ -834,6 +989,16 @@ export class Invoicing {
         tx,
       );
       await this.match(invoice, note.id, settings.receivableAccountId, tx);
+      await this.undoDiscounts(
+        await tx.journalEntry.findUniqueOrThrow({
+          where: { id: invoice.id },
+          include: withLines,
+        }),
+        note.id,
+        settings.receivableAccountId,
+        actorId,
+        tx,
+      );
       return note.id;
     });
     return this.invoice(id);
@@ -1118,6 +1283,23 @@ function toInvoiceItem(e: EntryRow): InvoiceListItem {
     total: total.toFixed(2),
     residual: residual.toFixed(2),
     creditedBy: e.reversal?.number ?? null,
+    discounts: isInvoice
+      ? receivable.flatMap((l) =>
+          l.asDebit.flatMap(({ amount, creditLine: { entry: n } }) =>
+            n.type === EntryType.CREDIT_NOTE && n.reversedEntryId === null
+              ? [
+                  {
+                    id: n.id,
+                    number: n.number ?? '',
+                    label: n.label,
+                    amount: amount.toFixed(2),
+                  },
+                ]
+              : [],
+          ),
+        )
+      : [],
+    isDiscount: !isInvoice && e.reversedEntryId === null,
     paymentState: isInvoice
       ? paymentState(total, residual, byCreditNoteOnly)
       : residual.gt(0)

@@ -111,6 +111,7 @@ export default function Parts({ loaderData }: Route.ComponentProps) {
           columns={COLUMNS}
           href={href}
           state={state}
+          remove="part"
           empty="No parts yet. Add the screws, magnets and boxes your products take."
         />
       )}

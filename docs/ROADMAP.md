@@ -223,3 +223,14 @@ of staging; enforcing the content security policy; Dependabot updates; order sea
 - **Prints in parts** and the shelf joined with Where it is.
 - **Showcase:** custom work shown to visitors (the client's picture, our model, the print, the
   story), the client's name hidden until allowed; studio-only products give their model only.
+
+## Phase 18 — Expenses and what was left
+
+- **Expenses:** subscriptions and fees by the week, month or year, what they come to, what is due,
+  each payment in the books.
+- **Discounts** on a posted invoice; parts and employees deleted when nothing uses them; a piece's
+  grams and cost as they really came out.
+- **Designing:** a couple's names, heart and line move and grow; text and logos move to another
+  face of the piece.
+- **Catalog file:** parts, components, prints, extra costs, and the print files when asked; an
+  update never wipes what the file doesn't carry.

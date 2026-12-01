@@ -1,3 +1,5 @@
+import type { PriceLine } from './custom-requests.js';
+import type { ProductPart } from './catalog.js';
 import type {
   OptionKind,
   ProfitKind,
@@ -20,7 +22,19 @@ export interface CatalogFile {
   optionGroups: CatalogOptionGroup[];
   /** Fonts for personalised text (optional in older files). */
   fonts?: CatalogFont[];
+  /** Parts bought, not printed (optional in older files). Their stock is never in the file. */
+  parts?: CatalogPart[];
   products: CatalogProduct[];
+}
+
+/** A part products are made of. Matched by name. */
+export interface CatalogPart {
+  name: string;
+  unit: string;
+  unitCost: string;
+  lowStock: string | null;
+  note: string;
+  active: boolean;
 }
 
 /** A font customers write in, its file inside the catalog. Matched by name. */
@@ -139,6 +153,17 @@ export interface CatalogProduct {
   }[];
   /** The option group customers recolour named parts from (by name). */
   partColourGroup?: string | null;
+  /** Printed here; false: bought or put together (absent in older files: true). */
+  printed?: boolean;
+  /** The prints one piece is made in (absent: kept, or none). */
+  printParts?: ProductPart[];
+  /** What one piece is made of: a part (by name) or another product (by slug). */
+  components?: { part?: string; product?: string; quantity: string }[];
+  /** What else one piece costs, and the price lines it leaves out. */
+  extraCosts?: { label: string; amount: string }[];
+  priceLinesOff?: PriceLine[];
+  /** Its sliced print files, only when the file was made with them. */
+  printFiles?: { name: string; file: CatalogAsset }[];
   /** The printed size grams and printHours are for (optional in older files). */
   size?: { x: string; y: string; z: string } | null;
   /** The real sizes it is sold in (optional in older files). */
@@ -159,6 +184,7 @@ export interface CatalogImportReport {
     | 'optionGroups'
     | 'optionValues'
     | 'fonts'
+    | 'parts'
     | 'products',
     number
   >;
@@ -168,6 +194,7 @@ export interface CatalogImportReport {
     | 'optionGroups'
     | 'optionValues'
     | 'fonts'
+    | 'parts'
     | 'products',
     number
   >;

@@ -24,6 +24,7 @@ model Account {
   active    Boolean     @default(true)
   createdAt DateTime    @default(now()) @db.Timestamptz(3)
 
+  expenses        Expense[]
   lines           JournalLine[]
   journals        Journal[]
   taxes           Tax[]
@@ -135,6 +136,7 @@ model JournalEntry {
 
   stockMovements StockMovement[]
   partMovements  PartMovement[]
+  expensePayment ExpensePayment?
   paidShare      OrderShare?
   orderCost      OrderCost?
 

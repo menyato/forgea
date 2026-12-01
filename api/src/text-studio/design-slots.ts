@@ -1,6 +1,11 @@
 import { BadRequestException, Injectable } from '@nestjs/common';
 import { estimatePrint } from '@forgea/pricing';
-import type { DesignSlot, SlotChoice } from '@forgea/text3d';
+import type {
+  DesignSlot,
+  SlotChoice,
+  SlotPlace,
+  SlotPlacement,
+} from '@forgea/text3d';
 import { MAX_FACE_POINTS } from '@forgea/text3d/design';
 import type { ProductSlotsOffer, SlotSummary } from '@forgea/types';
 import type { DesignSlotDto, SlotChoiceDto } from '@forgea/validation';
@@ -32,6 +37,8 @@ export interface MeasuredSlotsResult {
   /** Grams per colour (option value id), for stock. */
   colours: { id: string; grams: string }[];
   summary: SlotSummary[];
+  /** Where each was made: settled on its face, or moved to another. */
+  made: Record<string, { placement: SlotPlacement; place?: SlotPlace }>;
 }
 
 /**
@@ -55,7 +62,18 @@ export function orderedSlots(
     : [];
   return m.summary.flatMap((summary) => {
     const slot = slots.find((s) => s.id === summary.slotId);
-    return slot ? [{ slot, choice: m.choices[slot.id] ?? {}, summary }] : [];
+    if (!slot) return [];
+    // As made, so it prints there without the places around it.
+    const { face: _face, ...choice } = m.choices[slot.id] ?? {};
+    void _face;
+    const { placement = slot.placement, place } = m.made[slot.id] ?? {};
+    return [
+      {
+        slot: { ...slot, placement },
+        choice: { ...choice, ...(place ? { place } : {}) },
+        summary,
+      },
+    ];
   });
 }
 
@@ -288,6 +306,12 @@ export class DesignSlots {
       choices,
       grams: print.grams,
       printHours: print.printHours,
+      made: Object.fromEntries(
+        measured.slots.map((s) => [
+          s.slotId,
+          { placement: s.placement, ...(s.place ? { place: s.place } : {}) },
+        ]),
+      ),
       colours: [...byColour].map(([id, g]) => ({ id, grams: g.toFixed(1) })),
       summary: [...new Set(measured.slots.map((m) => m.slotId))].map(
         (slotId): SlotSummary => {
@@ -395,7 +419,13 @@ export class DesignSlots {
             `${slot.label}: choose one of the colours offered`,
           );
       }
+      if (
+        c.face !== undefined &&
+        !slots.some((s) => s.id === c.face && s.placement.face)
+      )
+        throw new BadRequestException('This product changed: reload the page');
       out[slot.id] = {
+        ...(c.face !== undefined && c.face !== slot.id ? { face: c.face } : {}),
         ...(c.text !== undefined && slot.kind === 'TEXT'
           ? { text: c.text.trim() }
           : {}),

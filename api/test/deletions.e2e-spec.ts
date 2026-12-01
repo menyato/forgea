@@ -215,6 +215,27 @@ describe('Deleting records, refused while history uses them (e2e)', () => {
       data: { name: `Spare ${tag()}`, watts: 100 },
     });
     await del(`/printers/${printer.id}`).expect(204);
+    // A part and someone with no history go; one that moved stays.
+    const part = await prisma.part.create({ data: { name: `Nut ${tag()}` } });
+    await del(`/parts/${part.id}`).expect(204);
+    const screw = await prisma.part.create({
+      data: {
+        name: `Screw ${tag()}`,
+        movements: {
+          create: { kind: 'RECEIVED', quantity: 5, unitCost: 0.1 },
+        },
+      },
+    });
+    expect((await del(`/parts/${screw.id}`).expect(409)).body.message).toMatch(
+      /1 movements in and out/,
+    );
+    const person = await prisma.person.create({
+      data: { name: `Helper ${tag()}` },
+    });
+    expect(
+      (await ask(`/people/${person.id}/deletion`).expect(200)).body,
+    ).toMatchObject({ deletable: true, name: person.name });
+    await del(`/people/${person.id}`).expect(204);
 
     const designer = await signedInAs(app, Role.DESIGNER);
     const customer = await signedInAs(app, Role.CUSTOMER);

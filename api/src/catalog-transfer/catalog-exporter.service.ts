@@ -3,11 +3,12 @@ import {
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
-import type { CatalogAsset, CatalogFile } from '@forgea/types';
+import type { CatalogAsset, CatalogFile, ProductPart } from '@forgea/types';
 import { CategoriesService } from '../categories/categories.service.js';
 import { MaterialsService } from '../materials/materials.service.js';
 import { ProductOptionsService } from '../product-options/product-options.service.js';
-import { profitOf } from '../products/product-configurator.js';
+import { PartsService } from '../parts/parts.service.js';
+import { priceLinesOffOf, profitOf } from '../products/product-configurator.js';
 import { ProductsRepository } from '../products/products.repository.js';
 import { FontsService } from '../text-studio/fonts.service.js';
 import { UploadsService } from '../uploads/uploads.service.js';
@@ -26,13 +27,15 @@ export class CatalogExporter {
     private readonly products: ProductsRepository,
     private readonly uploads: UploadsService,
     private readonly fonts: FontsService,
+    private readonly parts: PartsService,
   ) {}
 
   /**
    * The whole catalog, or (`textOnly`) just the personalised-text products and what they use:
    * their categories, option groups, materials and the fonts — to start a shop with them.
+   * `withPrintFiles`: the products' sliced print files too (large).
    */
-  async export(textOnly = false): Promise<CatalogFile> {
+  async export(textOnly = false, withPrintFiles = false): Promise<CatalogFile> {
     const [allMaterials, allCategories, allGroups, allProducts] =
       await Promise.all([
         this.materials.list(),
@@ -122,6 +125,18 @@ export class CatalogExporter {
           file: await this.asset(f.fileKey, `font ${f.name}`),
         })),
       ),
+      ...(textOnly
+        ? {}
+        : {
+            parts: (await this.parts.list()).map((x) => ({
+              name: x.name,
+              unit: x.unit,
+              unitCost: x.unitCost,
+              lowStock: x.lowStock,
+              note: x.note,
+              active: x.active,
+            })),
+          }),
       products: await Promise.all(
         products.map(async (p) => ({
           slug: p.slug,
@@ -200,6 +215,30 @@ export class CatalogExporter {
                   z: p.sizeZcm.toString(),
                 }
               : null,
+          printed: p.printed,
+          printParts: p.printParts as unknown as ProductPart[],
+          components: textOnly
+            ? []
+            : p.components.map((c) => ({
+                ...(c.part ? { part: c.part.name } : {}),
+                ...(c.component ? { product: c.component.slug } : {}),
+                quantity: c.quantity.toString(),
+              })),
+          extraCosts: p.extraCosts.map((e) => ({
+            label: e.label,
+            amount: e.amount.toFixed(2),
+          })),
+          priceLinesOff: priceLinesOffOf(p),
+          ...(withPrintFiles
+            ? {
+                printFiles: await Promise.all(
+                  p.printFiles.map(async (f) => ({
+                    name: f.name,
+                    file: await this.asset(f.fileKey, p.slug),
+                  })),
+                ),
+              }
+            : {}),
           sizes: p.sizes.map((s) => ({
             label: s.label,
             size: {

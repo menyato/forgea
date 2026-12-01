@@ -152,6 +152,9 @@ export function InvoiceSheet({ p, paper }: SheetProps<PrintInvoice>) {
                   muted: true,
                 }))
               : []),
+            ...(Number(d.discount) > 0
+              ? [{ label: w('discount'), amount: `− ${usd(d.discount)}` }]
+              : []),
             ...(Number(d.paid) > 0 && !credit
               ? [{ label: w('paid'), amount: `− ${usd(d.paid)}` }]
               : []),

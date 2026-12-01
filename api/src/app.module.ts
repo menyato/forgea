@@ -47,6 +47,7 @@ import { TextStudioModule } from './text-studio/text-studio.module.js';
 import { DeletionsModule } from './deletions/deletions.module.js';
 import { InsightsModule } from './insights/insights.module.js';
 import { PartsModule } from './parts/parts.module.js';
+import { ExpensesModule } from './expenses/expenses.module.js';
 import { PeopleModule } from './people/people.module.js';
 import { OffersModule } from './offers/offers.module.js';
 import { ShowcaseModule } from './showcase/showcase.module.js';
@@ -93,6 +94,7 @@ import { DocumentsModule } from './documents/documents.module.js';
     DeletionsModule,
     OffersModule,
     PartsModule,
+    ExpensesModule,
     PeopleModule,
     ShowcaseModule,
     DocumentsModule,

@@ -289,6 +289,19 @@ test("a baby's big initial with the name and flowers; two names and a heart", as
   });
   await page.getByLabel(/Second name/).fill('Ali');
   await expect(price(page)).toBeVisible({ timeout: 15_000 });
+  // The heart and the names move and grow, each alone.
+  await page
+    .getByRole('radiogroup', { name: 'What to move' })
+    .getByText('Heart')
+    .click();
+  const heart = page.getByRole('application', { name: /^Heart: drag/ });
+  await heart.focus();
+  await page.keyboard.press('ArrowUp');
+  await page.keyboard.press('+');
+  await expect(
+    page.getByRole('button', { name: /back/i }).first(),
+  ).toBeVisible();
+  await expect(price(page)).toBeVisible({ timeout: 15_000 });
   await page.getByRole('button', { name: 'Add to cart' }).click();
   await expect(page.getByText('In your cart.')).toBeVisible({
     timeout: 15_000,

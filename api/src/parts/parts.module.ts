@@ -11,6 +11,6 @@ import { PartsService } from './parts.service.js';
   controllers: [PartsController],
   providers: [PartsService, PartsRepository],
   // Orders take their parts when they go into production; an order's own costs take some too.
-  exports: [PartsRepository],
+  exports: [PartsRepository, PartsService],
 })
 export class PartsModule {}

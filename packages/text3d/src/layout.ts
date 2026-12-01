@@ -3,6 +3,7 @@ import { difference, grown, union } from './clip.js';
 import {
   BOARD_STYLES,
   coupleNames,
+  type CouplePiece,
   isArabic,
   lettersOf,
   type LogoShape,
@@ -43,12 +44,16 @@ export interface Layout {
    * name across it.
    */
   logo?: MovableLogo;
+  /** A couple's names, heart and line, each the customer's to move. */
+  couple?: Partial<Record<CouplePiece, MovableLogo>>;
 }
 
 /** A keychain's logo on its plate (or a name on its big initial), flat (mm, as the parts are). */
 export interface MovableLogo {
   plate: Region[];
   name: Region[];
+  /** What else is there by colour, when it has more than the name's. */
+  around?: { colour: string; regions: Region[] }[];
   /** Drawn around 0, 0 at its size, by colour. */
   shape: { colour: string; regions: Region[] }[];
   at: { x: number; y: number };
@@ -67,6 +72,9 @@ interface Placed {
   gap?: number;
   /** The customer may move it: where its centre is, usually is, and may be. */
   movable?: {
+    /** Which of a couple's pieces, and whether the customer moved it. */
+    piece?: CouplePiece;
+    moved?: boolean;
     at: { x: number; y: number };
     usual: { x: number; y: number };
     room: Region[];
@@ -161,6 +169,7 @@ function layoutAt(
   const base = design.baseColour ?? design.textColour;
   const parts: Part[] = [];
   let logo: MovableLogo | undefined;
+  const couplePieces: Layout['couple'] = {};
   for (const piece of scaled) {
     // A big initial holds its name and decorations itself: no bar along the baseline.
     let backing =
@@ -168,12 +177,14 @@ function layoutAt(
       design.shape &&
       design.shape !== 'OUTLINE'
         ? shapedPlate(piece, margin, design.shape)
-        : backingOf(
-            // A moved logo leaves the bar along the name alone.
-            design.logoPlace && face?.logo ? piece.slice(0, 1) : piece,
-            margin,
-            settings.style !== 'INITIAL_NAME',
-          );
+        : settings.style === 'COUPLE'
+          ? coupleBacking(piece, margin, h)
+          : backingOf(
+              // A moved logo leaves the bar along the name alone.
+              design.logoPlace && face?.logo ? piece.slice(0, 1) : piece,
+              margin,
+              settings.style !== 'INITIAL_NAME',
+            );
     if (design.logoPlace && face?.logo) {
       // Wherever the logo was moved, its backing is one piece with the name's.
       backing = union([
@@ -212,7 +223,29 @@ function layoutAt(
         unit: h,
       };
     }
-    const name = piece.find((p) => p.movable);
+    for (const p of piece) {
+      if (!p.movable?.piece) continue;
+      const { at, usual, room } = p.movable;
+      const here = (c: { x: number; y: number }) => ({
+        x: c.x - raw.minX,
+        y: c.y - raw.minY,
+      });
+      const centre = here(at);
+      const rest = piece.filter((q) => q !== p);
+      couplePieces[p.movable.piece] = {
+        plate: backing,
+        name: rest.flatMap((q) => q.regions),
+        around: rest.map(({ colour, regions }) => ({ colour, regions })),
+        shape: [
+          { colour: p.colour, regions: moved(p.regions, -centre.x, -centre.y) },
+        ],
+        at: centre,
+        usual: here(usual),
+        room: moved(room, -raw.minX, -raw.minY),
+        unit: h,
+      };
+    }
+    const name = piece.find((p) => p.movable && !p.movable.piece);
     if (name?.movable) {
       const centre = {
         x: name.movable.at.x - raw.minX,
@@ -282,6 +315,7 @@ function layoutAt(
     parts: merged,
     size: { x: b.maxX - b.minX, y: b.maxY - b.minY, z: zMax - zMin },
     ...(logo ? { logo } : {}),
+    ...(settings.style === 'COUPLE' ? { couple: couplePieces } : {}),
   };
 }
 
@@ -605,28 +639,43 @@ function nearestOnOutline(regions: readonly Region[], to: Point): Point {
 
 /**
  * Two names (typed "Sara & Ali") on one baseline with a heart between them in the accent
- * colour. Arabic reads right to left: the first name on the right.
+ * colour. Arabic reads right to left: the first name on the right. Each may be moved, sized
+ * and stretched by the customer; the rest stays where it is.
  */
 function couple(fonts: FontSet, design: TextDesign, h: number): Placed[] {
   const [one, two] = coupleNames(design.text).map((n) =>
     run(fonts, design.fontId, n, h, design.textColour),
   ) as [Placed, Placed];
-  const [left, right] = isArabic(design.text) ? [two, one] : [one, two];
+  const rtl = isArabic(design.text);
+  const [left, right] = rtl ? [two, one] : [one, two];
   const size = h * 1.15;
   const space = h * 0.22;
   const lb = boundsOf(left.regions)!;
   const rb = boundsOf(right.regions)!;
-  const pieces: Placed[] = [
-    { ...left, regions: moved(left.regions, -size / 2 - space - lb.maxX, 0) },
-    { ...right, regions: moved(right.regions, size / 2 + space - rb.minX, 0) },
-    {
-      colour: design.accentColour ?? design.textColour,
-      regions: moved(motif('HEART', size), 0, h * 0.5),
-      gap: Math.max(0.6, h * 0.025),
-    },
+  const gap = Math.max(0.6, h * 0.025);
+  const pieces: [CouplePiece, Placed][] = [
+    [
+      rtl ? 'second' : 'first',
+      { ...left, regions: moved(left.regions, -size / 2 - space - lb.maxX, 0) },
+    ],
+    [
+      rtl ? 'first' : 'second',
+      {
+        ...right,
+        regions: moved(right.regions, size / 2 + space - rb.minX, 0),
+      },
+    ],
+    [
+      'heart',
+      {
+        colour: design.accentColour ?? design.textColour,
+        regions: moved(motif('HEART', size), 0, h * 0.5),
+        gap,
+      },
+    ],
   ];
   // The extra line (a wedding date) under the names, centred under the heart.
-  const all = boundsOf(pieces.flatMap((p) => p.regions))!;
+  const all = boundsOf(pieces.flatMap(([, p]) => p.regions))!;
   const line = subtitleLine(
     fonts,
     design,
@@ -634,11 +683,68 @@ function couple(fonts: FontSet, design: TextDesign, h: number): Placed[] {
     (all.maxX - all.minX) * 0.8,
   );
   if (line)
-    pieces.push({
-      ...line,
-      regions: moved(line.regions, 0, all.minY - h * 0.25),
-    });
-  return pieces;
+    pieces.push([
+      'line',
+      { ...line, regions: moved(line.regions, 0, all.minY - h * 0.25) },
+    ]);
+  // Anywhere around the piece as usual, a letter's height past it.
+  const whole = boundsOf(pieces.flatMap(([, p]) => p.regions))!;
+  const room: Region[] = [
+    {
+      outer: rectangle(
+        (whole.minX + whole.maxX) / 2,
+        (whole.minY + whole.maxY) / 2,
+        whole.maxX - whole.minX + 2 * h,
+        whole.maxY - whole.minY + 2 * h,
+      ),
+      holes: [],
+    },
+  ];
+  return pieces.map(([piece, p]): Placed => {
+    const b = boundsOf(p.regions);
+    if (!b) return p;
+    const usual = { x: (b.minX + b.maxX) / 2, y: (b.minY + b.maxY) / 2 };
+    const place = design.couplePlaces?.[piece];
+    if (!place) return { ...p, movable: { piece, at: usual, usual, room } };
+    const [x, y] = nearestIn(
+      [usual.x + place.x * h, usual.y + place.y * h],
+      room,
+    )!;
+    const stretch = place.stretch ?? 1;
+    return {
+      ...p,
+      gap,
+      regions: mapRegions(p.regions, ([px, py]) => [
+        (px - usual.x) * place.scale * stretch + x,
+        (py - usual.y) * place.scale + y,
+      ]),
+      movable: { piece, moved: true, at: { x, y }, usual, room },
+    };
+  });
+}
+
+/**
+ * A couple's backing: the usual bar along what stayed, a bar of its own along each moved name,
+ * and one piece wherever they went.
+ */
+function coupleBacking(piece: Placed[], margin: number, h: number): Region[] {
+  const still = piece.filter((p) => !p.movable?.moved);
+  if (still.length === piece.length) return backingOf(piece, margin, true);
+  const backing = union([
+    ...(still.length ? backingOf(still, margin, true) : []),
+    ...piece
+      .filter((p) => p.movable?.moved)
+      .flatMap((p) => backingOf([p], margin, p.movable?.piece !== 'heart')),
+  ]);
+  const close = Math.max(1.5, h * 0.2);
+  const closed = union([...backing, ...grown(grown(backing, close), -close)]);
+  return joinedTo(
+    closed,
+    [...closed].sort(
+      (a, b) => Math.abs(signedArea(b.outer)) - Math.abs(signedArea(a.outer)),
+    )[0],
+    Math.max(2.5, h * 0.15),
+  );
 }
 
 /** Single letters in a row, each its own piece (its own backing), in its font and colour. */

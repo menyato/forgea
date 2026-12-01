@@ -124,6 +124,7 @@ describe('Catalog transfer (e2e)', () => {
       optionGroups: 1,
       optionValues: 2,
       fonts: 0,
+      parts: 0,
       products: 1,
     });
     const product = await http()
@@ -231,6 +232,116 @@ describe('Catalog transfer (e2e)', () => {
     // Re-importing the export into the same catalog changes nothing.
     const back = await upload(admin.cookie, exported).expect(200);
     expect(Object.values(back.body.created).every((n) => n === 0)).toBe(true);
+  });
+});
+
+describe('Catalog transfer of parts and prints (e2e)', () => {
+  let app: NestExpressApplication;
+  const http = () => request(app.getHttpServer());
+  beforeAll(async () => {
+    app = await createApp();
+  });
+  afterAll(() => app.close());
+
+  it('carries parts, what products are made of and their prints; an older file wipes nothing', async () => {
+    const tag = randomUUID().slice(0, 6);
+    const admin = await signedInAs(app, Role.ADMIN);
+    const upload = (file: unknown, mode = 'update') =>
+      http()
+        .post(`/catalog-transfer/import?mode=${mode}`)
+        .set(CSRF)
+        .set('Cookie', admin.cookie)
+        .attach('file', Buffer.from(JSON.stringify(file)), 'catalog.json');
+    const file = catalog(tag);
+    const [vase] = file.products;
+    // Made of another product (listed first) and of screws.
+    file.products = [
+      {
+        ...vase!,
+        slug: `set-${tag}`,
+        name: 'Vase set',
+        printed: true,
+        printParts: [
+          { name: 'Base', grams: '50', printHours: '3', colours: [] },
+          { name: 'Lid', grams: '30', printHours: '2', colours: [] },
+        ],
+        components: [
+          { part: `Screw ${tag}`, quantity: '4' },
+          { product: vase!.slug, quantity: '1' },
+        ],
+        extraCosts: [{ label: 'Ribbon', amount: '0.30' }],
+        priceLinesOff: ['packaging'],
+      },
+      vase!,
+    ];
+    file.parts = [
+      {
+        name: `Screw ${tag}`,
+        unit: 'piece',
+        unitCost: '0.05',
+        lowStock: '10',
+        note: 'M3',
+        active: true,
+      },
+    ];
+    const first = await upload(file).expect(200);
+    expect(first.body.created).toMatchObject({ parts: 1, products: 2 });
+    const exported = (
+      await http()
+        .get('/catalog-transfer/export?with=print-files')
+        .set('Cookie', admin.cookie)
+        .expect(200)
+    ).body as CatalogFile;
+    const of = (f: CatalogFile) =>
+      f.products.find((p) => p.slug === `set-${tag}`)!;
+    const set = of(exported);
+    expect(set).toMatchObject({
+      printed: true,
+      printParts: [{ name: 'Base' }, { name: 'Lid' }],
+      extraCosts: [{ label: 'Ribbon', amount: '0.30' }],
+      priceLinesOff: ['packaging'],
+      printFiles: [],
+    });
+    expect(set.components).toEqual(
+      expect.arrayContaining([
+        { part: `Screw ${tag}`, quantity: '4' },
+        { product: vase!.slug, quantity: '1' },
+      ]),
+    );
+    expect(exported.parts).toContainEqual(file.parts[0]);
+    // An older file of it: renamed, nothing else lost.
+    const older = structuredClone(file);
+    delete older.parts;
+    for (const p of older.products) {
+      delete p.printParts;
+      delete p.components;
+      delete p.extraCosts;
+      delete p.priceLinesOff;
+      delete p.printed;
+    }
+    of(older).name = 'Vase set, renamed';
+    await upload(older).expect(200);
+    const after = of(
+      (
+        await http()
+          .get('/catalog-transfer/export')
+          .set('Cookie', admin.cookie)
+          .expect(200)
+      ).body as CatalogFile,
+    );
+    expect(after).toMatchObject({
+      name: 'Vase set, renamed',
+      printParts: set.printParts,
+      components: set.components,
+      extraCosts: set.extraCosts,
+      priceLinesOff: set.priceLinesOff,
+    });
+    expect(after.printFiles).toBeUndefined();
+    const unknown = structuredClone(file);
+    of(unknown).components = [{ part: 'Nothing', quantity: '1' }];
+    expect((await upload(unknown).expect(400)).body.message).toMatch(
+      /unknown part "Nothing"/,
+    );
   });
 });
 

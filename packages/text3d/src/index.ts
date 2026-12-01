@@ -14,7 +14,7 @@ import {
   textProblem,
 } from './design.js';
 import { partGeometry, volumeMm3 } from './geometry.js';
-import { layoutDesign, type MovableLogo } from './layout.js';
+import { type Layout, layoutDesign, type MovableLogo } from './layout.js';
 import type { FontSet } from './shaper.js';
 
 export * from './design.js';
@@ -28,7 +28,7 @@ export {
   type MovableSlot,
 } from './slots.js';
 export { boardLayout, boardShapes, type BoardShapes } from './board.js';
-export type { MovableLogo } from './layout.js';
+export type { Layout, MovableLogo } from './layout.js';
 export { faceAround, inFrontAround } from './face.js';
 export { logoFromSvg, logoRegionsFromSvg, MAX_LOGO_POINTS } from './svg.js';
 export type { Region } from './outline.js';
@@ -41,6 +41,7 @@ export interface BuiltDesign {
   size: { x: number; y: number; z: number };
   /** A keychain's logo, or a big initial's name: ready to be dragged and sized. */
   logo?: MovableLogo;
+  couple?: Layout['couple'];
 }
 
 /**
@@ -133,5 +134,6 @@ export function buildDesign(
     }),
     size: layout.size,
     ...(layout.logo ? { logo: layout.logo } : {}),
+    ...(layout.couple ? { couple: layout.couple } : {}),
   };
 }

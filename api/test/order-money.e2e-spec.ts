@@ -193,6 +193,69 @@ describe('Order money, people and parts (e2e)', () => {
     expect(printed.document.lines[0]!.name).toBe('Delivered by us');
   });
 
+  it('takes a discount off a posted invoice, or forgives the rest; a credit note puts it back', async () => {
+    const o = await place();
+    const total = Number(o.total);
+    const give = (amount: string, requestKey = randomUUID()) =>
+      me().post(`/orders/${o.id}/discount`, {
+        amount,
+        reason: 'Friends',
+        date: day,
+        requestKey,
+      });
+    await give((total + 1).toFixed(2)).expect(400);
+    const key = randomUUID();
+    for (let i = 0; i < 2; i++) await give('5.00', key).expect(204);
+    let m = await money(o.id);
+    expect(m.discounts).toMatchObject([{ label: 'Friends', amount: '5.00' }]);
+    expect(m).toMatchObject({
+      received: '0.00',
+      owed: (total - 5).toFixed(2),
+      openInvoices: (total - 5).toFixed(2),
+      left: (total - 5).toFixed(2),
+    });
+    await me()
+      .post(`/orders/${o.id}/receive`, {
+        requestKey: randomUUID(),
+        amount: '10.00',
+        method: 'CASH',
+        date: day,
+      })
+      .expect(204);
+    // The rest forgiven: nothing owed, 10 really paid.
+    await give((total - 15).toFixed(2)).expect(204);
+    m = await money(o.id);
+    expect(m).toMatchObject({ received: '10.00', owed: '0.00', left: '10.00' });
+    const order = (await me().get(`/orders/${o.id}`).expect(200))
+      .body as StaffOrder;
+    const invoices = order.invoices as InvoiceListItem[];
+    const invoice = invoices.find((i) => i.type === 'INVOICE')!;
+    expect(invoice).toMatchObject({ residual: '0.00', paymentState: 'paid' });
+    expect(invoices.filter((i) => i.isDiscount)).toHaveLength(2);
+    const printed = (
+      await me().get(`/documents/invoices/${invoice.id}`).expect(200)
+    ).body as Printable<PrintInvoice>;
+    expect(printed.document).toMatchObject({
+      discount: (total - 10).toFixed(2),
+      paid: '10.00',
+      balance: '0.00',
+    });
+    // Credited whole: only the 10 they paid is owed back.
+    const note = (
+      await me()
+        .post(`/accounting/invoices/${invoice.id}/credit-note`)
+        .expect(201)
+    ).body as InvoiceListItem;
+    expect(note).toMatchObject({ isDiscount: false, residual: '10.00' });
+    await as(staff.cookie)
+      .post(`/orders/${o.id}/discount`, {
+        amount: '1.00',
+        reason: 'No',
+        date: day,
+      })
+      .expect(403);
+  });
+
   it('is for whoever may: the team by permission, never a customer; nothing on a cancelled order', async () => {
     const o = await place(false);
     const customer = await signedInCustomer(app);

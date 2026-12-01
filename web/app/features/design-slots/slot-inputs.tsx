@@ -197,6 +197,18 @@ export function SlotInputs({
               colours={offer.colours}
               moved={choices[s.id]?.place !== undefined}
               onPlace={(place) => set(s.id, { place })}
+              onFace={(face) => {
+                const {
+                  place: _moved,
+                  face: _was,
+                  ...rest
+                } = choices[s.id] ?? {};
+                void [_moved, _was];
+                onChange({
+                  ...choices,
+                  [s.id]: face === s.id ? rest : { ...rest, face },
+                });
+              }}
               onReset={() => {
                 const { place: _moved, ...rest } = choices[s.id] ?? {};
                 void _moved;
@@ -250,6 +262,7 @@ function SlotPlaced({
   colours,
   moved,
   onPlace,
+  onFace,
   onReset,
 }: {
   field: string;
@@ -259,6 +272,8 @@ function SlotPlaced({
   colours: ProductSlotsOffer['colours'];
   moved: boolean;
   onPlace: (place: NonNullable<SlotChoice['place']>) => void;
+  /** Moved to another face (the place whose face it is; its own id: back home). */
+  onFace: (face: string) => void;
   onReset: () => void;
 }) {
   if (!m) return null;
@@ -267,37 +282,58 @@ function SlotPlaced({
   const painted = (parts: MovableSlot['shape']) =>
     parts.map((p) => ({ hex: hex(p.colour), regions: p.regions }));
   return (
-    <PlaceLogo
-      id={field}
-      label={label}
-      what={what}
-      piece={m}
-      place={{ hex: undefined, regions: m.face }}
-      around={[
-        // What stands in front of it: seen, and kept clear of.
-        ...(m.blocked.length
-          ? [{ hex: 'var(--forgea-color-border)', regions: m.blocked }]
-          : []),
-        ...painted(m.others),
-      ]}
-      shape={painted(m.shape)}
-      at={m.at}
-      room={m.room}
-      reach={m.reach}
-      half={m.half}
-      stays={
-        m.blocked.length
-          ? 'It stays on its place, clear of the parts in front of it (grey); in a tight spot it is made smaller.'
-          : 'It stays inside its place.'
-      }
-      size={m.at.size}
-      stretch={m.at.stretch}
-      min={SLOT_LIMITS.minHeightMm}
-      max={m.maxSize}
-      moved={moved}
-      onPlace={onPlace}
-      onReset={onReset}
-    />
+    <>
+      {m.faces.length > 1 && (
+        <label className="grid gap-1 text-sm">
+          <span className="text-text-muted">Which side it is on</span>
+          <select
+            id={`${field}-face`}
+            name={`${field}-face`}
+            autoComplete="off"
+            value={m.onFace}
+            onChange={(e) => onFace(e.currentTarget.value)}
+            className="rounded-md border border-border bg-surface px-3 py-2"
+          >
+            {m.faces.map((f) => (
+              <option key={f.id} value={f.id}>
+                {f.id === m.slotId ? 'Its own place' : `With “${f.label}”`}
+              </option>
+            ))}
+          </select>
+        </label>
+      )}
+      <PlaceLogo
+        id={field}
+        label={label}
+        what={what}
+        piece={m}
+        place={{ hex: undefined, regions: m.face }}
+        around={[
+          // What stands in front of it: seen, and kept clear of.
+          ...(m.blocked.length
+            ? [{ hex: 'var(--forgea-color-border)', regions: m.blocked }]
+            : []),
+          ...painted(m.others),
+        ]}
+        shape={painted(m.shape)}
+        at={m.at}
+        room={m.room}
+        reach={m.reach}
+        half={m.half}
+        stays={
+          m.blocked.length
+            ? 'It stays on its place, clear of the parts in front of it (grey); in a tight spot it is made smaller.'
+            : 'It stays inside its place.'
+        }
+        size={m.at.size}
+        stretch={m.at.stretch}
+        min={SLOT_LIMITS.minHeightMm}
+        max={m.maxSize}
+        moved={moved}
+        onPlace={onPlace}
+        onReset={onReset}
+      />
+    </>
   );
 }
 

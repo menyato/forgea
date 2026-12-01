@@ -197,6 +197,10 @@ export interface InvoiceListItem {
   paymentState: PaymentState;
   /** On an invoice: the number of the credit note that reversed it. */
   creditedBy: string | null;
+  /** On an invoice: what was taken off it after it was posted. */
+  discounts: { id: string; number: string; label: string; amount: Money }[];
+  /** On a credit note: it takes an amount off, reversing no invoice. */
+  isDiscount: boolean;
   currencyCode: string;
 }
 

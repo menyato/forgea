@@ -152,6 +152,14 @@ test('an order is printed: delivery note, label, invoice and receipt, as the own
   await expect(
     invoices.getByRole('link', { name: /INV\/\d{4}\/\d{5}/ }),
   ).toBeVisible();
+  // A dollar off, as a discount: less to pay.
+  const owing = page.getByRole('region', { name: 'Money and shares' });
+  await owing.getByRole('button', { name: 'Give a discount' }).click();
+  await owing.getByLabel('Take off (USD)').fill('1');
+  await owing.getByLabel('Why').fill('Friends');
+  await owing.getByRole('button', { name: 'Give the discount' }).click();
+  await expect(owing.getByRole('link', { name: 'Friends' })).toBeVisible();
+  await page.reload();
   await invoices.getByLabel('How').selectOption('CASH');
   await invoices.getByRole('button', { name: 'Record the payment' }).click();
   await expect(invoices.getByText('Paid', { exact: true })).toBeVisible();
@@ -236,6 +244,30 @@ test('an order is printed: delivery note, label, invoice and receipt, as the own
   await expect(madeOf.getByLabel('Part 1', { exact: true })).not.toHaveValue(
     '',
   );
+  await page.goto(orderPage);
+  await print
+    .getByRole('link', { name: /^Receipt/ })
+    .first()
+    .click();
+
+  // What the studio pays to run: added, paid, undone, deleted.
+  await page.goto('/admin/expenses/new');
+  await page.getByLabel('Name', { exact: true }).fill(`Hosting ${tag}`);
+  await page.getByLabel('Amount (USD)').fill('120');
+  await page.getByLabel('Paid', { exact: true }).selectOption('YEAR');
+  await page.getByRole('button', { name: 'Add the expense' }).click();
+  await expect(page).toHaveURL(/\/admin\/expenses\/[0-9a-f-]{36}$/);
+  await page.getByRole('button', { name: 'Book it as paid' }).click();
+  const paid = page.getByRole('region', { name: 'Payments' });
+  await paid.getByRole('button', { name: 'Undo' }).click();
+  await expect(paid.getByText('Not paid yet.')).toBeVisible();
+  // Only its own entry of the menu is lit.
+  await page.goto('/admin/production/line');
+  await expect(
+    page
+      .getByRole('navigation', { name: 'Dashboard' })
+      .locator('[aria-current="page"]'),
+  ).toHaveText(['Production line']);
   await page.goto(orderPage);
   await print
     .getByRole('link', { name: /^Receipt/ })

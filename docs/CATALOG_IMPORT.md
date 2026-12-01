@@ -12,8 +12,8 @@ Orders, customers, stock levels, settings and the team are never in the file.
 
 - **Download the catalog** — the export file, named `forgea-catalog-<date>.json`.
 - **Import** — choose a file, then what happens to things that already exist:
-  - *Keep it; only add what's missing* (the safe default): nothing you changed is touched.
-  - *Replace it with the file's version*: matching entries are overwritten by the file.
+  - _Keep it; only add what's missing_ (the safe default): nothing you changed is touched.
+  - _Replace it with the file's version_: matching entries are overwritten by the file.
 
 Nothing is ever deleted by an import. Every export and import is in the audit log.
 
@@ -33,13 +33,14 @@ log.
 
 Never by database id, so one file works on any installation:
 
-| Entry | Matched by |
-|---|---|
-| Material | `code` (e.g. `PLA`) |
-| Category | `slug` (its web address) |
-| Option group | `name` (e.g. `Colour`) |
-| Option value | its `label` inside the group |
-| Product | `slug` |
+| Entry        | Matched by                                                     |
+| ------------ | -------------------------------------------------------------- |
+| Material     | `code` (e.g. `PLA`)                                            |
+| Category     | `slug` (its web address)                                       |
+| Option group | `name` (e.g. `Colour`)                                         |
+| Option value | its `label` inside the group                                   |
+| Part         | `name`                                                         |
+| Product      | `slug` (what it is made of: a part's name or a product's slug) |
 
 Importing the same file twice changes nothing. Files are stored once: a model or photo whose
 bytes are already on the server is reused.
@@ -55,7 +56,11 @@ The first problem stops the import and says where it is, e.g.
 `products[3] "twist-vase": grams: …`. Entries before it were imported; fix the file and import it
 again (that is safe).
 
-Material **stock** is this installation's own: new materials start at 0 g, existing ones keep
+An update from an older file, or one made without the sliced print files (_With the sliced print
+files_ on the export page: large), keeps what it doesn't carry: a product's prints, components,
+extra costs, print files, text and logo places and the filaments its colours come from.
+
+Parts come without their count. Material **stock** is this installation's own: new materials start at 0 g, existing ones keep
 theirs.
 
 ## The format
@@ -65,41 +70,96 @@ theirs.
   "format": "forgea-catalog",
   "version": 1,
   "materials": [
-    { "code": "PLA", "name": "PLA", "pricePerGram": "0.035", "densityGPerCm3": "1.24",
-      "gramsPerHour": "12", "active": true }
+    {
+      "code": "PLA",
+      "name": "PLA",
+      "pricePerGram": "0.035",
+      "densityGPerCm3": "1.24",
+      "gramsPerHour": "12",
+      "active": true,
+    },
   ],
   "categories": [
-    { "slug": "designer", "name": "Designer collection", "description": null,
-      "sortOrder": 0, "active": true }
+    {
+      "slug": "designer",
+      "name": "Designer collection",
+      "description": null,
+      "sortOrder": 0,
+      "active": true,
+    },
   ],
   "optionGroups": [
-    { "name": "Colour", "kind": "CHOICE", "maxLength": null, "textExtraPrice": "0",
-      "sortOrder": 1, "active": true,
+    {
+      "name": "Colour",
+      "kind": "CHOICE",
+      "maxLength": null,
+      "textExtraPrice": "0",
+      "sortOrder": 1,
+      "active": true,
       "values": [
-        { "label": "Sand", "swatchHex": "#d8c3a0", "gramsMultiplier": "1",
-          "hoursMultiplier": "1", "extraPrice": "0", "material": null,
-          "sortOrder": 0, "active": true }
-      ] },
-    { "name": "Name on it", "kind": "TEXT", "maxLength": 12, "textExtraPrice": "1.00",
-      "sortOrder": 4, "active": true, "values": [] }
+        {
+          "label": "Sand",
+          "swatchHex": "#d8c3a0",
+          "gramsMultiplier": "1",
+          "hoursMultiplier": "1",
+          "extraPrice": "0",
+          "material": null,
+          "sortOrder": 0,
+          "active": true,
+        },
+      ],
+    },
+    {
+      "name": "Name on it",
+      "kind": "TEXT",
+      "maxLength": 12,
+      "textExtraPrice": "1.00",
+      "sortOrder": 4,
+      "active": true,
+      "values": [],
+    },
   ],
   "products": [
-    { "slug": "twist-vase", "name": "Twist vase", "description": "…",
-      "category": "designer", "material": "PLA", "grams": "95", "printHours": "7",
-      "isCustom": false, "designer": "Forgea Studio", "active": true,
+    {
+      "slug": "twist-vase",
+      "name": "Twist vase",
+      "description": "…",
+      "category": "designer",
+      "material": "PLA",
+      "grams": "95",
+      "printHours": "7",
+      "isCustom": false,
+      "designer": "Forgea Studio",
+      "active": true,
       "model": { "name": "twist-vase.stl", "base64": "…" },
       "images": [],
       "options": [
-        { "group": "Colour", "required": true, "values": ["Sand", "Black"], "default": "Sand" }
+        {
+          "group": "Colour",
+          "required": true,
+          "values": ["Sand", "Black"],
+          "default": "Sand",
+        },
       ],
       "size": { "x": "9.0", "y": "9.0", "z": "18.0" },
       "sizes": [
-        { "label": "Small", "size": { "x": "6.8", "y": "6.8", "z": "13.5" },
-          "grams": "40.08", "printHours": "2.95", "default": false },
-        { "label": "Standard", "size": { "x": "9.0", "y": "9.0", "z": "18.0" },
-          "grams": "95.00", "printHours": "7.00", "default": true }
-      ] }
-  ]
+        {
+          "label": "Small",
+          "size": { "x": "6.8", "y": "6.8", "z": "13.5" },
+          "grams": "40.08",
+          "printHours": "2.95",
+          "default": false,
+        },
+        {
+          "label": "Standard",
+          "size": { "x": "9.0", "y": "9.0", "z": "18.0" },
+          "grams": "95.00",
+          "printHours": "7.00",
+          "default": true,
+        },
+      ],
+    },
+  ],
 }
 ```
 
@@ -117,8 +177,8 @@ Newer files may also carry (all optional, so older files still import):
 - `fonts`: `[{ "name", "active", "sortOrder", "file": { "name", "base64" } }]`, matched by name,
   each file read like an upload (it must write English or Arabic);
 - `text` on a product (personalised): `{ "style": "KEYCHAIN" | "NAME" | "MONOGRAM" | "LETTERS" |
-  "INITIAL_NAME" | "COUPLE", "maxChars", "letterHeightMm", "letterDepthMm", "baseDepthMm", "maxWidthMm",
-  "colourGroup" (an option group's name), "extraColourPrice" }`, and optionally `"sizesMm"` (more
+"INITIAL_NAME" | "COUPLE", "maxChars", "letterHeightMm", "letterDepthMm", "baseDepthMm", "maxWidthMm",
+"colourGroup" (an option group's name), "extraColourPrice" }`, and optionally `"sizesMm"` (more
   letter heights), `"defaultColour"`, `"defaultBaseColour"`, `"defaultAccentColour"` (labels in the
   colour group) and, for `INITIAL_NAME` (required there), `"decor": "HEARTS" | "FLOWERS" | "STARS" | "CROWN"`.
 

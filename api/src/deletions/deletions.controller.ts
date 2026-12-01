@@ -194,4 +194,50 @@ export class DeletionsController {
   showcaseItem(@Param('id', ParseUUIDPipe) id: string): Promise<void> {
     return this.deletions.delete('showcaseItem', id);
   }
+
+  @RequirePermission('stock.manage')
+  @Get('parts/:id/deletion')
+  partImpact(@Param('id', ParseUUIDPipe) id: string): Promise<DeletionImpact> {
+    return this.deletions.impact('part', id);
+  }
+
+  @RequirePermission('stock.manage')
+  @Audit({ action: 'part.delete', targetType: 'Part' })
+  @HttpCode(204)
+  @Delete('parts/:id')
+  part(@Param('id', ParseUUIDPipe) id: string): Promise<void> {
+    return this.deletions.delete('part', id);
+  }
+
+  @RequirePermission('people.manage')
+  @Get('people/:id/deletion')
+  personImpact(
+    @Param('id', ParseUUIDPipe) id: string,
+  ): Promise<DeletionImpact> {
+    return this.deletions.impact('person', id);
+  }
+
+  @RequirePermission('people.manage')
+  @Audit({ action: 'person.delete', targetType: 'Person' })
+  @HttpCode(204)
+  @Delete('people/:id')
+  person(@Param('id', ParseUUIDPipe) id: string): Promise<void> {
+    return this.deletions.delete('person', id);
+  }
+
+  @RequirePermission('books.manage')
+  @Get('expenses/:id/deletion')
+  expenseImpact(
+    @Param('id', ParseUUIDPipe) id: string,
+  ): Promise<DeletionImpact> {
+    return this.deletions.impact('expense', id);
+  }
+
+  @RequirePermission('books.manage')
+  @Audit({ action: 'expense.delete', targetType: 'Expense' })
+  @HttpCode(204)
+  @Delete('expenses/:id')
+  expense(@Param('id', ParseUUIDPipe) id: string): Promise<void> {
+    return this.deletions.delete('expense', id);
+  }
 }

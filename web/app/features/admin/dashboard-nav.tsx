@@ -1,13 +1,13 @@
 import type { Profile } from '@forgea/types';
-import { useEffect, useRef, useState } from 'react';
-import { NavLink, useLocation } from 'react-router';
+import { Fragment, useEffect, useRef, useState } from 'react';
+import { Link, useLocation } from 'react-router';
 import { MENU_GROUPS, type MenuGroup, mayOpen, PAGES } from './access';
 import { useLastSeen } from './breadcrumbs';
 
 const STORAGE_KEY = 'forgea_dashboard_menu';
 
 /** The current page stands out: the accent, bold, and a bar on its left edge. */
-const linkClass = ({ isActive }: { isActive: boolean }) =>
+const linkClass = (isActive: boolean) =>
   `block rounded-md border-l-4 px-3 py-1.5 text-sm ${
     isActive
       ? 'border-focus-ring bg-accent font-semibold text-on-accent shadow-sm'
@@ -35,12 +35,23 @@ export function DashboardNav({ staff }: { staff: Profile }) {
   const { pathname } = useLocation();
   const pages = PAGES.filter((p) => p.label && mayOpen(staff, p.access));
   const back = useLastSeen();
-  const current = pages
+  // The page's own entry, else the nearest one above it: never two at once.
+  const here = pages
     .filter(
       (p) =>
-        p.group && (pathname === p.path || pathname.startsWith(`${p.path}/`)),
+        pathname === p.path || (p.group && pathname.startsWith(`${p.path}/`)),
     )
-    .sort((a, b) => b.path.length - a.path.length)[0]?.group;
+    .sort((a, b) => b.path.length - a.path.length)[0];
+  const current = here?.group;
+  const link = (p: (typeof pages)[number], to: string) => (
+    <Link
+      to={to}
+      aria-current={p === here ? 'page' : undefined}
+      className={linkClass(p === here)}
+    >
+      {p.label}
+    </Link>
+  );
   // Folded by default (the current page's group open); this browser's choices apply once
   // it has loaded.
   const [open, setOpen] = useState<Partial<Record<MenuGroup, boolean>>>({});
@@ -67,9 +78,7 @@ export function DashboardNav({ staff }: { staff: Profile }) {
       {pages
         .filter((p) => !p.group)
         .map((p) => (
-          <NavLink key={p.path} to={p.path} end className={linkClass}>
-            {p.label}
-          </NavLink>
+          <Fragment key={p.path}>{link(p, p.path)}</Fragment>
         ))}
       {MENU_GROUPS.map((group) => {
         const inGroup = pages.filter((p) => p.group === group);
@@ -110,15 +119,7 @@ export function DashboardNav({ staff }: { staff: Profile }) {
               {inGroup
                 .filter((p) => !p.config)
                 .map((p) => (
-                  <li key={p.path}>
-                    <NavLink
-                      to={back(p.path)}
-                      end={p.path === '/admin/accounting'}
-                      className={linkClass}
-                    >
-                      {p.label}
-                    </NavLink>
-                  </li>
+                  <li key={p.path}>{link(p, back(p.path))}</li>
                 ))}
               {inGroup.some((p) => p.config) && (
                 <li className="mt-1 px-3 pt-1 text-[0.7rem] font-semibold uppercase tracking-wide text-text-muted">
@@ -128,11 +129,7 @@ export function DashboardNav({ staff }: { staff: Profile }) {
               {inGroup
                 .filter((p) => p.config)
                 .map((p) => (
-                  <li key={p.path}>
-                    <NavLink to={back(p.path)} className={linkClass}>
-                      {p.label}
-                    </NavLink>
-                  </li>
+                  <li key={p.path}>{link(p, back(p.path))}</li>
                 ))}
             </ul>
           </details>

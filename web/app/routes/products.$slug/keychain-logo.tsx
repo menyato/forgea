@@ -4,8 +4,8 @@ import type { ProductTextOffer, TextDesignInput } from '@forgea/types';
 import { PlaceLogo } from '~/features/placing/place-logo';
 
 /**
- * A keychain's logo, dragged and sized beside its name, or a big initial's name over it: the
- * plate grows around it.
+ * A keychain's logo, dragged and sized beside its name, a big initial's name over it, or one
+ * of a couple's pieces: the plate grows around it.
  */
 export function KeychainLogo({
   logo,
@@ -13,39 +13,47 @@ export function KeychainLogo({
   design,
   place,
   onPlace,
-  name = false,
+  moves = 'logo',
+  label = moves === 'name' ? 'Name' : 'Logo',
 }: {
   logo: MovableLogo;
   offer: ProductTextOffer;
   design: TextDesignInput;
   place: LogoPlace | null;
   onPlace: (place: LogoPlace | null) => void;
-  /** It is the name that moves. */
-  name?: boolean;
+  /** What moves: the logo beside the name, the name over its initial, a couple's piece. */
+  moves?: 'logo' | 'name' | 'couple';
+  label?: string;
 }) {
   const hex = (id: string) =>
     offer.colours.find((c) => c.id === id)?.swatchHex ?? '#888888';
   const scale = place?.scale ?? 1;
+  const name = moves !== 'logo';
   return (
     <PlaceLogo
-      id={name ? 'design-name-place' : 'design-logo-place'}
-      label={name ? 'Name' : 'Logo'}
+      id={`design-${moves}-place`}
+      label={label}
       what={name ? 'text' : 'logo'}
       piece={logo}
       place={{
         hex: hex(design.baseColour ?? design.textColour),
         regions: logo.plate,
       }}
-      around={[
-        {
-          hex: hex(
-            name
-              ? (design.accentColour ?? design.textColour)
-              : design.textColour,
-          ),
-          regions: logo.name,
-        },
-      ]}
+      around={
+        logo.around?.map((a) => ({
+          hex: hex(a.colour),
+          regions: a.regions,
+        })) ?? [
+          {
+            hex: hex(
+              name
+                ? (design.accentColour ?? design.textColour)
+                : design.textColour,
+            ),
+            regions: logo.name,
+          },
+        ]
+      }
       shape={logo.shape.map((s) => ({
         hex: hex(s.colour),
         regions: s.regions,
@@ -58,9 +66,11 @@ export function KeychainLogo({
       max={LOGO_PLACE_LIMITS.maxScale * 100}
       unitLabel="%"
       stays={
-        name
-          ? 'It stays over the initial, and the piece follows it.'
-          : 'It stays beside the name, and the plate follows it.'
+        moves === 'couple'
+          ? 'The piece follows it.'
+          : name
+            ? 'It stays over the initial, and the piece follows it.'
+            : 'It stays beside the name, and the plate follows it.'
       }
       moved={place !== null}
       onPlace={({ x, y, size, stretch }) => {

@@ -7,6 +7,7 @@ import {
 import type { OrderMoney } from '@forgea/types';
 import type {
   AddOrderCostDto,
+  GiveDiscountDto,
   GiveShareDto,
   ReceiveMoneyDto,
 } from '@forgea/validation';
@@ -94,13 +95,14 @@ export class OrderMoneyService {
     const live = invoices.filter(
       (i) => i.type === 'INVOICE' && i.state === 'POSTED' && !i.creditedBy,
     );
-    const sum = (rows: { amount: Prisma.Decimal }[]) =>
+    const sum = (rows: { amount: Prisma.Decimal | string }[]) =>
       rows.reduce((n, r) => n.plus(r.amount), D(0));
-    const charged = D(order.total).plus(sum(extras));
-    const received = live.reduce(
-      (n, i) => n.plus(i.total).minus(i.residual),
-      D(0),
-    );
+    const discounts = live.flatMap((i) => i.discounts);
+    const off = sum(discounts);
+    const charged = D(order.total).plus(sum(extras)).minus(off);
+    const received = live
+      .reduce((n, i) => n.plus(i.total).minus(i.residual), D(0))
+      .minus(off);
     const open = live.reduce((n, i) => n.plus(i.residual), D(0));
     const fee = order.delivery ? order.deliveryFee : D(0);
     const keeps = D(
@@ -113,7 +115,8 @@ export class OrderMoneyService {
     const bases: Record<ShareBase, Prisma.Decimal | null> = {
       GOODS: D(order.total)
         .minus(fee)
-        .plus(sum(extras.filter((e) => !e.delivery))),
+        .plus(sum(extras.filter((e) => !e.delivery)))
+        .minus(off),
       DELIVERY: D(fee)
         .plus(sum(extras.filter((e) => e.delivery)))
         .minus(keeps),
@@ -134,6 +137,7 @@ export class OrderMoneyService {
         label: e.label,
         amount: e.amount.toFixed(2),
       })),
+      discounts,
       received: received.toFixed(2),
       owed: Prisma.Decimal.max(0, charged.minus(received)).toFixed(2),
       openInvoices: open.toFixed(2),
@@ -182,6 +186,14 @@ export class OrderMoneyService {
     actorId: string,
   ): Promise<void> {
     return this.invoicing.receive(orderId, dto, actorId);
+  }
+
+  discount(
+    orderId: string,
+    dto: GiveDiscountDto,
+    actorId: string,
+  ): Promise<void> {
+    return this.invoicing.discount(orderId, dto, actorId);
   }
 
   /** A cost paid out (booked), already had (only counted), or parts off the shelf. */

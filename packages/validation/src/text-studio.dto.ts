@@ -138,6 +138,29 @@ export class LogoPlaceDto {
   stretch?: number;
 }
 
+/** A couple's pieces as moved and sized: the first and second names, the heart, the line. */
+export class CouplePlacesDto {
+  @IsOptional()
+  @ValidateNested()
+  @Type(() => LogoPlaceDto)
+  first?: LogoPlaceDto;
+
+  @IsOptional()
+  @ValidateNested()
+  @Type(() => LogoPlaceDto)
+  second?: LogoPlaceDto;
+
+  @IsOptional()
+  @ValidateNested()
+  @Type(() => LogoPlaceDto)
+  heart?: LogoPlaceDto;
+
+  @IsOptional()
+  @ValidateNested()
+  @Type(() => LogoPlaceDto)
+  line?: LogoPlaceDto;
+}
+
 /** A logo slot as moved (mm from its own place on its face) and sized (its height, mm). */
 export class SlotPlaceDto {
   @IsNumber({ allowNaN: false, allowInfinity: false })
@@ -245,6 +268,12 @@ export class TextDesignDto {
   @ValidateNested()
   @Type(() => LogoPlaceDto)
   logoPlace?: LogoPlaceDto;
+
+  /** The couple's names, heart and line, moved and sized by the customer. */
+  @IsOptional()
+  @ValidateNested()
+  @Type(() => CouplePlacesDto)
+  couplePlaces?: CouplePlacesDto;
 
   /** Standing initials and trophies: what is on its face, where the customer put it. */
   @IsOptional()
@@ -600,6 +629,11 @@ export class SlotChoiceDto {
   @ValidateNested()
   @Type(() => SlotPlaceDto)
   place?: SlotPlaceDto;
+
+  /** Moved to the face another of the product's places is on. */
+  @IsOptional()
+  @Matches(/^[a-z0-9-]{1,40}$/)
+  face?: string;
 }
 
 /** A logo's name and order, or switched off (a logo is never deleted once used). */

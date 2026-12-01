@@ -108,6 +108,20 @@ export class UpdatePieceDto {
   @MaxLength(500)
   note?: string | null;
 
+  /** What it really took (the scale, the slicer) and cost to make; null: not known. */
+  @IsOptional()
+  @ValidateIf((_, v) => v !== null)
+  @Type(() => Number)
+  @IsInt({ message: 'Enter whole grams' })
+  @Min(0, { message: 'Enter whole grams' })
+  @Max(100_000)
+  grams?: number | null;
+
+  @IsOptional()
+  @ValidateIf((_, v) => v !== null)
+  @Matches(/^\d{1,6}(\.\d{1,2})?$/, { message: 'Enter an amount, e.g. 6.00' })
+  cost?: string | null;
+
   /** The studio day it was printed. */
   @IsOptional()
   @Matches(DATE_ONLY, day)

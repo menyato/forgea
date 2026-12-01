@@ -722,6 +722,60 @@ describe('a logo the customer moves and sizes', () => {
     expect(settledBox.min.y).toBeCloseTo(onFace.min.y, 2);
   });
 
+  it('moves to the face another place is on, clear of what is there, and back', () => {
+    // A second board, on the back of the box, with its own title.
+    const origin = [...board.origin] as [number, number, number];
+    const back: DesignSlot = {
+      ...title,
+      id: 'back',
+      label: 'Back',
+      placement: {
+        ...board,
+        origin: [origin[0], 40 - origin[1], origin[2]],
+        normal: [-board.normal[0], -board.normal[1], board.normal[2]],
+        face: board.face!.map((k) =>
+          [...k].map((n, i) => (i % 3 === 1 ? 40 - n : n)),
+        ),
+      },
+    };
+    const all = [title, logo, back];
+    const at = (choices: Record<string, SlotChoice>) =>
+      editableSlots(fonts, all, choices, logos);
+    const usual = at({});
+    const m = usual.movable.find((x) => x.slotId === 'logo')!;
+    expect(m.faces.map((f) => f.id)).toEqual(['logo', 'back']);
+    expect(m.onFace).toBe('logo');
+    const moved = at({ logo: { face: 'back' } });
+    const there = moved.movable.find((x) => x.slotId === 'logo')!;
+    expect(there.onFace).toBe('back');
+    const boxIn = (r: typeof moved, id: string) =>
+      new Box3().setFromBufferAttribute(
+        r.built
+          .find((b) => b.slotId === id)!
+          .geometry.getAttribute('position') as never,
+      );
+    // On the back's surface, not over its title, which stays where it was.
+    expect(boxIn(moved, 'logo').min.y).toBeGreaterThan(30);
+    expect(boxIn(moved, 'logo').intersectsBox(boxIn(moved, 'back'))).toBe(
+      false,
+    );
+    expect(boxIn(moved, 'back')).toEqual(boxIn(usual, 'back'));
+    expect(boxIn(moved, 'name')).toEqual(boxIn(usual, 'name'));
+    // Printed from where it was made, as an order keeps it: the same solid.
+    const b = moved.built.find((x) => x.slotId === 'logo')!;
+    const kept = buildSlots(
+      fonts,
+      [title, { ...logo, placement: b.placement }, back],
+      { logo: { place: b.place! } },
+      logos,
+    ).find((x) => x.slotId === 'logo')!;
+    expect(kept.volumeMm3).toBeCloseTo(b.volumeMm3, 1);
+    // A face that isn't offered changes nothing.
+    expect(boxIn(at({ logo: { face: 'nope' } }), 'logo')).toEqual(
+      boxIn(usual, 'logo'),
+    );
+  });
+
   it('a place with no recorded face only takes a smaller size', () => {
     const { face: _face, ...bare } = board;
     void _face;
@@ -772,6 +826,69 @@ describe("a big initial's name the customer moves and sizes", () => {
       { x: -30, y: 30, scale: 0.5 },
     ])
       expect(plates(p).plate).toHaveLength(1);
+  });
+});
+
+describe("a couple's names and heart the customer moves and sizes", () => {
+  const settings = {
+    style: 'COUPLE' as const,
+    maxChars: 12,
+    letterHeightMm: 30,
+    letterDepthMm: 1.5,
+    baseDepthMm: 3,
+    maxWidthMm: 400,
+  };
+  const design = {
+    text: 'Sara & Ali',
+    fontId: 'cairo',
+    textColour: 'white',
+    baseColour: 'black',
+    accentColour: 'red',
+    subtitle: '1-5-2026',
+  };
+  it('are where they always were when nobody moves them', () => {
+    const { couple } = layoutDesign(fonts, design, settings);
+    expect(Object.keys(couple!)).toEqual(['first', 'second', 'heart', 'line']);
+    for (const p of Object.values(couple!)) expect(p.at).toEqual(p.usual);
+    expect(couple!.first!.at.x).toBeLessThan(couple!.second!.at.x);
+    // Arabic: the first name is the one on the right.
+    const ar = layoutDesign(
+      fonts,
+      { ...design, text: 'سارة & علي', fontId: 'cairo', subtitle: '' },
+      settings,
+    ).couple!;
+    expect(ar.first!.at.x).toBeGreaterThan(ar.second!.at.x);
+    expect(ar.line).toBeUndefined();
+  });
+  it('each moves and grows alone, and the piece stays one', () => {
+    const usual = layoutDesign(fonts, design, settings).couple!;
+    const apart = (c: typeof usual) => [
+      c.second!.at.x - c.first!.at.x,
+      c.second!.at.y - c.first!.at.y,
+    ];
+    for (const couplePlaces of [
+      { heart: { x: 0, y: 1.2, scale: 2 } },
+      { first: { x: -0.5, y: 1, scale: 1 } },
+      { second: { x: 40, y: -40, scale: 0.5, stretch: 2 } },
+      {
+        first: { x: 0, y: 1.2, scale: 1.2 },
+        second: { x: -2, y: -0.8, scale: 1 },
+        heart: { x: 0, y: -1, scale: 1 },
+        line: { x: 1, y: 2.4, scale: 1.5 },
+      },
+    ]) {
+      const layout = layoutDesign(fonts, { ...design, couplePlaces }, settings);
+      const plate = layout.parts.find(
+        (p) => p.colour === 'black' && p.z0 === 0,
+      )!;
+      expect(plate.regions).toHaveLength(1);
+      if ('heart' in couplePlaces && !('first' in couplePlaces))
+        expect(apart(layout.couple!)[0]).toBeCloseTo(apart(usual)[0]!, 3);
+      for (const k of Object.keys(couplePlaces) as (keyof typeof usual)[]) {
+        const { at, usual: was } = layout.couple![k]!;
+        expect(Math.hypot(at.x - was.x, at.y - was.y)).toBeGreaterThan(5);
+      }
+    }
   });
 });
 

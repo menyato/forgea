@@ -19,7 +19,10 @@ type DeletionKind =
   | 'lead'
   | 'lostReason'
   | 'leadStage'
-  | 'showcaseItem';
+  | 'showcaseItem'
+  | 'part'
+  | 'person'
+  | 'expense';
 
 /** What deleting one record means: what keeps it, what goes with it, what lets go of it. */
 interface Plan {
@@ -114,6 +117,12 @@ export class DeletionsService {
         return this.leadStage(id);
       case 'showcaseItem':
         return this.showcaseItem(id);
+      case 'part':
+        return this.part(id);
+      case 'person':
+        return this.person(id);
+      case 'expense':
+        return this.expense(id);
     }
   }
 
@@ -389,6 +398,62 @@ export class DeletionsService {
       blockedBy: [],
       instead: '',
       run: () => db.showcaseItem.delete({ where: { id } }),
+    };
+  }
+
+  /** A part that never moved and no product is made of. */
+  private async part(id: string): Promise<Plan> {
+    const db = this.prisma;
+    const row = this.found(
+      await db.part.findUnique({ where: { id }, select: { name: true } }),
+      'Part',
+    );
+    const where = { partId: id };
+    return {
+      name: row.name,
+      blockedBy: [
+        [await db.partMovement.count({ where }), 'movements in and out'],
+        [await db.productComponent.count({ where }), 'products made of it'],
+      ],
+      instead: 'Switch it off instead: it is no longer offered.',
+      run: () => db.part.delete({ where: { id } }),
+    };
+  }
+
+  /** Someone who never got a share. */
+  private async person(id: string): Promise<Plan> {
+    const db = this.prisma;
+    const row = this.found(
+      await db.person.findUnique({ where: { id }, select: { name: true } }),
+      'Person',
+    );
+    return {
+      name: row.name,
+      blockedBy: [
+        [await db.orderShare.count({ where: { personId: id } }), 'shares'],
+      ],
+      instead: 'Switch them off instead: they are no longer offered.',
+      run: () => db.person.delete({ where: { id } }),
+    };
+  }
+
+  /** An expense never paid. */
+  private async expense(id: string): Promise<Plan> {
+    const db = this.prisma;
+    const row = this.found(
+      await db.expense.findUnique({ where: { id }, select: { name: true } }),
+      'Expense',
+    );
+    return {
+      name: row.name,
+      blockedBy: [
+        [
+          await db.expensePayment.count({ where: { expenseId: id } }),
+          'payments',
+        ],
+      ],
+      instead: 'Switch it off instead: it no longer comes due.',
+      run: () => db.expense.delete({ where: { id } }),
     };
   }
 }

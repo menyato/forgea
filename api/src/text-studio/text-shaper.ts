@@ -7,6 +7,8 @@ import {
   ServiceUnavailableException,
 } from '@nestjs/common';
 import type {
+  SlotPlace,
+  SlotPlacement,
   DesignSlot,
   LogoInk,
   LogoShape,
@@ -65,8 +67,17 @@ export type MeasuredSlots =
   | { problem: string }
   | {
       problem: null;
-      slots: { slotId: string; colour: string; volumeMm3: number }[];
+      slots: MeasuredSlot[];
     };
+
+/** One colour of a slot as made, and where. */
+export interface MeasuredSlot {
+  slotId: string;
+  colour: string;
+  volumeMm3: number;
+  placement: SlotPlacement;
+  place?: SlotPlace;
+}
 
 interface Slot {
   worker: Worker | undefined;

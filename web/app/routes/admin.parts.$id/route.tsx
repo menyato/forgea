@@ -16,6 +16,7 @@ import {
   SaveStatus,
   ViewOnly,
 } from '~/features/admin/admin-ui';
+import { DeleteRecord } from '~/features/admin/delete-record';
 import {
   checked,
   type SaveResult,
@@ -183,6 +184,11 @@ export default function Part({ loaderData }: Route.ComponentProps) {
           </ViewOnly>
         </div>
       </div>
+      {p && (
+        <div className="mt-8 border-t border-border pt-4">
+          <DeleteRecord kind="part" id={p.id} what={'this part'} />
+        </div>
+      )}
     </>
   );
 }

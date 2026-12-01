@@ -159,6 +159,13 @@ export const PAGES: readonly {
   },
   { path: '/admin/people/new', access: 'people.manage' },
   {
+    path: '/admin/expenses',
+    access: 'books.view',
+    label: 'Expenses',
+    group: 'Accounting',
+  },
+  { path: '/admin/expenses/new', access: 'books.manage' },
+  {
     path: '/admin/accounting/reports',
     access: 'books.view',
     label: 'Reports',

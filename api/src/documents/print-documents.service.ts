@@ -61,6 +61,7 @@ export class PrintDocuments {
       deposit: null,
       taxes: [],
       total: o.total.toFixed(2),
+      discount: '0.00',
       paid: paid.toFixed(2),
       balance: balance.toFixed(2),
       currency: currencyOf(o, o.total),
@@ -209,6 +210,7 @@ function invoiceOf(e: PrintEntryRow, item: InvoiceListItem): PrintInvoice {
     .filter((a) => a.amount.gt(0))
     .reduce((s, a) => s.plus(a.amount), D(0));
   const deposit = taken.reduce((s, a) => s.minus(a.amount), D(0));
+  const off = item.discounts.reduce((s, d) => s.plus(d.amount), D(0));
   // The order's own lines, when the entry is for all of it; else the entry's.
   const whole = kind === InvoiceKind.FINAL && o !== null && gross.eq(o.total);
   return {
@@ -260,7 +262,8 @@ function invoiceOf(e: PrintEntryRow, item: InvoiceListItem): PrintInvoice {
       .filter(([, amount]) => amount.gt(0))
       .map(([name, amount]) => ({ name, amount: amount.toFixed(2) })),
     total: total.toFixed(2),
-    paid: total.minus(item.residual).toFixed(2),
+    discount: off.toFixed(2),
+    paid: total.minus(item.residual).minus(off).toFixed(2),
     balance: item.residual,
     currency: o ? currencyOf(o, total) : null,
   };

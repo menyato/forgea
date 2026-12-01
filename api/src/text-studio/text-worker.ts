@@ -2,6 +2,7 @@
 // solids, off the API's main thread. Long-lived, one job at a time; TextShaper ends it when a
 // job takes too long, which also frees its memory. Fonts arrive once each and stay loaded.
 import { parentPort } from 'node:worker_threads';
+import type { MeasuredSlot } from './text-shaper.js';
 import type {
   DesignSlot,
   FontSource,
@@ -58,7 +59,7 @@ export type TextResult =
   | {
       id: number;
       ok: true;
-      slots: { slotId: string; colour: string; volumeMm3: number }[];
+      slots: MeasuredSlot[];
       files?: { slotId: string; colour: string; bytes: Uint8Array }[];
     }
   | {
@@ -140,6 +141,8 @@ const run = async (job: TextJob): Promise<TextResult> => {
       slotId: b.slotId,
       colour: b.colour,
       volumeMm3: b.volumeMm3,
+      placement: b.placement,
+      ...(b.place ? { place: b.place } : {}),
     })),
     ...(job.task === 'slots-stl'
       ? {

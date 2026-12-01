@@ -7,6 +7,8 @@ import {
   KEYCHAIN_SHAPE_LABELS,
   type KeychainShape,
   LOGO_PLACE_LIMITS,
+  type CouplePiece,
+  type CouplePlaces,
   type LogoPlace,
   nearestColour,
   SUBTITLE_MAX_CHARS,
@@ -41,6 +43,7 @@ import {
   fontFamilyOf,
   useFontFaces,
 } from '~/features/text-studio/use-font-faces';
+import { type CoupleLayout, CouplePieces } from './couple-pieces';
 import { KeychainLogo } from './keychain-logo';
 import { useLivePrice } from './use-live-price';
 import {
@@ -168,6 +171,10 @@ export function TextDesigner({
   // The logo moved or sized on its keychain, and as it sits there now (the preview says).
   const [logoPlace, setLogoPlace] = useState<LogoPlace | null>(null);
   const [placed, setPlaced] = useState<MovableLogo | null>(null);
+  // A couple's pieces: the one being moved, what was moved, and how they sit now.
+  const [couplePiece, setCouplePiece] = useState<CouplePiece>('first');
+  const [couplePlaces, setCouplePlaces] = useState<CouplePlaces>({});
+  const [couplePlaced, setCouplePlaced] = useState<CoupleLayout | null>(null);
   // Something to make: a text, or on a keychain a logo alone.
   const designed = typed !== '' || (keychain && logoId !== '');
   const [quantity, setQuantity] = useState(1);
@@ -194,6 +201,7 @@ export function TextDesigner({
     ...((logoId || offer.style === 'INITIAL_NAME') && logoPlace
       ? { logoPlace }
       : {}),
+    ...(couple && Object.keys(couplePlaces).length ? { couplePlaces } : {}),
     ...(perLetter
       ? {
           letters: chars.map((_, i) => {
@@ -245,6 +253,7 @@ export function TextDesigner({
                 onProblem={onProblem}
                 onMeasured={designed ? onMeasured : undefined}
                 onLogo={setPlaced}
+                onCouple={setCouplePlaced}
               />
             </Suspense>
           ) : (
@@ -432,12 +441,24 @@ export function TextDesigner({
 
         {offer.style === 'INITIAL_NAME' && typed && placed && (
           <KeychainLogo
-            name
+            moves="name"
             logo={placed}
             offer={offer}
             design={design}
             place={logoPlace}
             onPlace={setLogoPlace}
+          />
+        )}
+        {couple && names.every((n) => n.trim()) && couplePlaced && (
+          <CouplePieces
+            names={names}
+            pieces={couplePlaced}
+            chosen={couplePiece}
+            onChoose={setCouplePiece}
+            offer={offer}
+            design={design}
+            places={couplePlaces}
+            onPlaces={setCouplePlaces}
           />
         )}
         {offer.style === 'INITIAL_NAME' && fonts.length > 1 && (

@@ -38,8 +38,10 @@ export {
   MyOrdersQuery,
   RemoveTestOrderDto,
 } from './orders.dto.js';
+export { PayExpenseDto, SaveExpenseDto } from './expenses.dto.js';
 export {
   AddOrderCostDto,
+  GiveDiscountDto,
   GiveShareDto,
   MovePartsDto,
   PaySharesDto,

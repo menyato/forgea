@@ -43,15 +43,18 @@ export class CatalogTransferController {
   async export(
     @Res({ passthrough: true }) res: Response,
     @Query('only') only: string | undefined,
+    @Query('with') extra: string | undefined,
   ): Promise<CatalogFile> {
     if (only !== undefined && only !== 'text')
       throw new BadRequestException('only is "text"');
+    if (extra !== undefined && extra !== 'print-files')
+      throw new BadRequestException('with is "print-files"');
     const day = new Date().toISOString().slice(0, 10);
     res.setHeader(
       'Content-Disposition',
       `attachment; filename="forgea-catalog-${only === 'text' ? 'text-' : ''}${day}.json"`,
     );
-    return this.exporter.export(only === 'text');
+    return this.exporter.export(only === 'text', extra === 'print-files');
   }
 
   /** The file as an upload; `?mode=update` also overwrites entries that already exist. */

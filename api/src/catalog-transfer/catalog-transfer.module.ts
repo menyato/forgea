@@ -1,6 +1,7 @@
 import { Module } from '@nestjs/common';
 import { CategoriesModule } from '../categories/categories.module.js';
 import { MaterialsModule } from '../materials/materials.module.js';
+import { PartsModule } from '../parts/parts.module.js';
 import { ProductOptionsModule } from '../product-options/product-options.module.js';
 import { ProductsModule } from '../products/products.module.js';
 import { TextStudioModule } from '../text-studio/text-studio.module.js';
@@ -14,6 +15,7 @@ import { CatalogTransferController } from './catalog-transfer.controller.js';
   imports: [
     CategoriesModule,
     MaterialsModule,
+    PartsModule,
     ProductOptionsModule,
     ProductsModule,
     TextStudioModule,

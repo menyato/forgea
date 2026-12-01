@@ -7,6 +7,7 @@ import { Button } from '~/components/ui/button';
 import { Field, SelectField } from '~/components/ui/field';
 import { useCan } from '~/features/admin/access';
 import { AdminHeader, Panel, SaveStatus } from '~/features/admin/admin-ui';
+import { DeleteRecord } from '~/features/admin/delete-record';
 import { SmartButtons } from '~/features/admin/smart-buttons';
 import {
   checked,
@@ -104,6 +105,11 @@ export default function Person({ loaderData }: Route.ComponentProps) {
         {p && <Shares key={requestKey} person={p} requestKey={requestKey} />}
         <PersonForm key={p?.id ?? 'new'} person={p} />
       </div>
+      {p && (
+        <div className="mt-8 border-t border-border pt-4">
+          <DeleteRecord kind="person" id={p.id} what={p.name} />
+        </div>
+      )}
     </>
   );
 }

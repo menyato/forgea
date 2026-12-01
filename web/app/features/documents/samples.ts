@@ -91,6 +91,7 @@ export function samples(
         deposit: null,
         taxes: [],
         total: '69.00',
+        discount: '0.00',
         paid: '34.00',
         balance: '35.00',
         currency: null,

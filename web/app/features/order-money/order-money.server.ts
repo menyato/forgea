@@ -1,6 +1,7 @@
 import type { OrderMoney } from '@forgea/types';
 import {
   AddOrderCostDto,
+  GiveDiscountDto,
   GiveShareDto,
   PaySharesDto,
   ReceiveMoneyDto,
@@ -56,6 +57,17 @@ export async function orderMoneyAction(
         extraLabel: text(form, 'extraLabel'),
       },
       (dto) => api.post(`${path}/receive`, dto),
+    );
+  if (intent === 'money-discount')
+    return save(
+      GiveDiscountDto,
+      {
+        requestKey,
+        amount: text(form, 'amount'),
+        reason: text(form, 'reason'),
+        date: text(form, 'date'),
+      },
+      (dto) => api.post(`${path}/discount`, dto),
     );
   if (intent === 'money-cost')
     return save(

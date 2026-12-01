@@ -6,6 +6,7 @@ import {
   NotFoundException,
 } from '@nestjs/common';
 import type { Permission } from '@forgea/types';
+import { lock } from '../common/advisory-lock.js';
 import { PrismaService } from '../database/prisma.service.js';
 import type { Upload } from '../generated/prisma/client.js';
 import { modelVariantKey, parseModelVariantKey } from '@forgea/validation';
@@ -194,16 +195,24 @@ export class UploadsService {
       select: { sha256: true, originalName: true },
     });
     if (!source) throw new NotFoundException('File not found');
-    const had = await this.findCleanBySha256(source.sha256, purpose);
-    if (had) return had;
-    const copy = await this.receive(
-      { data: await this.read(key), originalName: source.originalName },
-      purpose,
-      userId,
+    const data = await this.read(key);
+    // Asked twice at once, the second waits and finds the first one's copy.
+    return this.prisma.$transaction(
+      async (tx) => {
+        await lock(tx, `copy:${purpose}:${source.sha256}`);
+        const had = await this.findCleanBySha256(source.sha256, purpose);
+        if (had) return had;
+        const copy = await this.receive(
+          { data, originalName: source.originalName },
+          purpose,
+          userId,
+        );
+        if (copy.status !== UploadStatus.CLEAN)
+          throw new BadRequestException(copy.rejectionReason ?? 'File refused');
+        return copy.storageKey;
+      },
+      { timeout: 60_000 },
     );
-    if (copy.status !== UploadStatus.CLEAN)
-      throw new BadRequestException(copy.rejectionReason ?? 'File refused');
-    return copy.storageKey;
   }
 
   /** An accepted upload with exactly these bytes, so re-importing a file stores it once. */
@@ -213,6 +222,7 @@ export class UploadsService {
   ): Promise<string | null> {
     const upload = await this.prisma.upload.findFirst({
       where: { sha256, purpose, status: UploadStatus.CLEAN },
+      orderBy: { createdAt: 'asc' },
       select: { storageKey: true },
     });
     return upload?.storageKey ?? null;

@@ -11,6 +11,7 @@ import {
 import type { OrderMoney, Permission } from '@forgea/types';
 import {
   AddOrderCostDto,
+  GiveDiscountDto,
   GiveShareDto,
   ReceiveMoneyDto,
 } from '@forgea/validation';
@@ -52,6 +53,23 @@ export class OrderMoneyController {
     @CurrentUser() user: AuthenticatedUser,
   ): Promise<void> {
     return this.money.receive(orderId, dto, user.id);
+  }
+
+  /** Taken off what they still owe (a credit note): a discount, or the rest forgiven. */
+  @RequirePermission('books.manage')
+  @Audit({
+    action: 'order.discount',
+    targetType: 'Order',
+    targetParam: 'orderId',
+  })
+  @HttpCode(204)
+  @Post('discount')
+  discount(
+    @Param('orderId', ParseUUIDPipe) orderId: string,
+    @Body() dto: GiveDiscountDto,
+    @CurrentUser() user: AuthenticatedUser,
+  ): Promise<void> {
+    return this.money.discount(orderId, dto, user.id);
   }
 
   @RequirePermission('people.manage')

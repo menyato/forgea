@@ -70,6 +70,7 @@ export const DOCUMENT_WORDS = {
     deposit: 'Deposit',
     tax: 'Includes',
     total: 'Total',
+    discount: 'Discount',
     paid: 'Paid',
     balance: 'Amount due',
     toRefund: 'To refund',
@@ -436,6 +437,8 @@ export interface PrintInvoice {
   deposit: { number: string; amount: Money } | null;
   taxes: { name: string; amount: Money }[];
   total: Money;
+  /** Taken off after it was posted. */
+  discount: Money;
   paid: Money;
   balance: Money;
   /** When the customer pays in another currency. */

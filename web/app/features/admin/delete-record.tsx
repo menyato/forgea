@@ -59,6 +59,17 @@ export const DELETABLE = {
     list: '/admin/showcase',
     permission: 'showcase.manage',
   },
+  part: { api: '/parts', list: '/admin/parts', permission: 'stock.manage' },
+  person: {
+    api: '/people',
+    list: '/admin/people',
+    permission: 'people.manage',
+  },
+  expense: {
+    api: '/expenses',
+    list: '/admin/expenses',
+    permission: 'books.manage',
+  },
 } as const satisfies Record<
   string,
   { api: string; list: string; permission: Permission }

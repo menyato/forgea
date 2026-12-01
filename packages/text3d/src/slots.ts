@@ -5,6 +5,7 @@ import {
   type LogoShape,
   SLOT_LIMITS,
   type SlotChoice,
+  type SlotPlacement,
   type SlotPlace,
   slotState,
   slotTextProblem,
@@ -45,6 +46,10 @@ export interface BuiltSlot {
   colour: string;
   geometry: BufferGeometry;
   volumeMm3: number;
+  /** Where it was made: settled on its face, or on the one the customer moved it to. */
+  placement: SlotPlacement;
+  /** Its place there, when it isn't its usual one. */
+  place?: SlotPlace;
 }
 
 /**
@@ -95,11 +100,11 @@ export function editableSlots(
   logos: ReadonlyMap<string, LogoShape>,
 ): { built: BuiltSlot[]; movable: MovableSlot[] } {
   const laid = layoutSlots(fonts, slots, choices, logos);
-  return { built: solidsOf(laid), movable: movableOf(laid) };
+  return { built: solidsOf(laid), movable: movableOf(laid, slots) };
 }
 
 function solidsOf(laid: readonly LaidSlot[]): BuiltSlot[] {
-  return laid.flatMap(({ slot, parts }) =>
+  return laid.flatMap(({ slot, parts, onFace: face, at }) =>
     parts.flatMap(({ colour, regions }) => {
       if (regions.length === 0) return [];
       // Raised: from just under the surface (so they print as one piece) to its height.
@@ -119,10 +124,20 @@ function solidsOf(laid: readonly LaidSlot[]): BuiltSlot[] {
           colour,
           geometry,
           volumeMm3: volumeMm3(geometry),
+          placement: slot.placement,
+          ...(face ? { place: at } : {}),
         },
       ];
     }),
   );
+}
+
+/** A slot that shows, where it goes (`home`: where the owner put it) and as chosen. */
+interface ShownSlot {
+  slot: DesignSlot;
+  home: DesignSlot;
+  state: ReturnType<typeof slotState>;
+  onFace: string | undefined;
 }
 
 /** A slot laid flat in its own frame, as it prints. */
@@ -133,6 +148,8 @@ interface LaidSlot {
   at: SlotPlace;
   /** What it must stay inside (its face less what stands in front and the slots before it). */
   face: Region[] | null;
+  /** The place whose face it was moved to. */
+  onFace?: string;
 }
 
 /**
@@ -147,9 +164,27 @@ function layoutSlots(
 ): LaidSlot[] {
   const shown = slots
     .map((s) => settled(s, slots))
-    .flatMap((slot) => {
-      const state = slotState(slot, choices[slot.id]);
-      return state.on ? [{ slot, state }] : [];
+    .flatMap((home, _i, all): ShownSlot[] => {
+      const state = slotState(home, choices[home.id]);
+      if (!state.on) return [];
+      const other = all.find(
+        (s) =>
+          s.id === state.face &&
+          s.placement.face !== undefined &&
+          !sameFace(home.placement, s.placement),
+      );
+      if (!other) return [{ slot: home, home, state, onFace: undefined }];
+      // On another place's face, kept from its edge as that place is: laid last, where it
+      // fits nearest that place's middle.
+      const { edgeMm: _edge, ...own } = home;
+      void _edge;
+      const slot: DesignSlot = {
+        ...own,
+        placement: other.placement,
+        ...(other.edgeMm !== undefined ? { edgeMm: other.edgeMm } : {}),
+      };
+      const place = state.place ?? { x: 0, y: 0, size: home.heightMm };
+      return [{ slot, home, state: { ...state, place }, onFace: other.id }];
     });
   const isMoved = ({ slot, state }: (typeof shown)[number]) =>
     state.place !== undefined && slot.placement.face !== undefined;
@@ -162,7 +197,11 @@ function layoutSlots(
   const usual = shown
     .slice(0, last ? shown.indexOf(last) : 0)
     .filter(isMoved)
-    .map((s) => ({ slot: s.slot, state: { ...s.state, place: undefined } }));
+    .map((s) => ({
+      ...s,
+      slot: s.home,
+      state: { ...s.state, place: undefined },
+    }));
   const order = new Map(shown.map((s, i) => [s.slot.id, i]));
   for (const one of [...still, ...usual].sort(
     (a, b) => order.get(a.slot.id)! - order.get(b.slot.id)!,
@@ -195,9 +234,27 @@ function layoutSlots(
     );
     if (!flat) continue;
     placed.push({ slot, regions: flat.parts.flatMap((f) => f.regions) });
-    laid.set(slot.id, { slot, ...flat });
+    laid.set(slot.id, {
+      slot,
+      ...flat,
+      ...(one.onFace ? { onFace: one.onFace } : {}),
+    });
   }
   return slots.flatMap((s) => laid.get(s.id) ?? []);
+}
+
+/** Whether two places are on the same face: one plane, facing the same way, one area. */
+function sameFace(a: SlotPlacement, b: SlotPlacement): boolean {
+  const one = slotFrame(a);
+  const two = slotFrame(b);
+  if (one.n.dot(two.n) < 0.99) return false;
+  const d = two.origin.clone().sub(one.origin);
+  if (Math.abs(d.dot(one.n)) > ON_FACE_MM) return false;
+  const face = faceRegions(a, a.face, 0);
+  return (
+    !face ||
+    face.some((g) => pointInPolygon([d.dot(one.r), d.dot(one.u)], g.outer))
+  );
 }
 
 /** A place this near another's face (mm) is meant to be on it. */
@@ -248,6 +305,10 @@ export interface MovableSlot {
   /** Where its centre may be, at its size; and a smaller one's (made smaller there). */
   room: Region[];
   reach: Region[];
+  /** The faces it may be on: its own first (its own id), then those other places are on. */
+  faces: { id: string; label: string }[];
+  /** The one it is on. */
+  onFace: string;
   /** Half its larger side, mm: it slides this far along an edge (`draggedTo`). */
   half: number;
   /** The other text and logos on that face, by colour. */
@@ -270,7 +331,11 @@ export interface MovableSlot {
  * The editable text and logos that show, ready to be dragged and sized on their faces: what the shop's
  * editor draws and keeps them inside, worked out as they print.
  */
-function movableOf(laid: readonly LaidSlot[]): MovableSlot[] {
+function movableOf(
+  laid: readonly LaidSlot[],
+  slots: readonly DesignSlot[],
+): MovableSlot[] {
+  const all = slots.map((s) => settled(s, slots));
   return laid.flatMap((one): MovableSlot[] => {
     const { slot, parts, at, face } = one;
     if (!slot.editable || !face) return [];
@@ -308,6 +373,8 @@ function movableOf(laid: readonly LaidSlot[]): MovableSlot[] {
     return [
       {
         slotId: slot.id,
+        faces: facesFor(slot.id, all),
+        onFace: one.onFace ?? slot.id,
         face: outline,
         blocked: intersection(outline, union(blockedRegions(slot.placement))),
         room: roomFor(free, flat),
@@ -337,6 +404,23 @@ function movableOf(laid: readonly LaidSlot[]): MovableSlot[] {
       },
     ];
   });
+}
+
+/** The faces a place's text or logo may be on, each once, by the places on them. */
+function facesFor(
+  id: string,
+  slots: readonly DesignSlot[],
+): MovableSlot['faces'] {
+  const own = slots.find((s) => s.id === id);
+  if (!own?.placement.face) return [];
+  const found = [own];
+  for (const s of slots)
+    if (
+      s.placement.face &&
+      !found.some((f) => sameFace(f.placement, s.placement))
+    )
+      found.push(s);
+  return found.map((s) => ({ id: s.id, label: s.label }));
 }
 
 /**

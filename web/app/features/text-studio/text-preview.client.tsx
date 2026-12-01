@@ -1,5 +1,5 @@
 import { renderer } from '~/features/model-viewer/three-console.client';
-import type { BuiltDesign, MovableLogo } from '@forgea/text3d';
+import type { BuiltDesign, Layout, MovableLogo } from '@forgea/text3d';
 import type {
   DesignMeasurement,
   ProductTextOffer,
@@ -25,6 +25,7 @@ export default function TextPreview({
   onProblem,
   onMeasured,
   onLogo,
+  onCouple,
 }: {
   offer: ProductTextOffer;
   design: TextDesignInput;
@@ -37,6 +38,8 @@ export default function TextPreview({
   onMeasured?: (designJson: string, measured: DesignMeasurement) => void;
   /** A keychain's logo as it sits beside its name (null: it carries none). */
   onLogo?: (logo: MovableLogo | null) => void;
+  /** A couple's pieces as they sit (null: it is no couple). */
+  onCouple?: (couple: NonNullable<Layout['couple']> | null) => void;
 }) {
   const [built, setBuilt] = useState<BuiltDesign | null>(null);
   const key = JSON.stringify(design);
@@ -46,11 +49,12 @@ export default function TextPreview({
     // A moment after the last keystroke, in the text studio's worker (typing never waits).
     const timer = setTimeout(() => {
       text3d({ kind: 'design', offer, design: d })
-        .then(async ({ problem, solids, size, logo }) => {
+        .then(async ({ problem, solids, size, logo, couple }) => {
           if (cancelled) return;
           onProblem(problem);
           if (problem || !size) return;
           onLogo?.(logo);
+          onCouple?.(couple ?? null);
           const next: BuiltDesign = {
             parts: await Promise.all(
               solids.map(async (s) => ({
@@ -86,7 +90,7 @@ export default function TextPreview({
       cancelled = true;
       clearTimeout(timer);
     };
-  }, [key, offer, onProblem, onMeasured, onLogo]);
+  }, [key, offer, onProblem, onMeasured, onLogo, onCouple]);
   useEffect(
     () => () => {
       for (const p of built?.parts ?? []) p.geometry.dispose();

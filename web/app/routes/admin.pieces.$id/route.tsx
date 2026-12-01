@@ -68,6 +68,8 @@ export async function action({ request, params, context }: Route.ActionArgs) {
       holder: text(form, 'holder') ?? null,
       holderId: holderId ?? null,
       note: text(form, 'note') ?? null,
+      grams: text(form, 'grams') ?? null,
+      cost: text(form, 'cost') ?? null,
       printedOn: text(form, 'printedOn'),
     },
     (dto) => api.patch(base, dto),
@@ -285,6 +287,22 @@ function MovePanel({
           min={1}
           defaultValue={p.quantity}
           error={errors['quantity']}
+        />
+        <Field
+          label="It took (g)"
+          name="grams"
+          type="number"
+          min={0}
+          defaultValue={p.grams ?? ''}
+          hint="As it really came out; the stock doesn't move"
+          error={errors['grams']}
+        />
+        <Field
+          label="It cost to make (USD)"
+          name="cost"
+          inputMode="decimal"
+          defaultValue={p.cost ?? ''}
+          error={errors['cost']}
         />
         <div className="sm:col-span-2">
           <Field

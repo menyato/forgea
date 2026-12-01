@@ -3,6 +3,7 @@ import {
   boardShapes,
   buildDesign,
   designProblem,
+  type Layout,
   type MovableLogo,
   type MovableSlot,
   type Region,
@@ -52,6 +53,8 @@ export interface DesignResult {
   size: { x: number; y: number; z: number } | null;
   /** A keychain's logo beside its name, which the customer may move and size. */
   logo: MovableLogo | null;
+  /** A couple's pieces, each the customer's to move. */
+  couple: Layout['couple'] | null;
 }
 /** The flat board view: the base, and each item's shape drawn at the middle. */
 export interface BoardResult {
@@ -118,13 +121,15 @@ export async function run(
   const problem = designProblem(set, d, settings);
   const logos = new Map(offer.logos.map((l) => [l.id, l]));
   if (task.kind === 'design') {
-    if (problem) return { problem, solids: [], size: null, logo: null };
+    if (problem)
+      return { problem, solids: [], size: null, logo: null, couple: null };
     const built = buildDesign(set, d, settings, logos);
     return {
       problem: null,
       solids: built.parts.map((p) => solid(p.colour, p.geometry, p.volumeMm3)),
       size: { x: built.size.x, y: built.size.y, z: built.size.z },
       logo: built.logo ?? null,
+      couple: built.couple ?? null,
     };
   }
   if (problem) return { problem, base: [], items: [] };

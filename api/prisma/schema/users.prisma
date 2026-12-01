@@ -70,6 +70,7 @@ model User {
   orderShares         OrderShare[]
   orderCosts          OrderCost[]
   partMovements       PartMovement[]
+  expensePayments     ExpensePayment[]
 
   @@map("users")
 }

@@ -11,17 +11,17 @@ for the studio, Failed print, Spools received, Vendor bill, New product.
 
 ## 1. Set up once (and when something changes)
 
-| What | Where | Why it matters |
-|---|---|---|
-| Your printers: name, watts, what it cost, the hours it lasts | Orders → Configuration → **Printers** (entered once, only there) | Print runs take their electricity and wear from the printer they ran on. |
-| Which printer prices come from, and the electricity price | Settings → **Pricing** → Printer time | Every price counts that printer's wear (price ÷ hours) and power; change the printer and prices follow. |
-| Default profit (a % of cost or a fixed amount) | Settings → **Pricing** | What the shop adds on top of the cost. |
-| What prices round to ($1.00: whole dollars) | Settings → **Pricing** → Your profit | $4.70 sells at $5, $4.40 at $4. Set 0.01 to keep cents. |
-| Deposit | Settings → **Pricing** → Deposit | **Ask for a deposit** (untick to turn it off), its %, **On orders above** (USD, empty: no amount rule; 30 by default) and **Made-to-order pieces always pay it** (off by default). By default: 50% on orders above $30. |
-| Filaments as bought (PLA Red, PETG Black…) | Catalog → Filament stock → **New filament** | Its colour (RGB) and its own price; spools come in later. |
-| Materials (PLA, PETG…) | Catalog → Configuration → **Materials** | Density and print speed; a reel's own price wins over the material's. |
-| Colours customers may choose | Catalog → Configuration → **Options** | Each colour: its swatch, its add-on price, and **Printed from filament** (the reel orders take it from). |
-| Transfer and WhatsApp numbers | Settings → **Payment, requests & emails** | Shown to customers at checkout. |
+| What                                                         | Where                                                            | Why it matters                                                                                                                                                                                                          |
+| ------------------------------------------------------------ | ---------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Your printers: name, watts, what it cost, the hours it lasts | Orders → Configuration → **Printers** (entered once, only there) | Print runs take their electricity and wear from the printer they ran on.                                                                                                                                                |
+| Which printer prices come from, and the electricity price    | Settings → **Pricing** → Printer time                            | Every price counts that printer's wear (price ÷ hours) and power; change the printer and prices follow.                                                                                                                 |
+| Default profit (a % of cost or a fixed amount)               | Settings → **Pricing**                                           | What the shop adds on top of the cost.                                                                                                                                                                                  |
+| What prices round to ($1.00: whole dollars)                  | Settings → **Pricing** → Your profit                             | $4.70 sells at $5, $4.40 at $4. Set 0.01 to keep cents.                                                                                                                                                                 |
+| Deposit                                                      | Settings → **Pricing** → Deposit                                 | **Ask for a deposit** (untick to turn it off), its %, **On orders above** (USD, empty: no amount rule; 30 by default) and **Made-to-order pieces always pay it** (off by default). By default: 50% on orders above $30. |
+| Filaments as bought (PLA Red, PETG Black…)                   | Catalog → Filament stock → **New filament**                      | Its colour (RGB) and its own price; spools come in later.                                                                                                                                                               |
+| Materials (PLA, PETG…)                                       | Catalog → Configuration → **Materials**                          | Density and print speed; a reel's own price wins over the material's.                                                                                                                                                   |
+| Colours customers may choose                                 | Catalog → Configuration → **Options**                            | Each colour: its swatch, its add-on price, and **Printed from filament** (the reel orders take it from).                                                                                                                |
+| Transfer and WhatsApp numbers                                | Settings → **Payment, requests & emails**                        | Shown to customers at checkout.                                                                                                                                                                                         |
 
 ## 2. Filament
 
@@ -103,7 +103,7 @@ files, Photos, Personalised text, Size, each saying what it holds): click a titl
    it in the list (a name under a title); **Centred across where it sits** puts it in the
    middle of the free space on its row. New places start centred with a 3 mm gap; after
    changing a model, place them again so they see its new parts.
-   **On the surface**: *Raised* stands out by the height you give; *Flush* is set into the
+   **On the surface**: _Raised_ stands out by the height you give; _Flush_ is set into the
    print, level with it, in its own colour (an inlay: the slicer prints that part in its
    filament). A logo place can offer customers a choice: tick the logos under **Customers
    pick from these logos** (signs on plates: cedar, mother and child, professions…).
@@ -198,6 +198,7 @@ the print**, and choose the model: a product's, or a file of its own. Pages show
 first. Nothing is public until you tick **Published** (it needs what the client gave, and the
 model or a photo). Then the custom order page links to it ("See what clients gave us and what we
 made").
+
 - **The client's name** is the studio's note; visitors see "Made for …" only once you tick **The
   client agreed to be named**. Ask before showing their picture, keep their name out of the story,
   and check the picture itself shows no name, face or phone number.
@@ -239,22 +240,22 @@ if they choose it, is paid as usual.
   order** for each other reel (its hours 0, so time counts once), all of them **before the last
   is Done**. The order's figures show what it took and what it cost.
 - **The order follows its prints:** Confirmed, it goes **In production** when its first run is
-  *Printing*; it is **Ready** (and the customer told) when the last run is Done with every piece
+  _Printing_; it is **Ready** (and the customer told) when the last run is Done with every piece
   right. A run still waiting, or failed and not printed again, keeps it in production: its page
-  and its card say "2 of 3 runs printed", or *All printed: mark it ready*. **Back to production**
+  and its card say "2 of 3 runs printed", or _All printed: mark it ready_. **Back to production**
   on a ready order prints something again (no filament is taken twice, no email). Switch it off
-  in Settings → *Orders and delivery*.
+  in Settings → _Orders and delivery_.
 - **A print that failed:** Filament stock → **Failed print** (a product), or **Failed** on its
   print run: the filament is counted as lost.
 - **Printed on:** both forms take the day it really came off the printer (today by default).
 - **Still printing:** tick it and nothing comes off the shelf yet; the print waits on **Where
-  it is** as *Printing*. When it comes off, open it there: **It is done** takes its filament,
+  it is** as _Printing_. When it comes off, open it there: **It is done** takes its filament,
   **Failed** (how far it got) counts it as lost.
 
 **Where it is** (Orders → Where it is) shows everything printed, as cards in columns:
 Printing, In the lab, In the shop, With someone, Given, Sold, Failed. Studio prints, failed
 prints and every order line whose print run is done arrive by themselves (a paid order's
-pieces as *Sold* to its customer). Drag a card to move it; *With someone*, *Given* and *Sold*
+pieces as _Sold_ to its customer). Drag a card to move it; _With someone_, _Given_ and _Sold_
 open its page to say who, by name and, when they have one, their account (a customer, or the
 photographer or designer of the team): then the piece shows on their page too. The page also
 corrects its name, how many, the note (e.g. "1 black and white, 1 white and light brown") and
@@ -264,27 +265,35 @@ made it, and an order's page shows where its pieces are.
 
 ## 6. Checking
 
-- **Money and shares** (on the order and on its invoice): *Receive money* takes whatever they
+- **Money and shares** (on the order and on its invoice): _Receive money_ takes whatever they
   gave: their invoice is paid first, anything above is charged on top (a far delivery, a tip).
-  *Add a cost* (screws, fuel: paid from the cash box, or parts off the shelf; tick *Show it on the
-  invoice* to name it there). *Give a share* to whoever brought the customer, made it or delivered
+  _Add a cost_ (screws, fuel: paid from the cash box, or parts off the shelf; tick _Show it on the
+  invoice_ to name it there). _Give a share_ to whoever brought the customer, made it or delivered
   it: an amount or a percentage, paid now or owed. The sum says what is left for Forgea, and the
   profit after making it.
+- **Give a discount** (on the order's _Money and shares_, once its invoice is posted): take an
+  amount off, or forgive all that is left. It is a credit note in the books, shown on the invoice;
+  if the invoice itself is credited later, only what they really paid is owed back.
+- **Expenses** (Accounting): what you pay to run the studio: Claude, Google Workspace, Hostinger,
+  the domain. Give each its price, how often (week, month, 3 months, year, once), its next day and
+  where it is paid from. The page says what they come to a month and a year and what is due;
+  _Book it as paid_ books it (with the price they really charged) and moves its next day on. _Undo_
+  puts a payment back. Switch off what you cancelled.
 - **Employees** (Accounting): everyone who gets shares, what each earned, was paid and is owed;
   tick what you pay. No attendance.
 - **Parts** (Catalog): what you buy and don't print. A product lists the parts (and other products)
   it is made of; they count in its price, come off the shelf with each order and show on the
-  invoice. A product that isn't printed at all: untick *Printed here*.
-- **On the shelf** is one list: a piece moved to *On the shelf* on Where it is counts in Ready
-  pieces, and one sold there moves on the board. *Being made* above the board shows each order's
+  invoice. A product that isn't printed at all: untick _Printed here_.
+- **On the shelf** is one list: a piece moved to _On the shelf_ on Where it is counts in Ready
+  pieces, and one sold there moves on the board. _Being made_ above the board shows each order's
   piece whole, every print it takes and the time left.
 - **Production line** (Orders): everything being made, whole: the assembled piece, each of its
-  prints from To print to Done, and the time left. A product lists its prints (*Prints it is made
-  in*: *Read them from the files*, or typed); an order gets a run for each. For the studio, *Start
-  one*, then move each print along: its filament comes off the shelf when it is Done (tick *Its
-  filament is recorded already* for one you recorded before), and the last one makes it whole.
+  prints from To print to Done, and the time left. A product lists its prints (_Prints it is made
+  in_: _Read them from the files_, or typed); an order gets a run for each. For the studio, _Start
+  one_, then move each print along: its filament comes off the shelf when it is Done (tick _Its
+  filament is recorded already_ for one you recorded before), and the last one makes it whole.
 - **Business** (Accounting): revenue, estimated production cost and profit for any period. Sales
-  count on their invoice's date, paid or not: *What the revenue is made of* lists each one, for
+  count on their invoice's date, paid or not: _What the revenue is made of_ lists each one, for
   whom, and what is still owed.
 - **Filament stock**: what is left per reel, what to buy and when.
 - **Production results**: what was made, lost and left on the shelf.
@@ -321,21 +330,21 @@ or one whose payment also paid something else. Its document numbers are not reus
 
 ## Printing papers for customers
 
-- **On an order** (the *Print* panel): *Delivery note* and *Parcel label* to go with the parcel
-  (the label says what the courier collects, less what was already paid), *Proforma invoice*
-  until the order has its invoice, then each invoice and credit note, and a *Receipt* for every
+- **On an order** (the _Print_ panel): _Delivery note_ and _Parcel label_ to go with the parcel
+  (the label says what the courier collects, less what was already paid), _Proforma invoice_
+  until the order has its invoice, then each invoice and credit note, and a _Receipt_ for every
   payment or refund.
-- **What the courier collects** is yours to say on the order (*Delivery money*), or right on
+- **What the courier collects** is yours to say on the order (_Delivery money_), or right on
   the delivery note or label: automatic (cash
-  on delivery: what is unpaid; transfer: nothing), *already paid*, *not paid yet, but collect
-  nothing*, or an amount. Below it, who delivers: you (the fee is yours), or a delivery company
+  on delivery: what is unpaid; transfer: nothing), _already paid_, _not paid yet, but collect
+  nothing_, or an amount. Below it, who delivers: you (the fee is yours), or a delivery company
   that hands you the fee or keeps it
-  (Settings → *Orders and delivery* sets what new orders start with). The delivery note and the
+  (Settings → _Orders and delivery_ sets what new orders start with). The delivery note and the
   label follow: what to collect, what the company keeps, what it hands you. When the order is
   delivered, exactly that cash is recorded, and a fee they keep is booked as a delivery cost.
-- **On an invoice**: *Print*, and its receipts below.
-- *Print or save as PDF* opens the browser's print window; the paper size is set already and can be
-  changed for one copy. *Edit this copy* lets you click any words and type (this copy only).
+- **On an invoice**: _Print_, and its receipts below.
+- _Print or save as PDF_ opens the browser's print window; the paper size is set already and can be
+  changed for one copy. _Edit this copy_ lets you click any words and type (this copy only).
 - **Settings → Printed forms** changes them for good, beside the paper itself: logo (which one,
   how big, where), colours, letters, your details and tax number, and for each form its paper, the
   words above and below, what it shows and every word on it (translate them if you like).
@@ -343,10 +352,10 @@ or one whose payment also paid something else. Its document numbers are not reus
 ## Quotations, leads and custom requests
 
 - A quotation written from a lead or a custom request shows on both, and each opens the other.
-  One written before is linked from either side (*Link it here*) or from the quotation
-  (*What it is for*).
+  One written before is linked from either side (_Link it here_) or from the quotation
+  (_What it is for_).
 - **Send to the customer** works from the lead, the request or the quotation. The lead moves to
-  Quoted and the request becomes *Quote ready*; pressing *Quoted* on a lead with a quotation ready
+  Quoted and the request becomes _Quote ready_; pressing _Quoted_ on a lead with a quotation ready
   asks whether to send it now.
 - While a quotation is the request's quote, the customer answers it on the quotation, and its
   price changes there. Accepted, one order is made, the request is accepted and the lead won.
@@ -357,5 +366,5 @@ or one whose payment also paid something else. Its document numbers are not reus
 
 Wherever a piece carries a logo, the customer drags it, sizes it by its corners or the slider, and
 it stays inside its place (a trophy's board); on a standing initial the backing grows around it
-instead. For a logo place on a product: *Place it on the model* (so its face is known) and tick
-*Customers may change it*.
+instead. For a logo place on a product: _Place it on the model_ (so its face is known) and tick
+_Customers may change it_.
