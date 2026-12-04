@@ -16,10 +16,14 @@ import {
   type ProductOption,
   PRICE_LINES,
   type PriceLine,
+  type PrintFile,
   startingChoice,
 } from '@forgea/types';
 import { Prisma } from '../generated/prisma/client.js';
 import { OptionKind, type ProfitKind } from '../generated/prisma/enums.js';
+// How customers see a size and orders store it: one rule, kept with the estimates.
+import { sizeLabel } from '../stock/production-estimate.js';
+export { sizeLabel };
 
 /** What a product is made of besides its own print, as it is costed and listed. */
 export const withComponents = {
@@ -89,7 +93,24 @@ export const withConfiguration = {
     },
     orderBy: [{ value: { sortOrder: 'asc' } }, { value: { label: 'asc' } }],
   },
-  sizes: { orderBy: { sortOrder: 'asc' } },
+  sizes: {
+    orderBy: { sortOrder: 'asc' },
+    // A variant's own material and the reels its colours print from, for its price.
+    include: {
+      material: { select: { code: true, name: true, pricePerGram: true } },
+      colours: {
+        orderBy: { sortOrder: 'asc' },
+        include: {
+          stockItem: {
+            select: {
+              pricePerGram: true,
+              material: { select: { pricePerGram: true } },
+            },
+          },
+        },
+      },
+    },
+  },
   colours: {
     orderBy: { sortOrder: 'asc' },
     // The filament each colour is printed from, for its price.
@@ -129,8 +150,16 @@ export interface Configuration {
   effects: OptionEffect[];
   /** One cart line per distinct configuration of a product. */
   configKey: string;
-  /** A chosen size prints with its own grams and hours instead of the product's. */
-  base?: { grams: string; printHours: string };
+  /**
+   * A chosen size prints with its own grams and hours instead of the product's; a variant
+   * (its own material or print file) also with its own price per gram, and its slicer's grams.
+   */
+  base?: {
+    grams: string;
+    printHours: string;
+    pricePerGram?: string;
+    wasteIncluded?: boolean;
+  };
   /** What its text and logo slots add, as chosen. */
   extra?: { grams: string; printHours: string };
 }
@@ -185,20 +214,22 @@ export class ProductConfigurator {
 
   /**
    * The product's own sizes, if it has more than one: customers choose by measurements
-   * ("13 × 13 × 26 cm"); the names the owner gives them stay in the dashboard.
+   * ("13 × 13 × 26 cm"); the names the owner gives them stay in the dashboard. Variants go by
+   * their name, then their measurements.
    */
   private sizeOption(product: ConfigurableProduct): ProductOption[] {
     if (product.sizes.length === 0) return [];
     return [
       {
         groupId: PRODUCT_SIZE_GROUP_ID,
-        name: 'Size',
+        // Variants (their own material or file) are versions of it, chosen by name.
+        name: product.sizes.some(isVariant) ? 'Version' : 'Size',
         kind: 'SIZE',
         required: true,
         maxLength: null,
         choices: product.sizes.map((s) => ({
           id: s.id,
-          label: formatSizeCm(sizeOf(s)),
+          label: sizeLabel(s),
           swatchHex: null,
         })),
         defaultValueId: (
@@ -320,8 +351,9 @@ export class ProductConfigurator {
         )
           .plus(configuration.extra?.printHours ?? 0)
           .toString(),
-        pricePerGram: filamentPricePerGram(product),
-        wasteIncluded: product.slicedFile,
+        pricePerGram:
+          configuration.base?.pricePerGram ?? filamentPricePerGram(product),
+        wasteIncluded: configuration.base?.wasteIncluded ?? product.slicedFile,
         extraCost: extraCostOf(product, calculator),
         off: priceLinesOffOf(product),
       },
@@ -439,14 +471,31 @@ export class ProductConfigurator {
     );
     if (!size) throw new BadRequestException('This size is not available');
     result.selections.push({ groupId: option.groupId, valueId: size.id });
-    result.chosen.push({
-      group: option.name,
-      value: formatSizeCm(sizeOf(size)),
-    });
+    result.chosen.push({ group: option.name, value: sizeLabel(size) });
     result.base = {
       grams: size.grams.toString(),
       printHours: size.printHours.toString(),
+      ...(isVariant(size)
+        ? {
+            pricePerGram: variantPricePerGram(product, size),
+            wasteIncluded: size.printFile !== null,
+          }
+        : {}),
     };
+  }
+
+  /** The chosen variant's own sliced file (an order of it prints from it); null otherwise. */
+  variantFile(
+    product: ConfigurableProduct,
+    configuration: Pick<Configuration, 'selections'>,
+  ): PrintFile | null {
+    const chosen = configuration.selections.find(
+      (s) => s.groupId === PRODUCT_SIZE_GROUP_ID,
+    )?.valueId;
+    const size = chosen
+      ? product.sizes.find((s) => s.id === chosen)
+      : undefined;
+    return (size?.printFile as unknown as PrintFile | null | undefined) ?? null;
   }
 
   private groups(product: ConfigurableProduct) {
@@ -467,6 +516,34 @@ export function partGroupId(productId: string, hex: string): string {
     .digest('hex');
   // Version 8 (custom) and the RFC variant, so it reads as any other id.
   return `${h.slice(0, 8)}-${h.slice(8, 12)}-8${h.slice(13, 16)}-${((parseInt(h[16]!, 16) & 0x3) | 0x8).toString(16)}${h.slice(17, 20)}-${h.slice(20, 32)}`;
+}
+
+type ConfigurableSize = ConfigurableProduct['sizes'][number];
+
+/** A size that is a variant: its own material or its own print file. */
+export const isVariant = (
+  s: Pick<ConfigurableSize, 'materialId' | 'printFile'>,
+) => s.materialId !== null || s.printFile !== null;
+
+/**
+ * What a gram of a variant costs, as a product's own colours cost: each of its colours at its
+ * reel's price (the spools as bought, else the reel's material), the rest at the variant's
+ * material (else the product's).
+ */
+function variantPricePerGram(
+  product: Pick<ConfigurableProduct, 'material'>,
+  size: Pick<ConfigurableSize, 'material' | 'colours'>,
+): string {
+  return averagePricePerGram(
+    (size.material ?? product.material).pricePerGram.toString(),
+    size.colours.map((c) => ({
+      grams: c.grams.toString(),
+      pricePerGram:
+        c.stockItem?.pricePerGram?.toString() ??
+        c.stockItem?.material.pricePerGram.toString() ??
+        null,
+    })),
+  );
 }
 
 const sizeOf = (s: {

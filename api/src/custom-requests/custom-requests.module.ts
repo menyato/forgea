@@ -5,6 +5,7 @@ import { MailModule } from '../mail/mail.module.js';
 import { OrdersModule } from '../orders/orders.module.js';
 import { PricingModule } from '../pricing/pricing.module.js';
 import { ProductsModule } from '../products/products.module.js';
+import { StockModule } from '../stock/stock.module.js';
 import { StoreSettingsModule } from '../store-settings/store-settings.module.js';
 import { UploadsModule } from '../uploads/uploads.module.js';
 import { CustomerFilesService } from './customer-files.service.js';
@@ -26,6 +27,7 @@ import { RequestEstimator } from './request-estimator.js';
     MailModule,
     LeadsModule,
     ProductsModule,
+    StockModule,
   ],
   controllers: [CustomRequestsController],
   providers: [

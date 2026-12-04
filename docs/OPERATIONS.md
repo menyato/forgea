@@ -179,14 +179,37 @@ product's model (also for products not in the shop); never the file itself.
 priced as the shop prices a product (the same costs, profit and reels: each of its colours at
 the reel of that colour), and customers see a range around that price (your spread, Payment,
 requests & emails). A sliced file uses the slicer's own grams and time and, if you allow it, is
-quoted at once at the price itself; customers never see your costs. Otherwise send your quote
-from the request. When their file isn't printable as it is (another printer's project, wrong
-colours), fix it, slice it in Bambu Studio for the X2D and add the sliced `.gcode.3mf` as **Our
-design**: the customer sees it with the quote, **What it takes** shows its grams and time, and
-the order prints from it. **Price by the shop's rules** (pricing.manage) prices it line by line:
+quoted at once at the price itself; customers never see your costs. Otherwise you quote it with
+a **quotation**, the one way to quote a request: in its **Quotations** panel, **Write a
+quotation** opens the quotation builder filled in with the customer, the pieces and a line for
+our design (else their 3D file, else what they asked for) at the shop's price, and **Quotation
+from a product** opens it with a product to choose instead. Check it, **Create the quotation**,
+then **Send to the customer**: the request is quoted, and the customer accepts on the
+quotation. When their file isn't printable as it is (another printer's project, wrong colours),
+fix it, slice it in Bambu Studio for the X2D and add the sliced `.gcode.3mf` as **Our design**
+first: the customer sees it with the quote, **What it takes** shows its grams and time, and the
+order prints from it. **Price by the shop's rules** (pricing.manage) prices it line by line:
 untick what this request doesn't take, **Add a cost** for anything extra (key rings, paint,
-delivery: before profit), **Work out the price**, then **Use this price in the quote** and send
-it, or change it first.
+delivery: before profit), **Work out the price**, then **Use this price in the quotation**: the
+quotation's line starts at that price. The same file gives the same price wherever it is priced
+(the product calculator, **Price by the shop's rules**, or a quotation line made from the 3MF):
+each colour at the spool that prints it, PLA colours from PLA spools and PETG from PETG, whatever
+material the request asked for. A product made from the file links its colours to those spools.
+
+**Variants** (a piece in two versions, e.g. "Colours" and "All silver", or a cane in 1.00 m and
+1.30 m): in the product's **Sizes and variants**, type the name under **New variant** and press
+**Add the variant**, choose its **Material** and add **Its own sliced file** (.gcode.3mf). The file
+is read at once: its grams, time and colours become the variant's, and when you save, each colour
+is linked to the spool that prints it, so each variant has its own price in the shop (customers
+pick a **Version**), in quotations and in orders (an order of it prints from its file). Mark a
+piece made only for clients as **Made to order**: the quotation builder lists those first, under
+**Custom orders**. A product's page shows how often it was quoted (sent, accepted, declined), per
+variant, with its latest quotations and how each looks to the customer.
+
+**Custom requests by outcome**: Orders → Custom requests filters **New**, **Quote sent**,
+**Accepted**, **Declined** and **Cancelled**; a request's Quotations panel counts its quotations
+(sent, accepted, declined) and opens each **As the customer sees it**. Customers sort theirs the
+same way on **My requests** (Waiting for a quote, Quote ready, Accepted, Declined, Closed).
 
 **Showing custom work** (a client's picture, our model, the print): open the client's order and
 press **Show this work** (Custom work page). Its page opens filled in: their picture (from their

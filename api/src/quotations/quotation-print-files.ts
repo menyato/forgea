@@ -4,6 +4,7 @@ import { PrismaService } from '../database/prisma.service.js';
 import { UploadPurpose } from '../generated/prisma/enums.js';
 import { PricingService } from '../pricing/pricing.service.js';
 import { ModelFileInfoService } from '../products/model-file-info.js';
+import { PrintFilePricing } from '../stock/print-file-price.js';
 import { StoreSettingsService } from '../store-settings/store-settings.service.js';
 import { UploadsService } from '../uploads/uploads.service.js';
 
@@ -20,6 +21,7 @@ export class QuotationPrintFiles {
     private readonly files: ModelFileInfoService,
     private readonly pricing: PricingService,
     private readonly store: StoreSettingsService,
+    private readonly filePricing: PrintFilePricing,
   ) {}
 
   /** The file read for the dashboard: the line's numbers and a price to start from. */
@@ -33,8 +35,20 @@ export class QuotationPrintFiles {
       select: { id: true, code: true, name: true, pricePerGram: true },
       orderBy: { pricePerGram: 'asc' },
     });
-    const material = materialId
-      ? materials.find((m) => m.id === materialId)
+    // A request's file starts in the material the customer asked for, as its own price does.
+    const wanted =
+      materialId ??
+      (customRequestId
+        ? (
+            await this.prisma.customRequest.findUnique({
+              where: { id: customRequestId },
+              select: { materialId: true },
+            })
+          )?.materialId
+        : undefined) ??
+      undefined;
+    const material = wanted
+      ? materials.find((m) => m.id === wanted)
       : materials[0];
     if (!material) throw new BadRequestException('Choose a material');
     await this.requireFile(key, customRequestId);
@@ -47,7 +61,8 @@ export class QuotationPrintFiles {
     const unitPrice = await this.pricing.shopPrice({
       grams: printFile.grams,
       printHours: printFile.printHours,
-      pricePerGram: material.pricePerGram.toString(),
+      // Each colour at the reel that prints it, as a product and a request's design are priced.
+      pricePerGram: await this.filePricing.pricePerGram(printFile, material),
       // The slicer's grams hold its purge, prime tower and supports already.
       wasteIncluded: printFile.sliced,
     });

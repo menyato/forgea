@@ -48,13 +48,19 @@ import type {
 } from './model-viewer';
 import { useSceneColors } from './theme-colors';
 
+/** How an STL shows when no colour was chosen: it carries none of its own. */
+const STL_COLOUR = '#b87333';
+
 export interface SceneProps {
   src: string;
   format: 'stl' | 'glb';
   /** A GLB made from an STL: it takes `color` too. */
   paintable: boolean;
-  /** Colour for STL models (they carry none); GLB models keep their own materials. */
-  color: string;
+  /**
+   * The colour chosen for it. STL models (they carry none) show `STL_COLOUR` without one; a GLB
+   * keeps its own materials, unless one is chosen for a one-colour 3MF.
+   */
+  color: string | undefined;
   /**
    * A multi-colour (3MF) copy: its parts' file colours (#rrggbb, the materials' names) shown in
    * the colours the customer chose instead.
@@ -118,7 +124,7 @@ function Stl({
     <Framed object={mesh} spin={spin} controlsRef={controls}>
       <mesh geometry={geometry} onClick={picker(onPick, 1)} {...drag}>
         <meshStandardMaterial
-          color={new Color(color)}
+          color={new Color(color ?? STL_COLOUR)}
           roughness={0.5}
           metalness={0.05}
         />
@@ -186,7 +192,7 @@ function Glb({
     if (!paintable && !(color && oneColour(gltf.scene)))
       return gltf.scene.clone();
     const painted = markPaintable(gltf.scene.clone());
-    paint(painted, color);
+    paint(painted, color ?? STL_COLOUR);
     return painted;
   }, [gltf, paintable, color, parts]);
   // A 3MF's parts in the customer's colours: the same meshes, their own materials recoloured.

@@ -372,6 +372,12 @@ export interface ProductSizeView {
   grams: string;
   printHours: string;
   isDefault: boolean;
+  /** A variant: its own material (null: the product's). */
+  materialId?: string | null;
+  /** A variant: its own sliced file, as the API read it (null: the product's files). */
+  printFile?: PrintFile | null;
+  /** A variant: its colours and the reel each prints from (its price per gram comes from them). */
+  colours?: { colour: string; hex: string; grams: string; reel: string | null }[];
 }
 
 export interface AdminProductListItem {
@@ -402,17 +408,21 @@ export interface QuotableProduct {
   price: Money;
   /** False: hidden from the shop; only the studio can put it on a quotation. */
   active: boolean;
+  /** Made to order (a custom piece, e.g. one client's design): listed first when quoting. */
+  isCustom: boolean;
 }
 
 /** GET /products/quotable/:slug/sizes: one of its real sizes, with its price. */
 export interface QuotableSize {
   id: string;
-  /** "18 × 12 × 9 cm". */
+  /** "18 × 12 × 9 cm"; a variant "All silver · 36.3 × 15.7 × 5.3 cm". */
   label: string;
   x: string;
   y: string;
   z: string;
   unitPrice: Money;
+  /** A variant with its own sliced file: the line prints from it (grams, time, colours). */
+  printFile: PrintFile | null;
 }
 
 /** A file accepted by POST /uploads: reference it by `key` (never by URL). */

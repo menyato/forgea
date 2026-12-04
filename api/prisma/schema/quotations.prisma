@@ -86,9 +86,14 @@ model QuotationLine {
   /// Made from a 3MF: the file and what one piece takes (PrintFile in @forgea/types), read by
   /// the API from the file itself. The order line gets it, for the stock and the print project.
   printFile       Json?
+  /// The product's variant (size) it quotes, when one was chosen: quotations are counted per
+  /// variant on the product's page.
+  productSizeId   String?      @db.Uuid
+  productSize     ProductSize? @relation(fields: [productSizeId], references: [id], onDelete: SetNull)
 
   @@index([quotationId])
   @@index([productId])
+  @@index([productSizeId])
   @@map("quotation_lines")
 }
 

@@ -14,6 +14,7 @@ import type {
   OptionSelection,
   Page,
   PricePreview,
+  PrintFile,
   PrintFilesTotal,
   PrintSetup,
   ProductDetail,
@@ -35,6 +36,7 @@ import type {
 import {
   formatSizeCm,
   PRODUCT_SIZE_GROUP_ID,
+  reelForColour,
   shownColours,
 } from '@forgea/types';
 import { toPage } from '../common/pagination/keyset.js';
@@ -56,10 +58,13 @@ import {
   priceLinesOffOf,
   ProductConfigurator,
   profitOf,
+  sizeLabel,
   type Configuration,
 } from './product-configurator.js';
 import { ModelFileInfoService } from './model-file-info.js';
-import { ProductsRepository } from './products.repository.js';
+import { ProductsRepository, type VariantSize } from './products.repository.js';
+import { StockService } from '../stock/stock.service.js';
+import { studioDay } from '../common/studio-day.js';
 
 /** The home page's bed: a centre and four corners. */
 const PLATE_SIZE = 5;
@@ -74,6 +79,7 @@ export class ProductsService {
     private readonly studio: TextStudio,
     private readonly files: ModelFileInfoService,
     private readonly slots: DesignSlots,
+    private readonly stock: StockService,
   ) {}
 
   /** The public catalog, each product priced by the engine (cost inputs never leave the API). */
@@ -248,7 +254,9 @@ export class ProductsService {
         dto.priceLinesOff.length > 0)
     )
       throw profitNotYours();
-    dto = await this.withParts(await this.checkSetup(dto));
+    dto = await this.variantsOf(
+      await this.withParts(await this.checkSetup(dto)),
+    );
     await this.checkComponents(dto, null);
     return this.toAdmin(
       await this.withSample(
@@ -325,7 +333,9 @@ export class ProductsService {
       if (lines(priceLinesOffOf(current)) !== lines(dto.priceLinesOff))
         throw profitNotYours();
     }
-    dto = await this.withParts(await this.checkSetup(dto));
+    dto = await this.variantsOf(
+      await this.withParts(await this.checkSetup(dto)),
+    );
     await this.checkComponents(dto, id);
     return this.toAdmin(
       await this.withSample(
@@ -497,6 +507,71 @@ export class ProductsService {
     return found;
   }
 
+  /**
+   * Its sizes as they are kept: a variant with its own sliced file takes the file's grams and
+   * time (read by the API, never from the page), and each of its colours is linked to the reel
+   * that prints it, as the product editor links a product's colours (`reelForColour`): its
+   * price and stock come from there.
+   */
+  private async variantsOf(dto: SaveProductDto): Promise<SaveProductDto> {
+    const keys = dto.sizes.flatMap((s) =>
+      s.printFileKey ? [s.printFileKey] : [],
+    );
+    if (keys.length === 0) return dto;
+    await this.uploads.requireClean(keys, UploadPurpose.PRODUCT_MODEL);
+    const shelf = await this.stock.filaments(studioDay());
+    const sizes: VariantSize[] = [];
+    for (const size of dto.sizes) {
+      if (!size.printFileKey) {
+        sizes.push(size);
+        continue;
+      }
+      const materialId = size.materialId ?? dto.materialId;
+      const material = await this.products.materialCode(materialId);
+      if (!material) throw new BadRequestException('Choose a material');
+      const file = await this.files.printFile(
+        size.printFileKey,
+        materialId,
+        100,
+      );
+      if (!file.sliced)
+        throw new BadRequestException(
+          `${size.label}: its file is not sliced. In Bambu Studio, slice it and choose File → Export → Export plate sliced file, then upload that .gcode.3mf`,
+        );
+      // Colours printed from one reel count once.
+      const byColour = new Map<
+        string,
+        {
+          colour: string;
+          hex: string;
+          grams: Prisma.Decimal;
+          stockItemId: string | null;
+        }
+      >();
+      for (const c of file.colours) {
+        const reel = reelForColour(c, shelf, material.code);
+        const colour = (reel?.colour ?? c.colour).slice(0, 40);
+        const had = byColour.get(colour);
+        byColour.set(colour, {
+          colour,
+          hex: (had?.hex ?? c.hex).toLowerCase(),
+          grams: (had?.grams ?? new Prisma.Decimal(0)).plus(c.grams),
+          stockItemId: had?.stockItemId ?? reel?.id ?? null,
+        });
+      }
+      sizes.push({
+        ...size,
+        grams: file.grams,
+        printHours: file.printHours,
+        printFile: file,
+        colours: [...byColour.values()]
+          .filter((c) => c.grams.gt(0))
+          .map((c) => ({ ...c, grams: c.grams.toFixed(2) })),
+      });
+    }
+    return { ...dto, sizes } as SaveProductDto;
+  }
+
   /** The product's print files as they are kept: read from the files, never from the page. */
   private async printFilesOf(
     dto: SaveProductDto,
@@ -526,6 +601,7 @@ export class ProductsService {
           this.configurator.starting(p),
         ),
         active: p.active,
+        isCustom: p.isCustom,
       }))
       .sort((a, b) => a.name.localeCompare(b.name));
   }
@@ -537,11 +613,8 @@ export class ProductsService {
     const calculator = await this.pricing.costCalculator();
     return p.sizes.map((size) => ({
       id: size.id,
-      label: formatSizeCm({
-        x: size.sizeXcm.toString(),
-        y: size.sizeYcm.toString(),
-        z: size.sizeZcm.toString(),
-      }),
+      label: sizeLabel(size),
+      printFile: (size.printFile as unknown as PrintFile | null) ?? null,
       x: size.sizeXcm.toString(),
       y: size.sizeYcm.toString(),
       z: size.sizeZcm.toString(),
@@ -718,10 +791,13 @@ export class ProductsService {
     if (new Set(labels).size !== labels.length) {
       throw new BadRequestException('Two sizes have the same name');
     }
-    // Customers tell sizes apart by their measurements alone.
-    const measures = dto.sizes.map(
-      (s) => `${Number(s.sizeXcm)}×${Number(s.sizeYcm)}×${Number(s.sizeZcm)}`,
-    );
+    // Customers tell sizes apart by their measurements alone; variants (their own material or
+    // file) by their name, so two of them may share a size.
+    const measures = dto.sizes
+      .filter((s) => !s.materialId && !s.printFileKey)
+      .map(
+        (s) => `${Number(s.sizeXcm)}×${Number(s.sizeYcm)}×${Number(s.sizeZcm)}`,
+      );
     if (new Set(measures).size !== measures.length) {
       throw new BadRequestException('Two sizes have the same measurements');
     }
@@ -921,6 +997,14 @@ export class ProductsService {
         grams: s.grams.toString(),
         printHours: s.printHours.toString(),
         isDefault: s.isDefault,
+        materialId: s.materialId,
+        printFile: (s.printFile as unknown as PrintFile | null) ?? null,
+        colours: s.colours.map((c) => ({
+          colour: c.colour,
+          hex: c.hex,
+          grams: c.grams.toString(),
+          reel: c.stockItem ? c.colour : null,
+        })),
       })),
       options: p.optionGroups.map((pg) => {
         const values = p.optionValues.filter(

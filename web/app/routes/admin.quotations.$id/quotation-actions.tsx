@@ -172,7 +172,7 @@ export function LineSize({
     return (
       <div className="sm:col-span-full sm:max-w-md">
         <SelectField
-          label="Size"
+          label={choices.some((c) => c.printFile) ? 'Variant' : 'Size'}
           name={`line-${i}-size`}
           value={chosen?.id ?? ''}
           onChange={(e) => {
@@ -185,12 +185,30 @@ export function LineSize({
                     sizeY: c.y,
                     sizeZ: c.z,
                     ...(c.unitPrice ? { unitPrice: c.unitPrice } : {}),
+                    // A variant with its own sliced file: the line prints from it.
+                    ...(c.printFile
+                      ? { printFile: c.printFile, fromVariant: true }
+                      : l.fromVariant
+                        ? { printFile: null, fromVariant: false }
+                        : {}),
                   }
-                : { sizeId: '', sizeX: '', sizeY: '', sizeZ: '' },
+                : {
+                    sizeId: '',
+                    sizeX: '',
+                    sizeY: '',
+                    sizeZ: '',
+                    ...(l.fromVariant
+                      ? { printFile: null, fromVariant: false }
+                      : {}),
+                  },
             );
           }}
         >
-          <option value="">Choose a size…</option>
+          <option value="">
+            {choices.some((c) => c.printFile)
+              ? 'Choose a variant…'
+              : 'Choose a size…'}
+          </option>
           {choices.map((c) => (
             <option key={c.id} value={c.id}>
               {c.label}

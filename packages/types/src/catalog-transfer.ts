@@ -173,6 +173,8 @@ export interface CatalogProduct {
     grams: string;
     printHours: string;
     default: boolean;
+    /** A variant's own material, by code (optional; its sliced file stays as it is here). */
+    material?: string | null;
   }[];
 }
 

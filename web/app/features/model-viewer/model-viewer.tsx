@@ -64,7 +64,7 @@ export const prefersReducedMotion = () =>
 export function ModelViewer({
   modelKey,
   label,
-  color = '#b87333',
+  color,
   recolour,
   onMeasured,
   extras,
@@ -78,6 +78,10 @@ export function ModelViewer({
   modelKey: string;
   /** What the model shows, for screen readers. */
   label: string;
+  /**
+   * The colour chosen for it. An STL (it carries none) shows copper without one; a 3MF keeps its
+   * own colours unless a colour is chosen for a one-colour print.
+   */
   color?: string | undefined;
   /** A multi-colour (3MF) model's parts in other colours: file colour → chosen colour. */
   recolour?: Readonly<Record<string, string>> | undefined;

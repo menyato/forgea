@@ -248,6 +248,21 @@ export class ProductSizeDto {
 
   @IsBoolean()
   isDefault: boolean = false;
+
+  /** A variant: its own material (none = the product's). */
+  @IsOptional()
+  @IsUUID('all', { message: 'Choose a material' })
+  materialId?: string;
+
+  /**
+   * A variant: its own sliced 3MF (an uploaded product file). The API reads it: its grams,
+   * time and colours replace the ones typed, and an order of it prints from this file.
+   */
+  @IsOptional()
+  @Matches(/^clean\/[0-9a-f-]{36}\.3mf$/, {
+    message: 'Upload the variant’s sliced file again',
+  })
+  printFileKey?: string;
 }
 
 /** A multi-colour product: what one colour takes for one piece at the product's own size. */

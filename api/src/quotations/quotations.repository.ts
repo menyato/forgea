@@ -19,7 +19,10 @@ const withDetail = {
   lines: {
     orderBy: { sortOrder: 'asc' },
     // Its look, shown to the customer when the line has no file of its own.
-    include: { product: { select: { modelFileKey: true } } },
+    include: {
+      product: { select: { modelFileKey: true } },
+      productSize: { select: { label: true } },
+    },
   },
   statusHistory: {
     orderBy: { changedAt: 'asc' },
@@ -47,6 +50,7 @@ export interface QuotationData {
   total: string;
   lines: {
     productId: string | null;
+    productSizeId: string | null;
     description: string;
     quantity: number;
     unitPrice: string;
@@ -310,6 +314,48 @@ export class QuotationsRepository {
       city: delivered?.city ?? null,
       addressLine: delivered?.addressLine ?? null,
     };
+  }
+
+  /** The quotations with a line of this product (each once), with those lines' variants. */
+  forProduct(productId: string) {
+    return this.prisma.quotation.findMany({
+      where: { lines: { some: { productId } } },
+      orderBy: { createdAt: 'desc' },
+      select: {
+        id: true,
+        number: true,
+        status: true,
+        customerName: true,
+        customerEmail: true,
+        total: true,
+        createdAt: true,
+        customRequest: { select: { requestNumber: true } },
+        lines: {
+          where: { productId },
+          select: { productSizeId: true },
+        },
+      },
+    });
+  }
+
+  /** A product's sizes (variants), in its order. */
+  sizesOfProduct(productId: string) {
+    return this.prisma.productSize.findMany({
+      where: { productId },
+      orderBy: { sortOrder: 'asc' },
+      select: { id: true, label: true },
+    });
+  }
+
+  /** Product variants (sizes) by id: whose they are and their own sliced file. */
+  async sizesOf(ids: readonly string[]) {
+    const rows = ids.length
+      ? await this.prisma.productSize.findMany({
+          where: { id: { in: [...ids] } },
+          select: { id: true, productId: true, printFile: true },
+        })
+      : [];
+    return new Map(rows.map((r) => [r.id, r]));
   }
 
   customerByEmail(email: string) {

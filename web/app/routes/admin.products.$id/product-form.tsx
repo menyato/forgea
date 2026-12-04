@@ -16,7 +16,7 @@ import {
   type ProfitKind,
   type SizeCm,
   shownColours,
-  startingChoice,
+  reelForColour,
   type FontView,
   type LogoDetail,
 } from '@forgea/types';
@@ -234,9 +234,9 @@ export function ProductForm({
             onSuggest={suggest}
             autoUse={grams === ''}
             // Read from the file: its material (by the filament type), and each colour
-            // printed from the reel on the shelf closest to it. Read again, parts keep their
+            // printed from the reel on the shelf closest to it, of its own filament. Read again, parts keep their
             // names and reels (by file colour).
-            onColours={(next, type) => {
+            onColours={(next, type, types) => {
               const fileMaterial = type
                 ? materials.find(
                     (m) =>
@@ -246,20 +246,27 @@ export function ProductForm({
               if (fileMaterial) setMaterialId(fileMaterial.id);
               const code =
                 fileMaterial?.code ??
-                materials.find((m) => m.id === materialId)?.code;
-              const reels = filaments
-                .filter((f) => f.material === code)
-                .map((f) => ({
-                  label: f.colour,
-                  swatchHex: f.swatchHex,
-                  stockItemId: f.id,
-                }));
+                materials.find((m) => m.id === materialId)?.code ??
+                '';
               setColours(
-                next.map((c) => {
+                next.map((c, i) => {
                   const before = colours.find((o) => o.hex === c.hex);
-                  const reel = before
+                  // The reel a custom request or a quotation prices this colour from too:
+                  // of the filament the file prints it in, by name, else the closest look.
+                  const found = before
                     ? undefined
-                    : startingChoice(reels, { colour: c.colour, hex: c.hex });
+                    : reelForColour(
+                        {
+                          colour: c.colour,
+                          hex: c.hex,
+                          type: types[i] ?? null,
+                        },
+                        filaments,
+                        code,
+                      );
+                  const reel = found
+                    ? { label: found.colour, stockItemId: found.id }
+                    : undefined;
                   return {
                     ...c,
                     // A colour printed from a reel takes the reel's name, as when picked.
@@ -411,6 +418,9 @@ export function ProductForm({
               grams: s.grams,
               printHours: s.printHours,
               isDefault: s.isDefault,
+              // A variant: its own material and sliced file (the API reads the file again).
+              ...(s.materialId ? { materialId: s.materialId } : {}),
+              ...(s.printFile ? { printFileKey: s.printFile.fileKey } : {}),
             })),
           )}
         />
@@ -683,7 +693,7 @@ export function ProductForm({
         </Panel>
 
         <Panel
-          title="Size"
+          title="Sizes and variants"
           fold={{
             open: isNew || sizes.length > 0,
             holds:
@@ -702,6 +712,8 @@ export function ProductForm({
             grams={grams}
             printHours={hours}
             errors={errors}
+            materials={materials}
+            productMaterialId={materialId}
           />
         </Panel>
 

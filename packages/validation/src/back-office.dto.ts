@@ -241,6 +241,12 @@ export class QuotationLineDto {
   @IsUUID()
   productId?: string;
 
+  /** The product's variant (size) it quotes: counted on the product, and printed from its file. */
+  @ValidateIf((o: QuotationLineDto) => o.productId !== undefined)
+  @IsOptional()
+  @IsUUID()
+  productSizeId?: string;
+
   @Trim()
   @IsString()
   @MinLength(1)

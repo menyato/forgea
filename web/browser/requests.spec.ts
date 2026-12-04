@@ -2,6 +2,7 @@ import { palettes } from '@forgea/brand';
 import type { Browser, Page } from '@playwright/test';
 import { cube } from '../../api/prisma/example-models';
 import { signInAsAdmin } from './admin-session';
+import { acceptRequestQuotation, quoteRequest } from './quote-request';
 import { signUp } from './sign-up';
 import { expect, test, newVisitor } from './fixtures';
 
@@ -50,38 +51,36 @@ test('a customer asks for something custom, the studio quotes it, the customer o
     .getByRole('link', { name: "Download the customer's file" })
     .click();
   expect((await download).suggestedFilename()).toBe('bracket.stl');
-  await admin.getByLabel('Price (USD, for everything)').fill('30');
-  await admin
-    .getByLabel('Note for the customer (optional)')
-    .fill('Printed in PETG for strength.');
-  await admin.getByRole('button', { name: 'Send the quote' }).click();
-  await expect(saved(admin)).toBeVisible();
-  // The studio sees the page as the customer will: the quote, without their buttons.
+  const requestAdmin = admin.url();
+  // Quoted the one way there is: a quotation from the request, sent from the builder.
+  const quotation = await quoteRequest(admin, {
+    unitPrice: '30',
+    note: 'Printed in PETG for strength.',
+  });
+  // The studio sees the request as the customer will: the quote, without their buttons.
+  await admin.goto(requestAdmin);
   await admin.getByRole('link', { name: 'See it as the customer' }).click();
-  await expect(
-    admin.getByText('Printed in PETG for strength.').first(),
-  ).toBeVisible();
   await expect(admin.getByText('$30.00').first()).toBeVisible();
+  await expect(
+    admin.getByRole('link', {
+      name: `Open quotation ${quotation} to accept it`,
+    }),
+  ).toBeVisible();
   await expect(
     admin.getByRole('button', { name: 'Decline the quote' }),
   ).toHaveCount(0);
   await admin.getByRole('link', { name: 'Back to the request' }).click();
 
-  // 3. The customer sees it and accepts: an order awaiting the 50% deposit.
+  // 3. The customer opens the quotation (with the studio's note) and accepts: an order
+  // awaiting the 50% deposit.
   await page.goto(requestUrl);
-  // In the quote and in the timeline.
+  await page
+    .getByRole('link', { name: `Open quotation ${quotation} to accept it` })
+    .click();
   await expect(
     page.getByText('Printed in PETG for strength.').first(),
   ).toBeVisible();
-  await page.getByLabel('Phone').fill('70 123 456');
-  await page.getByLabel('Pick up from Forgea Lab (no delivery fee)').check();
-  await page.getByLabel('Money transfer to our number').check();
-  await page
-    .getByRole('button', { name: 'Accept and place the order' })
-    .click();
-  await expect(page.getByText('Order placed')).toBeVisible();
-  const orderNumber =
-    (await page.locator('strong.font-mono').first().textContent()) ?? '';
+  const orderNumber = await acceptRequestQuotation(page, requestUrl, quotation);
   expect(orderNumber).toMatch(/^FG-/);
 
   // 4. The studio marks the deposit received; the history says who did it.

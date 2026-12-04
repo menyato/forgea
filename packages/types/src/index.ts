@@ -88,6 +88,7 @@ export type { Permission, PermissionRole } from './permissions.js';
 export { PRODUCT_SIZE_GROUP_ID } from './catalog.js';
 export { scaledSize } from './sizes.js';
 export { shownColours, startingChoice } from './parts.js';
+export { reelForColour, sameFilament } from './filaments.js';
 export type { PartChoice, PartRow, ShownColour } from './parts.js';
 export type {
   BusinessInsights,

@@ -44,7 +44,15 @@ export function ModelField({
     size: SizeCm;
   }) => void;
   /** A sliced 3MF's grams per colour, and the filament type most of it prints in ("PLA"). */
-  onColours: (colours: ProductColourView[], type: string | null) => void;
+  /**
+   * The file's colours, the filament most of its grams print in, and each colour's own filament
+   * (PLA, PETG…: null when the file doesn't say), in the colours' order.
+   */
+  onColours: (
+    colours: ProductColourView[],
+    type: string | null,
+    types: (string | null)[],
+  ) => void;
   /** Fill the form from a sliced 3MF as soon as it is read (a product with no numbers yet). */
   autoUse: boolean;
   name: string;
@@ -160,6 +168,7 @@ export function ModelField({
                 stockItemId: null,
               })),
               type,
+              info.colours.map((c) => c.type ?? null),
             );
           }}
         />

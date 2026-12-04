@@ -1,5 +1,6 @@
 import type { Page } from '@playwright/test';
 import { signInAsAdmin } from './admin-session';
+import { acceptRequestQuotation, quoteRequest } from './quote-request';
 import { expect, test, newVisitor } from './fixtures';
 import { finishSignUp, lastEmailTo } from './mail';
 
@@ -204,19 +205,14 @@ test('a custom piece: deposit, production, pickup, then a credit note; the custo
   await signInAsAdmin(context, baseURL!);
   await page.goto('/admin/requests?filter=new');
   await page.getByRole('link', { name: new RegExp(title) }).click();
-  await page.getByLabel('Price (USD, for everything)').fill('40');
-  await page.getByRole('button', { name: 'Send the quote' }).click();
-  await expect(page.getByText('Saved', { exact: true })).toBeVisible();
+  const quotation = await quoteRequest(page, {
+    unitPrice: '40',
+    phone: '70 333 222',
+    payment: 'Cash on delivery',
+  });
 
   // The customer accepts, cash at pickup: the deposit is due first.
-  await c.goto(requestUrl);
-  await c.getByLabel('Phone').fill('70 333 222');
-  await c.getByLabel('Pick up from Forgea Lab (no delivery fee)').check();
-  await c.getByLabel('Cash on delivery').check();
-  await c.getByRole('button', { name: 'Accept and place the order' }).click();
-  await expect(c.getByText('Order placed')).toBeVisible();
-  const order =
-    (await c.locator('strong.font-mono').first().textContent()) ?? '';
+  const order = await acceptRequestQuotation(c, requestUrl, quotation);
   await c.goto('/orders');
   const card = c.getByRole('article', { name: order });
   await expect(card.getByText(/Deposit of \$\d+\.\d\d needed/)).toBeVisible();

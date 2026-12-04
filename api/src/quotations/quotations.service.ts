@@ -12,7 +12,9 @@ import type {
   Permission,
   QuotationContact,
   QuotationLinkChoice,
+  ProductQuotations,
   QuotationDetail,
+  QuotationTally,
   QuotationListItem,
 } from '@forgea/types';
 import type {
@@ -96,6 +98,74 @@ export class QuotationsService {
 
   contact(email: string): Promise<QuotationContact> {
     return this.quotations.contact(email);
+  }
+
+  /**
+   * How often a product was quoted, overall and per variant (a quotation with lines in two of
+   * its variants counts for each), and its latest quotations.
+   */
+  async forProduct(productId: string): Promise<ProductQuotations> {
+    const [rows, sizes] = await Promise.all([
+      this.quotations.forProduct(productId),
+      this.quotations.sizesOfProduct(productId),
+    ]);
+    const tally = (list: readonly (typeof rows)[number][]): QuotationTally => {
+      const n = (s: QuotationStatus) =>
+        list.filter((q) => q.status === s).length;
+      return {
+        written: list.length,
+        draft: n(QuotationStatus.DRAFT),
+        // Sent: every one the customer got, whatever they answered.
+        sent:
+          n(QuotationStatus.SENT) +
+          n(QuotationStatus.CONFIRMED) +
+          n(QuotationStatus.DECLINED),
+        accepted: n(QuotationStatus.CONFIRMED),
+        declined: n(QuotationStatus.DECLINED),
+        cancelled: n(QuotationStatus.CANCELLED),
+      };
+    };
+    const of = (sizeId: string | null) =>
+      rows.filter((q) => q.lines.some((l) => l.productSizeId === sizeId));
+    const label = new Map(sizes.map((s) => [s.id, s.label]));
+    const unsized = of(null);
+    return {
+      counts: tally(rows),
+      variants: [
+        ...sizes.map((s) => ({
+          sizeId: s.id,
+          label: s.label,
+          counts: tally(of(s.id)),
+        })),
+        ...(sizes.length > 0 && unsized.length > 0
+          ? [
+              {
+                sizeId: null,
+                label: 'No variant chosen',
+                counts: tally(unsized),
+              },
+            ]
+          : []),
+      ],
+      recent: rows.slice(0, 10).map((q) => ({
+        id: q.id,
+        number: q.number,
+        status: q.status,
+        customer: q.customerName || q.customerEmail,
+        variants: [
+          ...new Set(
+            q.lines.flatMap((l) =>
+              l.productSizeId && label.has(l.productSizeId)
+                ? [label.get(l.productSizeId)!]
+                : [],
+            ),
+          ),
+        ],
+        total: q.total.toFixed(2),
+        createdAt: q.createdAt.toISOString(),
+        requestNumber: q.customRequest?.requestNumber ?? null,
+      })),
+    };
   }
 
   /** The team's view: with each line's 3MF. */
@@ -678,6 +748,20 @@ export class QuotationsService {
       );
     }
     const links = await this.linksOf(dto, dto.customerEmail);
+    // A variant chosen on a line must be its product's; one with its own sliced file gives the
+    // line that file (as the catalog keeps it), unless the line has a file of its own.
+    const variants = await this.quotations.sizesOf(
+      dto.lines.flatMap((l) => (l.productSizeId ? [l.productSizeId] : [])),
+    );
+    const wrong = dto.lines.findIndex(
+      (l) =>
+        l.productSizeId !== undefined &&
+        variants.get(l.productSizeId)?.productId !== l.productId,
+    );
+    if (wrong >= 0)
+      throw new BadRequestException(
+        `Line ${wrong + 1}: choose one of its product's variants`,
+      );
     // A line made from a 3MF keeps what the file itself says, read again here.
     const printFiles = await Promise.all(
       dto.lines.map((l) =>
@@ -687,7 +771,10 @@ export class QuotationsService {
               l.printMaterialId,
               links.customRequestId,
             )
-          : null,
+          : l.productSizeId
+            ? ((variants.get(l.productSizeId)?.printFile ??
+                null) as PrintFile | null)
+            : null,
       ),
     );
     const total = dto.lines.reduce(
@@ -709,6 +796,7 @@ export class QuotationsService {
       total: total.toFixed(2),
       lines: dto.lines.map((l, i) => ({
         productId: l.productId ?? null,
+        productSizeId: l.productSizeId ?? null,
         description: l.description,
         quantity: l.quantity,
         unitPrice: l.unitPrice,
@@ -797,6 +885,8 @@ function toDetail(q: QuotationRow, team = false): QuotationDetail {
     lines: q.lines.map((l) => ({
       id: l.id,
       productId: l.productId,
+      productSizeId: l.productSizeId,
+      variant: l.productSize?.label ?? null,
       description: l.description,
       quantity: l.quantity,
       unitPrice: l.unitPrice.toFixed(2),

@@ -1,5 +1,6 @@
 export { unlessAsking as shouldRevalidate } from '~/lib/revalidate';
 import type {
+  ProductQuotations,
   MakingView,
   ProductPart,
   ComponentChoices,
@@ -39,6 +40,10 @@ import { DeleteRecord } from '~/features/admin/delete-record';
 import { filamentChoices } from '~/features/production/choices.server';
 import type { Route } from './+types/route';
 import { ProductForm } from './product-form';
+import {
+  ProductQuotationsPanel,
+  ProductQuoteFigures,
+} from '~/features/quotations/product-quotations';
 
 export async function loader({ params, context }: Route.LoaderArgs) {
   const api = context.get(apiContext);
@@ -54,6 +59,7 @@ export async function loader({ params, context }: Route.LoaderArgs) {
     stock,
     fonts,
     choices,
+    quotations,
     making,
     logos,
   ] = await Promise.all([
@@ -84,6 +90,12 @@ export async function loader({ params, context }: Route.LoaderArgs) {
     // Text and logos added to the model: the fonts, and the logos as they print.
     api.get<FontView[]>('/fonts'),
     api.get<ComponentChoices>('/products/components'),
+    // How often it was quoted, per variant (whoever sees quotations).
+    isNew
+      ? Promise.resolve(null)
+      : api.get<ProductQuotations>(
+          `/quotations/for-product/${encodeURIComponent(params.id)}`,
+        ),
     // What is being made of it now (whoever sees the stock).
     isNew
       ? Promise.resolve(null)
@@ -120,6 +132,7 @@ export async function loader({ params, context }: Route.LoaderArgs) {
     // see the stock).
     filaments: stock.filter((i) => i.colour !== ''),
     making: making?.ok ? making.data : [],
+    quotations: quotations?.ok ? quotations.data : null,
     choices: choices.ok ? choices.data : { parts: [], products: [] },
     fonts: fonts.ok ? fonts.data.filter((f) => f.active) : [],
     logos,
@@ -405,9 +418,17 @@ export default function EditProduct({ loaderData }: Route.ComponentProps) {
           ) : undefined
         }
       />
+      {loaderData.quotations && (
+        <ProductQuoteFigures q={loaderData.quotations} />
+      )}
       <ViewOnly editable={editable}>
         <ProductForm key={product?.id ?? 'new'} {...loaderData} />
       </ViewOnly>
+      {loaderData.quotations && (
+        <div className="mt-8">
+          <ProductQuotationsPanel q={loaderData.quotations} />
+        </div>
+      )}
       {product && (
         <div className="mt-8 border-t border-border pt-4">
           <DeleteRecord kind="product" id={product.id} what={'this product'} />

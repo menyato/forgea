@@ -18,7 +18,10 @@ import { studioDate } from '~/lib/studio-time';
 import { statusList } from '~/features/admin/status-list.server';
 import type { Route } from './+types/route';
 
-/** The filters: new requests, those waiting on the customer, then the rest; they add up. */
+/**
+ * The filters: new requests, those waiting on the customer, then how they ended (accepted,
+ * declined, cancelled); they add up.
+ */
 const FILTERS = [
   { key: 'new', label: 'New', statuses: [CustomRequestStatus.SUBMITTED] },
   {
@@ -31,10 +34,16 @@ const FILTERS = [
     label: 'Accepted',
     statuses: [CustomRequestStatus.ACCEPTED],
   },
+  // Answered no, apart from those closed: the quotes that did not land are easy to review.
   {
-    key: 'closed',
-    label: 'Closed',
-    statuses: [CustomRequestStatus.DECLINED, CustomRequestStatus.CANCELLED],
+    key: 'declined',
+    label: 'Declined',
+    statuses: [CustomRequestStatus.DECLINED],
+  },
+  {
+    key: 'cancelled',
+    label: 'Cancelled',
+    statuses: [CustomRequestStatus.CANCELLED],
   },
 ] as const;
 

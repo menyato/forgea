@@ -11,6 +11,7 @@ import type {
   OptionSelection,
   DesignMeasurement,
   TextDesignInput,
+  PrintFile,
 } from '@forgea/types';
 import { OffersService } from '../offers/offers.service.js';
 import { PricingService } from '../pricing/pricing.service.js';
@@ -42,6 +43,8 @@ export type CheckoutLine = CartLine & {
   slotsMeasured: MeasuredSlotsResult | null;
   /** The same, as the order keeps them (filled in at checkout). */
   slotsOrdered?: OrderedSlot[] | null;
+  /** A variant with its own sliced file: the order line prints from it (filled in at checkout). */
+  printFile?: PrintFile | null;
 };
 
 export interface CartResult {
@@ -267,6 +270,14 @@ export class CartService {
     for (const line of lines)
       if (line.freeOfferId && free.has(line.freeOfferId))
         line.unitPrice = '0.00';
+    // A variant printed from its own file: the order line prints from that file.
+    for (const line of lines) {
+      const item = cart.items.find((i) => i.id === line.id)!;
+      const configuration = this.configureSaved(item.product, item.options);
+      line.printFile = configuration
+        ? this.configurator.variantFile(item.product, configuration)
+        : null;
+    }
     return { cartId: cart.id, lines };
   }
 

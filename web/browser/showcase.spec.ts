@@ -1,3 +1,4 @@
+import { acceptRequestQuotation, quoteRequest } from './quote-request';
 import type { Page } from '@playwright/test';
 import { cube } from '../../api/prisma/example-models';
 import { signInAsAdmin, signInAsTeamMember } from './admin-session';
@@ -269,21 +270,8 @@ test('an order becomes a showcase page: the picture its customer sent, our model
   faults(admin, problems);
   await admin.goto('/admin/requests?status=SUBMITTED');
   await admin.getByRole('link', { name: new RegExp(title) }).click();
-  await admin.getByLabel('Price (USD, for everything)').fill('12');
-  await admin.getByRole('button', { name: 'Send the quote' }).click();
-  await expect(
-    admin.locator('p[aria-live="polite"]').getByText('Saved', { exact: true }),
-  ).toBeVisible();
-  await page.goto(requestUrl);
-  await page.getByLabel('Phone').fill('70 123 456');
-  await page.getByLabel('Pick up from Forgea Lab (no delivery fee)').check();
-  await page.getByLabel('Money transfer to our number').check();
-  await page
-    .getByRole('button', { name: 'Accept and place the order' })
-    .click();
-  await expect(page.getByText('Order placed')).toBeVisible();
-  const orderNumber =
-    (await page.locator('strong.font-mono').first().textContent()) ?? '';
+  const quotation = await quoteRequest(admin, { unitPrice: '12' });
+  const orderNumber = await acceptRequestQuotation(page, requestUrl, quotation);
 
   // The order's page starts the showcase page, filled in.
   await admin.goto(`/admin/orders?q=${orderNumber}`);

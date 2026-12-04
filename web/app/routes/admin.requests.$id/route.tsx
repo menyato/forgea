@@ -6,16 +6,12 @@ import {
   type StaffCustomRequest,
 } from '@forgea/types';
 import { ConfirmButton } from '~/components/ui/confirm-button';
-import {
-  CloseCustomRequestDto,
-  QuoteCustomRequestDto,
-  RequestPriceDto,
-} from '@forgea/validation';
+import { CloseCustomRequestDto, RequestPriceDto } from '@forgea/validation';
 import { useState } from 'react';
 import { data, Link, useFetcher } from 'react-router';
 import { Money } from '~/components/money';
 import { Button } from '~/components/ui/button';
-import { Field, TextAreaField } from '~/components/ui/field';
+import { TextAreaField } from '~/components/ui/field';
 import { can } from '~/features/admin/access';
 import { AdminHeader, Panel, SaveStatus } from '~/features/admin/admin-ui';
 import {
@@ -64,7 +60,7 @@ export async function loader({ params, context }: Route.LoaderArgs) {
   };
 }
 
-/** send-, link- or unlink-quotation | design (upload) | preview (the price, nothing saved) | quote | cancel */
+/** send-, link- or unlink-quotation | design (upload) | preview (the price, nothing saved) | cancel */
 export async function action({ request, params, context }: Route.ActionArgs) {
   const api = context.get(apiContext);
   const base = `/custom-requests/${encodeURIComponent(params.id)}`;
@@ -121,11 +117,8 @@ export async function action({ request, params, context }: Route.ActionArgs) {
       api.post(`${base}/cancel`, dto),
     );
   }
-  return save(
-    QuoteCustomRequestDto,
-    { price: text(form, 'price'), note: text(form, 'note') },
-    (dto) => api.post(`${base}/quote`, dto),
-  );
+  // Quotes are made and sent as quotations (the builder), never from here.
+  return data<SaveResult>({ error: 'Unknown action' }, { status: 400 });
 }
 
 export default function RequestAdmin({ loaderData }: Route.ComponentProps) {
@@ -239,7 +232,16 @@ export default function RequestAdmin({ loaderData }: Route.ComponentProps) {
           {quotations && (
             <LinkedQuotations
               quotations={quotations}
-              writeTo={`/admin/quotations/new?request=${r.id}`}
+              // The one way to quote a request: a quotation, sent from there. It starts from
+              // our design (else the customer's 3D file, else what they asked for), at the
+              // shop's price or the one worked out below; or from a product chosen in it.
+              writeTo={`/admin/quotations/new?request=${r.id}${suggested ? `&price=${encodeURIComponent(suggested)}` : ''}`}
+              alsoWrite={[
+                {
+                  label: 'Quotation from a product',
+                  to: `/admin/quotations/new?request=${r.id}&from=product`,
+                },
+              ]}
             />
           )}
           {r.quote && (
@@ -273,13 +275,6 @@ export default function RequestAdmin({ loaderData }: Route.ComponentProps) {
             <PricePanel
               key={JSON.stringify(r.printFigures)}
               onUse={setSuggested}
-            />
-          )}
-          {open && !byQuotation && canQuote && (
-            <QuoteForm
-              key={suggested ?? ''}
-              quoted={r.quote !== null}
-              price={suggested}
             />
           )}
           {open && !byQuotation && canQuote && <CancelForm />}
@@ -322,42 +317,6 @@ function DesignUpload() {
       </Button>
       <SaveStatus state={fetcher.state} result={fetcher.data} />
     </fetcher.Form>
-  );
-}
-
-function QuoteForm({
-  quoted,
-  price,
-}: {
-  quoted: boolean;
-  price: string | null;
-}) {
-  const fetcher = useFetcher<SaveResult>();
-  const errors = fetcher.data?.errors ?? {};
-  return (
-    <Panel title={quoted ? 'Send a new quote' : 'Send the quote'}>
-      <fetcher.Form method="post" className="grid gap-3">
-        <input type="hidden" name="intent" value="quote" />
-        <Field
-          label="Price (USD, for everything)"
-          name="price"
-          inputMode="decimal"
-          required
-          defaultValue={price ?? undefined}
-          error={errors['price']}
-        />
-        <TextAreaField
-          label="Note for the customer (optional)"
-          name="note"
-          rows={3}
-          error={errors['note']}
-        />
-        <Button type="submit" disabled={fetcher.state !== 'idle'}>
-          Send the quote
-        </Button>
-        <SaveStatus state={fetcher.state} result={fetcher.data} />
-      </fetcher.Form>
-    </Panel>
   );
 }
 

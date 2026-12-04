@@ -16,6 +16,7 @@ import type {
   Page,
   Permission,
   QuotationContact,
+  ProductQuotations,
   QuotationDetail,
   QuotationLinkChoice,
   QuotationListItem,
@@ -168,6 +169,15 @@ export class QuotationsController {
   @Get('contact')
   contact(@Query() query: CustomerEmailQuery): Promise<QuotationContact> {
     return this.quotations.contact(query.email);
+  }
+
+  /** How often a product and each of its variants was quoted. */
+  @RequirePermission('quotations.view')
+  @Get('for-product/:productId')
+  forProduct(
+    @Param('productId', ParseUUIDPipe) productId: string,
+  ): Promise<ProductQuotations> {
+    return this.quotations.forProduct(productId);
   }
 
   @RequirePermission('quotations.view')

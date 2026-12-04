@@ -1,9 +1,13 @@
 import { Injectable } from '@nestjs/common';
-import type { ProductPart, ProductPrintFileView } from '@forgea/types';
+import type {
+  PrintFile,
+  ProductPart,
+  ProductPrintFileView,
+} from '@forgea/types';
 import type { ProductListQuery, SaveProductDto } from '@forgea/validation';
 import { keysetPage } from '../common/pagination/keyset.js';
 import { PrismaService } from '../database/prisma.service.js';
-import type { Prisma } from '../generated/prisma/client.js';
+import { Prisma } from '../generated/prisma/client.js';
 import { OptionKind } from '../generated/prisma/enums.js';
 import { BOARD_STYLES, type TextStyle } from '@forgea/text3d/design';
 import { SAMPLE_MODEL_NAMES } from '../text-studio/text-studio.service.js';
@@ -182,6 +186,14 @@ export class ProductsRepository {
   }
 
   /** A material's price per gram, for pricing a product being edited. */
+  /** A material's code (a variant's colours are matched to reels of its filament). */
+  materialCode(id: string) {
+    return this.prisma.material.findUnique({
+      where: { id },
+      select: { code: true },
+    });
+  }
+
   material(id: string) {
     return this.prisma.material.findUnique({
       where: { id },
@@ -275,7 +287,12 @@ export class ProductsRepository {
         slicedFile,
         printFiles: { create: printFiles.map(printFileRow) },
         ...optionRows(dto),
-        sizes: { create: dto.sizes.map(sizeRow) },
+        sizes: {
+          create: dto.sizes.map((size, i) => ({
+            ...sizeRow(size, i),
+            colours: { create: sizeColourRows(size) },
+          })),
+        },
         colours: { create: dto.colours.map(colourRow) },
         extraCosts: { create: dto.extraCosts.map(extraCostRow) },
         components: { create: dto.components.map(componentRow) },
@@ -391,8 +408,15 @@ export class ProductsRepository {
       for (const [i, size] of dto.sizes.entries()) {
         await tx.productSize.upsert({
           where: { productId_label: { productId: id, label: size.label } },
-          create: { productId: id, ...sizeRow(size, i) },
-          update: sizeRow(size, i),
+          create: {
+            productId: id,
+            ...sizeRow(size, i),
+            colours: { create: sizeColourRows(size) },
+          },
+          update: {
+            ...sizeRow(size, i),
+            colours: { deleteMany: {}, create: sizeColourRows(size) },
+          },
         });
       }
       return tx.product.update({
@@ -515,7 +539,21 @@ const colourRow = (
   sortOrder,
 });
 
-const sizeRow = (s: SaveProductDto['sizes'][number], sortOrder: number) => ({
+/**
+ * A size as saved: a variant also with its print file read by the API and its colours linked
+ * to reels (`ProductsService.variantsOf`).
+ */
+export type VariantSize = SaveProductDto['sizes'][number] & {
+  printFile?: PrintFile | null;
+  colours?: readonly {
+    colour: string;
+    hex: string;
+    grams: string;
+    stockItemId: string | null;
+  }[];
+};
+
+const sizeRow = (s: VariantSize, sortOrder: number) => ({
   label: s.label,
   sizeXcm: s.sizeXcm,
   sizeYcm: s.sizeYcm,
@@ -524,7 +562,20 @@ const sizeRow = (s: SaveProductDto['sizes'][number], sortOrder: number) => ({
   printHours: s.printHours,
   isDefault: s.isDefault,
   sortOrder,
+  materialId: s.materialId ?? null,
+  printFile: s.printFile
+    ? (s.printFile as unknown as Prisma.InputJsonValue)
+    : Prisma.DbNull,
 });
+
+const sizeColourRows = (s: VariantSize) =>
+  (s.colours ?? []).map((c, sortOrder) => ({
+    colour: c.colour,
+    hex: c.hex,
+    grams: c.grams,
+    stockItemId: c.stockItemId,
+    sortOrder,
+  }));
 
 const optionRows = (dto: SaveProductDto) => ({
   optionGroups: {

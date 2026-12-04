@@ -11,7 +11,8 @@ import { useCan } from '~/features/admin/access';
 import { Panel, SaveStatus } from '~/features/admin/admin-ui';
 import type { SaveResult } from '~/features/admin/staff.server';
 
-const STATE: Record<QuotationStatus, string> = {
+/** Where a quotation stands, in words the team uses. */
+export const STATE: Record<QuotationStatus, string> = {
   DRAFT: 'ready, not sent',
   SENT: 'with the customer',
   CONFIRMED: 'accepted',
@@ -27,10 +28,13 @@ const STATE: Record<QuotationStatus, string> = {
 export function LinkedQuotations({
   quotations,
   writeTo,
+  alsoWrite = [],
 }: {
   quotations: Quotations;
   /** Where a new one for this lead or request is written. */
   writeTo: string;
+  /** Other ways to start one (a request's: from a product instead of its design). */
+  alsoWrite?: readonly { label: string; to: string }[];
 }) {
   const fetcher = useFetcher<SaveResult>();
   const manage = useCan()('quotations.manage');
@@ -40,6 +44,9 @@ export function LinkedQuotations({
       {quotations.linked.length === 0 ? (
         <p className="text-sm text-text-muted">None yet.</p>
       ) : (
+        <p className="text-sm text-text-muted">{tally(quotations.linked)}</p>
+      )}
+      {quotations.linked.length === 0 ? null : (
         <ul className="grid gap-3 text-sm">
           {quotations.linked.map((q) => (
             <li key={q.id} className="grid gap-1.5">
@@ -51,7 +58,13 @@ export function LinkedQuotations({
                   {q.number}
                 </Link>{' '}
                 · {q.expired ? 'expired' : STATE[q.status]} ·{' '}
-                <Money amount={q.total} />
+                <Money amount={q.total} /> ·{' '}
+                <Link
+                  to={`/admin/quotations/${q.id}/preview`}
+                  className="underline"
+                >
+                  As the customer sees it
+                </Link>
                 {q.orderId && (
                   <>
                     {' '}
@@ -101,12 +114,16 @@ export function LinkedQuotations({
         </ul>
       )}
       {manage && (
-        <Link
-          to={writeTo}
-          className={buttonClass('secondary', 'justify-self-start')}
-        >
-          Write a quotation
-        </Link>
+        <div className="flex flex-wrap gap-2">
+          <Link to={writeTo} className={buttonClass('secondary')}>
+            Write a quotation
+          </Link>
+          {alsoWrite.map((a) => (
+            <Link key={a.to} to={a.to} className={buttonClass('secondary')}>
+              {a.label}
+            </Link>
+          ))}
+        </div>
       )}
       {manage && quotations.others.length > 0 && (
         <fetcher.Form
@@ -132,6 +149,25 @@ export function LinkedQuotations({
       <SaveStatus state={fetcher.state} result={fetcher.data} />
     </Panel>
   );
+}
+
+/** "3 quotations: 2 sent (1 accepted, 1 declined), 1 not sent". */
+function tally(list: readonly QuotationListItem[]): string {
+  const n = (s: QuotationStatus) => list.filter((q) => q.status === s).length;
+  const accepted = n(QuotationStatus.CONFIRMED);
+  const declined = n(QuotationStatus.DECLINED);
+  const sent = n(QuotationStatus.SENT) + accepted + declined;
+  const draft = n(QuotationStatus.DRAFT);
+  const answers = [
+    accepted > 0 ? `${accepted} accepted` : '',
+    declined > 0 ? `${declined} declined` : '',
+  ].filter(Boolean);
+  return [
+    `${list.length} quotation${list.length === 1 ? '' : 's'}: ${sent} sent${answers.length ? ` (${answers.join(', ')})` : ''}`,
+    draft > 0 ? `${draft} not sent` : '',
+  ]
+    .filter(Boolean)
+    .join(', ');
 }
 
 const isOpen = (q: QuotationListItem) =>

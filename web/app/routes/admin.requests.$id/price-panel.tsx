@@ -43,7 +43,12 @@ export function PrintFigures({ figures }: { figures: Figures }) {
  * to leave it out, add the studio's own costs, then use the total in the quote. Nothing is
  * saved or sent until the quote is.
  */
-export function PricePanel({ onUse }: { onUse: (price: string) => void }) {
+export function PricePanel({
+  onUse,
+}: {
+  /** The price of one piece, for the quotation's line. */
+  onUse: (unitPrice: string) => void;
+}) {
   const fetcher = useFetcher<PriceResult>();
   const [rows, setRows] = useState(0);
   const started = useRef(false);
@@ -146,8 +151,8 @@ export function PricePanel({ onUse }: { onUse: (price: string) => void }) {
               </span>
               <Money amount={price.price} />
             </p>
-            <Button type="button" onClick={() => onUse(price.price)}>
-              Use this price in the quote
+            <Button type="button" onClick={() => onUse(price.unitPrice)}>
+              Use this price in the quotation
             </Button>
           </div>
         )}

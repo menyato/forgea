@@ -249,6 +249,7 @@ export class CatalogExporter {
             grams: s.grams.toString(),
             printHours: s.printHours.toString(),
             default: s.isDefault,
+            ...(s.material ? { material: s.material.code } : {}),
           })),
         })),
       ),

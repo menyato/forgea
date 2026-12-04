@@ -4,7 +4,11 @@ import {
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
-import type { OrderFilaments, PrintFile } from '@forgea/types';
+import {
+  type OrderFilaments,
+  type PrintFile,
+  sameFilament,
+} from '@forgea/types';
 import type { SaveOrderFilamentsDto } from '@forgea/validation';
 import { PrismaService } from '../database/prisma.service.js';
 import { Prisma } from '../generated/prisma/client.js';
@@ -29,21 +33,8 @@ const EDITABLE: readonly OrderStatus[] = [
 /** Comparable names: "PLA Matte" → "PLAMATTE". */
 const plain = (s: string) => s.toUpperCase().replace(/[^A-Z0-9]/g, '');
 
-/**
- * Whether a reel of this material may print a colour the file was sliced for `type` in: the
- * same filament family (PLA for PLA or PLA Matte, never PETG). A file that doesn't say fits any.
- */
-export function sameFilament(
-  type: string | null | undefined,
-  material: { code: string; name: string },
-): boolean {
-  if (!type) return true;
-  const t = plain(type);
-  return [material.code, material.name].some((m) => {
-    const p = plain(m);
-    return p !== '' && (p.startsWith(t) || t.startsWith(p));
-  });
-}
+/** Shared with the product editor and 3MF prices (`@forgea/types`). */
+export { sameFilament };
 
 /**
  * Grams of a whole 3MF line (a run that printed all its colours) shared over the reels picked

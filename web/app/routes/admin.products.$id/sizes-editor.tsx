@@ -1,5 +1,6 @@
 import {
   formatSizeCm,
+  type MaterialView,
   type ProductSizeView,
   scaledSize,
   type SizeCm,
@@ -8,6 +9,7 @@ import { PRODUCT_SIZES_MAX } from '@forgea/validation/constants';
 import { useState } from 'react';
 import { Button } from '~/components/ui/button';
 import { Field } from '~/components/ui/field';
+import { VariantFile } from './variant-file';
 
 const AXES = [
   ['x', 'Width'],
@@ -30,6 +32,9 @@ const PRESETS: [label: string, share: number][] = [
  * measurements, grams and hours, and the customer sees its measurements when choosing.
  * A new size needs one measurement: the rest follows the model's proportions, and grams and
  * hours are suggested from the volume; every box stays editable.
+ *
+ * A size may be a variant ("All silver", "1.30 m"): its own material and its own sliced file,
+ * so its own price; customers see it by its name, and quotations are counted per variant.
  */
 export function SizesEditor({
   measured,
@@ -39,7 +44,11 @@ export function SizesEditor({
   grams,
   printHours,
   errors,
+  materials,
+  productMaterialId,
 }: {
+  materials: readonly MaterialView[];
+  productMaterialId: string;
   measured: SizeCm;
   onMeasured: (size: SizeCm) => void;
   sizes: ProductSizeView[];
@@ -50,6 +59,11 @@ export function SizesEditor({
 }) {
   const [label, setLabel] = useState('');
   const [height, setHeight] = useState('');
+  const [variantName, setVariantName] = useState('');
+  // Sizes shown as variants: those that are one, and those the owner is making one.
+  const [opened, setOpened] = useState<ReadonlySet<number>>(new Set());
+  const isVariant = (s: ProductSizeView, i: number) =>
+    opened.has(i) || !!s.materialId || !!s.printFile;
   const base =
     Number(measured.x) > 0 &&
     Number(measured.y) > 0 &&
@@ -78,6 +92,27 @@ export function SizesEditor({
   };
   const change = (i: number, patch: Partial<ProductSizeView>) =>
     onSizes(sizes.map((s, j) => (j === i ? { ...s, ...patch } : s)));
+  /** A variant: the product's size and numbers to start, its own file to come. */
+  const addVariant = (name: string) => {
+    const label = name.trim();
+    if (!label || full) return;
+    if (sizes.some((s) => s.label.toLowerCase() === label.toLowerCase()))
+      return;
+    const at = sizes.length;
+    onSizes([
+      ...sizes,
+      {
+        label,
+        size: measured,
+        grams,
+        printHours,
+        isDefault: sizes.length === 0,
+        materialId: null,
+        printFile: null,
+      },
+    ]);
+    setOpened(new Set([...opened, at]));
+  };
   const sizeError = Object.entries(errors).find(([k]) =>
     k.startsWith('sizes'),
   )?.[1];
@@ -111,10 +146,11 @@ export function SizesEditor({
 
       <div className="grid gap-3">
         <p className="text-sm font-medium">
-          Sizes customers choose{' '}
+          Sizes and variants customers choose{' '}
           <span className="font-normal text-text-muted">
-            (none: it comes in the size above). Customers choose by the
-            measurements; the names are only for you.
+            (none: it comes in the size above). A size goes by its measurements;
+            a variant (its own material or sliced file, e.g. &ldquo;All
+            silver&rdquo;) by its name, with its own price.
           </span>
         </p>
         {sizes.map((s, i) => (
@@ -122,10 +158,19 @@ export function SizesEditor({
             key={s.id ?? `new-${i}`}
             className="grid gap-2 rounded-md border border-border p-3"
           >
-            <legend className="sr-only">Size {s.label}</legend>
+            <legend className="sr-only">
+              {isVariant(s, i) ? 'Variant' : 'Size'} {s.label}
+            </legend>
+            {isVariant(s, i) && (
+              <span className="w-fit rounded-full bg-accent px-2 py-0.5 text-xs font-semibold text-on-accent">
+                Variant
+              </span>
+            )}
             {/* Stacked, so a row fits the narrow form column on any screen. */}
             <Field
-              label="Name (for you)"
+              label={
+                isVariant(s, i) ? 'Name (customers see it)' : 'Name (for you)'
+              }
               name={`sizes-${i}-label`}
               value={s.label}
               onChange={(e) => change(i, { label: e.currentTarget.value })}
@@ -164,6 +209,23 @@ export function SizesEditor({
                 }
               />
             </div>
+            {isVariant(s, i) ? (
+              <VariantFile
+                index={i}
+                size={s}
+                materials={materials}
+                productMaterialId={productMaterialId}
+                onChange={(patch) => change(i, patch)}
+              />
+            ) : (
+              <Button
+                variant="quiet"
+                className="justify-self-start px-2 py-0.5 text-sm"
+                onClick={() => setOpened(new Set([...opened, i]))}
+              >
+                Make it a variant (own material or file)
+              </Button>
+            )}
             <div className="flex flex-wrap items-center justify-between gap-3 text-sm">
               <label className="flex items-center gap-1">
                 <input
@@ -187,6 +249,28 @@ export function SizesEditor({
           </fieldset>
         ))}
         {sizeError && <p className="text-sm text-danger">{sizeError}</p>}
+
+        {base && (
+          <div className="flex flex-wrap items-end gap-2 rounded-md border border-dashed border-border p-3">
+            <Field
+              label="New variant"
+              name="new-variant-label"
+              placeholder="e.g. All silver, 1.30 m"
+              value={variantName}
+              onChange={(e) => setVariantName(e.currentTarget.value)}
+            />
+            <Button
+              variant="secondary"
+              disabled={full || variantName.trim() === ''}
+              onClick={() => {
+                addVariant(variantName);
+                setVariantName('');
+              }}
+            >
+              Add the variant
+            </Button>
+          </div>
+        )}
 
         {base ? (
           <div className="grid gap-3 rounded-md border border-dashed border-border p-3">

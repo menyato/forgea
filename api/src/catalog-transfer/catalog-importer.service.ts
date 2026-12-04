@@ -390,15 +390,27 @@ export class CatalogImporter {
                 },
               }
             : {}),
-          sizes: (p.sizes ?? []).map((s) => ({
-            label: s.label,
-            sizeXcm: s.size?.x,
-            sizeYcm: s.size?.y,
-            sizeZcm: s.size?.z,
-            grams: s.grams,
-            printHours: s.printHours,
-            isDefault: s.default === true,
-          })),
+          sizes: (p.sizes ?? []).map((s) => {
+            // A variant keeps its sliced file here (files don't travel), and its material
+            // unless the file names one.
+            const had = found?.sizes.find((x) => x.label === s.label);
+            const material = s.material
+              ? materialId(s.material, `size "${s.label}"`)
+              : (had?.materialId ?? undefined);
+            return {
+              label: s.label,
+              sizeXcm: s.size?.x,
+              sizeYcm: s.size?.y,
+              sizeZcm: s.size?.z,
+              grams: s.grams,
+              printHours: s.printHours,
+              isDefault: s.default === true,
+              ...(material ? { materialId: material } : {}),
+              ...(had?.printFile
+                ? { printFileKey: had.printFile.fileKey }
+                : {}),
+            };
+          }),
         });
         // The owner's own catalog (importing needs catalog.transfer): its profit rules come along.
         if (found) await this.products.update(found.id, dto, true);

@@ -1,5 +1,6 @@
 import {
   CUSTOM_REQUEST_STATUS_LABELS,
+  CustomRequestStatus,
   type CustomRequestView,
   type Page,
 } from '@forgea/types';
@@ -15,6 +16,45 @@ export function meta(_: Route.MetaArgs) {
   return [{ title: 'My requests — Forgea' }];
 }
 
+/**
+ * Where a request stands, for the customer: waiting for our quote, a quote to answer, accepted
+ * (an order), declined, or closed (cancelled, or a quote left to expire).
+ */
+const SHOW = [
+  { key: 'all', label: 'All' },
+  { key: 'waiting', label: 'Waiting for a quote' },
+  { key: 'quoted', label: 'Quote ready' },
+  { key: 'accepted', label: 'Accepted' },
+  { key: 'declined', label: 'Declined' },
+  { key: 'closed', label: 'Closed' },
+] as const;
+type Show = (typeof SHOW)[number]['key'];
+
+const stageOf = (r: CustomRequestView): Exclude<Show, 'all'> => {
+  if (r.expired) return 'closed';
+  switch (r.status) {
+    case CustomRequestStatus.SUBMITTED:
+      return 'waiting';
+    case CustomRequestStatus.QUOTED:
+      return 'quoted';
+    case CustomRequestStatus.ACCEPTED:
+      return 'accepted';
+    case CustomRequestStatus.DECLINED:
+      return 'declined';
+    default:
+      return 'closed';
+  }
+};
+
+/** Each stage's look: a quote to answer stands out, an accepted one reads as done. */
+const PILL: Record<Exclude<Show, 'all'>, string> = {
+  waiting: 'bg-surface-raised text-text',
+  quoted: 'bg-accent text-on-accent',
+  accepted: 'bg-surface-raised text-success',
+  declined: 'bg-surface-raised text-text-muted',
+  closed: 'bg-surface-raised text-text-muted',
+};
+
 export async function loader({ url, context }: Route.LoaderArgs) {
   const api = context.get(apiContext);
   if (!api.hasSession) throw redirect(signInFor(url));
@@ -23,11 +63,21 @@ export async function loader({ url, context }: Route.LoaderArgs) {
   );
   if (r.status === 401) throw redirect(signInFor(url));
   if (!r.ok) throw new Response(r.message, { status: r.status });
-  return { requests: r.data.items };
+  const asked = url.searchParams.get('show');
+  const show: Show = SHOW.some((s) => s.key === asked)
+    ? (asked as Show)
+    : 'all';
+  return { requests: r.data.items, show };
 }
 
 export default function MyRequests({ loaderData }: Route.ComponentProps) {
-  const { requests } = loaderData;
+  const { requests, show } = loaderData;
+  const count = (key: Show) =>
+    key === 'all'
+      ? requests.length
+      : requests.filter((r) => stageOf(r) === key).length;
+  const shown =
+    show === 'all' ? requests : requests.filter((r) => stageOf(r) === show);
   return (
     <main className={`${PAGE_WIDTH} grid gap-8 py-10`}>
       <header className="flex flex-wrap items-end justify-between gap-4">
@@ -47,37 +97,77 @@ export default function MyRequests({ loaderData }: Route.ComponentProps) {
           and we will send you a quote.
         </p>
       ) : (
-        <ul className="grid gap-3">
-          {requests.map((r) => (
-            <li key={r.requestNumber}>
-              <Link
-                to={`/requests/${r.requestNumber}`}
-                className="grid gap-1 rounded-lg bg-surface p-5 hover:bg-surface-raised sm:grid-cols-[minmax(0,1fr)_auto] sm:items-center"
-              >
-                <span className="grid gap-0.5">
-                  <span className="font-display text-xl font-bold">
-                    {r.title}
-                  </span>
-                  <span className="text-sm text-text-muted">
-                    {r.requestNumber}
-                  </span>
-                </span>
-                <span className="text-sm sm:text-right">
-                  <span className="font-semibold">
-                    {r.expired
-                      ? 'Quote expired'
-                      : CUSTOM_REQUEST_STATUS_LABELS[r.status].title}
-                  </span>
-                  {r.quote && (
-                    <span className="block text-text-muted">
-                      <Money amount={r.quote.price} />
-                    </span>
-                  )}
-                </span>
+        <>
+          <nav aria-label="Show requests" className="-mx-1 overflow-x-auto">
+            <ul className="flex w-max gap-2 px-1">
+              {SHOW.filter((s) => s.key === 'all' || count(s.key) > 0).map(
+                (s) => (
+                  <li key={s.key}>
+                    <Link
+                      to={
+                        s.key === 'all'
+                          ? '/requests'
+                          : `/requests?show=${s.key}`
+                      }
+                      aria-current={s.key === show ? 'page' : undefined}
+                      className={`flex items-center gap-2 rounded-full border px-4 py-1.5 text-sm font-medium ${
+                        s.key === show
+                          ? 'border-text bg-text text-background'
+                          : 'border-border hover:bg-surface'
+                      }`}
+                    >
+                      {s.label}
+                      <span className="tabular-nums opacity-70">
+                        {count(s.key)}
+                      </span>
+                    </Link>
+                  </li>
+                ),
+              )}
+            </ul>
+          </nav>
+          {shown.length === 0 ? (
+            <p className="text-text-muted">
+              None here.{' '}
+              <Link to="/requests" className="underline underline-offset-4">
+                Show all
               </Link>
-            </li>
-          ))}
-        </ul>
+            </p>
+          ) : (
+            <ul className="grid gap-3">
+              {shown.map((r) => {
+                const stage = stageOf(r);
+                return (
+                  <li key={r.requestNumber}>
+                    <Link
+                      to={`/requests/${r.requestNumber}`}
+                      className="grid gap-2 rounded-lg bg-surface p-5 hover:bg-surface-raised sm:grid-cols-[minmax(0,1fr)_auto] sm:items-center"
+                    >
+                      <span className="grid gap-0.5">
+                        <span className="font-display text-xl font-bold">
+                          {r.title}
+                        </span>
+                        <span className="text-sm text-text-muted">
+                          {r.requestNumber}
+                        </span>
+                      </span>
+                      <span className="flex items-center gap-3 text-sm sm:justify-end">
+                        {r.quote && <Money amount={r.quote.price} />}
+                        <span
+                          className={`rounded-full px-3 py-1 text-xs font-semibold ${PILL[stage]}`}
+                        >
+                          {r.expired
+                            ? 'Quote expired'
+                            : CUSTOM_REQUEST_STATUS_LABELS[r.status].title}
+                        </span>
+                      </span>
+                    </Link>
+                  </li>
+                );
+              })}
+            </ul>
+          )}
+        </>
       )}
     </main>
   );

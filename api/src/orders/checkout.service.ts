@@ -123,6 +123,8 @@ export class CheckoutService {
         slots: l.slotsOrdered,
         // Free only while its offer runs (priced 0 then): then it counts as a claim.
         freeOfferId: Number(l.unitPrice) === 0 ? l.freeOfferId : null,
+        // A variant with its own sliced file prints from it.
+        printFile: l.printFile ?? null,
       })),
       rush: dto.rush,
       claims: async (tx) => {

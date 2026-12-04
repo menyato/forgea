@@ -54,6 +54,15 @@ interface CatalogProduct {
     grams: string;
     printHours: string;
     isDefault: boolean;
+    /**
+     * A variant (its own material or sliced file): what it prints in, each colour from its
+     * reel. Its grams are its slicer's when it has its own file.
+     */
+    variant?: {
+      materialId: string | null;
+      sliced: boolean;
+      colours: { colour: string; grams: string; filament: Filament | null }[];
+    };
   }[];
 }
 
@@ -102,17 +111,28 @@ export interface ItemEstimate {
 export const valueKey = (group: string, value: string) =>
   `${group}\u0000${value}`;
 
-/** A product's sizes as orders store them: by measurements. */
+/**
+ * A product's sizes as orders store them: by measurements; a variant (its own material or
+ * sliced file) by its name, then its measurements (`ProductConfigurator` shows them so).
+ */
 export const sizeLabel = (s: {
+  label?: string;
+  materialId?: string | null;
+  printFile?: unknown;
   sizeXcm: { toString(): string };
   sizeYcm: { toString(): string };
   sizeZcm: { toString(): string };
-}) =>
-  formatSizeCm({
+}) => {
+  const measured = formatSizeCm({
     x: s.sizeXcm.toString(),
     y: s.sizeYcm.toString(),
     z: s.sizeZcm.toString(),
   });
+  const variant =
+    (s.materialId !== undefined && s.materialId !== null) ||
+    (s.printFile !== undefined && s.printFile !== null);
+  return variant && s.label ? `${s.label} · ${measured}` : measured;
+};
 
 /**
  * An order line's production cost and filament, from the options it was bought with (stored by
@@ -349,16 +369,33 @@ function estimateOwn(
     if (c.filament) return { colour: c.filament.colour, filament: c.filament };
     return { colour: c.colour, filament: null };
   };
-  const pricePerGram = averagePricePerGram(
-    materialPrice,
-    product.colours.length > 0
-      ? product.colours.map((c) => ({
+  // A variant prints in its own material, each colour from its own reel.
+  const variant = size?.variant ?? null;
+  if (variant?.materialId) materialId = variant.materialId;
+  const pricePerGram = variant
+    ? averagePricePerGram(
+        catalog.pricePerGram.get(variant.materialId ?? product.materialId) ??
+          materialPrice,
+        variant.colours.map((c) => ({
           grams: c.grams,
-          pricePerGram: reelOf(c).filament?.pricePerGram ?? null,
-        }))
-      : // One colour, chosen as an option: its filament's price for all of it.
-        [{ grams: '1', pricePerGram: colourFilament?.pricePerGram ?? null }],
-  );
+          pricePerGram: c.filament?.pricePerGram ?? null,
+        })),
+      )
+    : averagePricePerGram(
+        materialPrice,
+        product.colours.length > 0
+          ? product.colours.map((c) => ({
+              grams: c.grams,
+              pricePerGram: reelOf(c).filament?.pricePerGram ?? null,
+            }))
+          : // One colour, chosen as an option: its filament's price for all of it.
+            [
+              {
+                grams: '1',
+                pricePerGram: colourFilament?.pricePerGram ?? null,
+              },
+            ],
+      );
   try {
     const { cost, grams, hours } = configuredUnitCost(
       calculator,
@@ -366,7 +403,7 @@ function estimateOwn(
         grams: size?.grams ?? product.grams,
         printHours: size?.printHours ?? product.printHours,
         pricePerGram,
-        wasteIncluded: product.slicedFile,
+        wasteIncluded: variant ? variant.sliced : product.slicedFile,
         extraCost: product.extraCost,
         off: product.priceLinesOff,
       },
@@ -376,22 +413,35 @@ function estimateOwn(
     // colours share its own grams.
     // A one-colour file sold with a shop colour option prints in the colour chosen there.
     const single = product.colours.length === 1 && colour !== '';
-    const colours = splitByColour(
-      product.colours.map((c) => {
-        const reel = reelOf(c);
-        if (reel.filament)
-          return {
-            colour: reel.colour,
-            grams: c.grams,
-            materialId: reel.filament.materialId,
-          };
-        return {
-          colour: single && !c.part && !chosen(c) ? colour : reel.colour,
-          grams: c.grams,
-        };
-      }),
-      grams,
-    );
+    const colours = variant
+      ? splitByColour(
+          variant.colours.map((c) =>
+            c.filament
+              ? {
+                  colour: c.filament.colour,
+                  grams: c.grams,
+                  materialId: c.filament.materialId,
+                }
+              : { colour: c.colour, grams: c.grams },
+          ),
+          grams,
+        )
+      : splitByColour(
+          product.colours.map((c) => {
+            const reel = reelOf(c);
+            if (reel.filament)
+              return {
+                colour: reel.colour,
+                grams: c.grams,
+                materialId: reel.filament.materialId,
+              };
+            return {
+              colour: single && !c.part && !chosen(c) ? colour : reel.colour,
+              grams: c.grams,
+            };
+          }),
+          grams,
+        );
     // A one-colour product in a colour printed from a filament: that filament's shelf.
     const oneReel = !colours && colourFilament ? colourFilament : null;
     return {

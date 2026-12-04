@@ -312,6 +312,10 @@ describe('ProductConfigurator', () => {
       printHours: D(1),
       isDefault,
       sortOrder: 0,
+      materialId: null,
+      material: null,
+      printFile: null,
+      colours: [],
     });
     // Real sizes replace the old shared Size option on this product.
     const sized = (): ConfigurableProduct => ({

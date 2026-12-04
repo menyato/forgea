@@ -5,6 +5,7 @@ import { PartsModule } from '../parts/parts.module.js';
 import { PiecesRepository } from '../pieces/pieces.repository.js';
 import { PricingModule } from '../pricing/pricing.module.js';
 import { OrderStock } from './order-stock.service.js';
+import { PrintFilePricing } from './print-file-price.js';
 import { ProductionEstimator } from './production-estimator.js';
 import { ReadyPiecesController } from './ready-pieces.controller.js';
 import { ReadyPiecesRepository } from './ready-pieces.repository.js';
@@ -18,6 +19,7 @@ import { StockService } from './stock.service.js';
   imports: [DatabaseModule, PricingModule, AccountingModule, PartsModule],
   controllers: [StockController, ReadyPiecesController],
   providers: [
+    PrintFilePricing,
     StockRepository,
     StockService,
     ProductionEstimator,
@@ -30,6 +32,7 @@ import { StockService } from './stock.service.js';
   // prints; materials record their opening stock; the business page estimates costs.
   exports: [
     OrderStock,
+    PrintFilePricing,
     StockRepository,
     StockService,
     ProductionEstimator,

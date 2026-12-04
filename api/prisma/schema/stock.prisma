@@ -30,6 +30,7 @@ model StockItem {
   movedAway      StockMovement[]     @relation("StockMovementMovedFrom")
   /// Product colours printed from this filament.
   productColours ProductColour[]
+  sizeColours    ProductSizeColour[]
   /// The shop's colours printed from this filament.
   optionValues   OptionValue[]
   printJobs      PrintJob[]

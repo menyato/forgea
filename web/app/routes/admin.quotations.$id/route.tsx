@@ -42,6 +42,19 @@ import type { QuotationLookup } from '../admin.quotations.lookup/route';
 import { LinePrintFile, type PrintFileResult } from './line-print-file';
 import { QuotationActions, LineSize } from './quotation-actions';
 
+/**
+ * The products a line may quote, in groups: made to order first (one client's piece, like a
+ * custom request's design), then the shop's, then the other hidden ones.
+ */
+const PRODUCT_GROUPS: readonly {
+  label: string;
+  holds: (p: QuotableProduct) => boolean;
+}[] = [
+  { label: 'Custom orders', holds: (p) => p.isCustom },
+  { label: 'In the shop', holds: (p) => !p.isCustom && p.active },
+  { label: 'Not in the shop', holds: (p) => !p.isCustom && !p.active },
+];
+
 export async function loader({ params, url, context }: Route.LoaderArgs) {
   const api = context.get(apiContext);
   const isNew = params.id === 'new';
@@ -64,7 +77,11 @@ export async function loader({ params, url, context }: Route.LoaderArgs) {
         ),
     // Written for a custom request: what they asked for fills it.
     requestId && /^[0-9a-f-]{36}$/.test(requestId)
-      ? requestStart(api, requestId)
+      ? requestStart(api, requestId, {
+          // From the request page: its design as the line, or a product chosen here.
+          fromProduct: url.searchParams.get('from') === 'product',
+          price: url.searchParams.get('price'),
+        })
       : null,
   ]);
   if (quotation && !quotation.ok)
@@ -92,12 +109,22 @@ export async function loader({ params, url, context }: Route.LoaderArgs) {
   };
 }
 
-/** A custom request as the start of its quotation: who, what, how many, its file's price. */
-async function requestStart(api: ApiClient, id: string) {
+/**
+ * A custom request as the start of its quotation: who, what, how many, and its line: our design
+ * (else the customer's 3D file) at the shop's price, or the price worked out on the request; or,
+ * `fromProduct`, an empty line for a product chosen here.
+ */
+async function requestStart(
+  api: ApiClient,
+  id: string,
+  { fromProduct, price }: { fromProduct: boolean; price: string | null },
+) {
   const r = await api.get<StaffCustomRequest>(`/custom-requests/${id}`);
   if (!r.ok) return null;
   const q = r.data;
-  const model = [q.design, q.file].find((f) => f?.kind === 'model');
+  const model = fromProduct
+    ? undefined
+    : [q.design, q.file].find((f) => f?.kind === 'model');
   const read = model
     ? await api.post<QuotationPrintFileView>('/quotations/print-file', {
         key: model.key,
@@ -115,6 +142,9 @@ async function requestStart(api: ApiClient, id: string) {
     title: q.title,
     quantity: q.quantity,
     file,
+    fromProduct,
+    // A price per piece worked out on the request (shop's rules, lines off, costs added).
+    price: file && price && /^d{1,7}(.d{1,2})?$/.test(price) ? price : null,
   };
 }
 
@@ -255,6 +285,8 @@ export interface Line {
   sizeZ: string;
   /** Made from a 3D file the API read: what one piece takes. */
   printFile: PrintFile | null;
+  /** That file is the chosen variant's own (the API takes it from the variant, not an upload). */
+  fromVariant?: boolean;
 }
 
 const lineTotal = (l: Line) =>
@@ -303,7 +335,8 @@ export default function QuotationPage({ loaderData }: Route.ComponentProps) {
   const [lines, setLines] = useState<Line[]>(
     q?.lines.map((l) => ({
       productId: l.productId ?? '',
-      sizeId: '',
+      sizeId: l.productSizeId ?? '',
+      fromVariant: l.productSizeId !== null && l.printFile !== null,
       description: l.description,
       quantity: String(l.quantity),
       unitPrice: l.unitPrice,
@@ -317,11 +350,14 @@ export default function QuotationPage({ loaderData }: Route.ComponentProps) {
       {
         productId: '',
         sizeId: '',
-        description: prefill.request?.title ?? '',
+        description: prefill.request?.fromProduct
+          ? ''
+          : (prefill.request?.title ?? ''),
         quantity: String(prefill.request?.quantity ?? 1),
-        unitPrice: prefill.request?.file?.unitPrice ?? '',
+        unitPrice:
+          prefill.request?.price ?? prefill.request?.file?.unitPrice ?? '',
         discountPercent: '0',
-        isCustom: prefill.request !== null,
+        isCustom: prefill.request !== null && !prefill.request.fromProduct,
         sizeX: prefill.request?.file?.size.x ?? '',
         sizeY: prefill.request?.file?.size.y ?? '',
         sizeZ: prefill.request?.file?.size.z ?? '',
@@ -420,6 +456,8 @@ export default function QuotationPage({ loaderData }: Route.ComponentProps) {
           value={JSON.stringify(
             lines.map((l) => ({
               ...(l.productId ? { productId: l.productId } : {}),
+              // The variant it quotes: counted on the product, printed from its file.
+              ...(l.productId && l.sizeId ? { productSizeId: l.sizeId } : {}),
               description: l.description,
               quantity: Number(l.quantity),
               unitPrice: l.unitPrice,
@@ -428,7 +466,7 @@ export default function QuotationPage({ loaderData }: Route.ComponentProps) {
               ...(l.sizeX || l.sizeY || l.sizeZ
                 ? { sizeXcm: l.sizeX, sizeYcm: l.sizeY, sizeZcm: l.sizeZ }
                 : {}),
-              ...(l.printFile
+              ...(l.printFile && !l.fromVariant
                 ? {
                     printFileKey: l.printFile.fileKey,
                     printMaterialId: l.printFile.materialId,
@@ -547,12 +585,21 @@ export default function QuotationPage({ loaderData }: Route.ComponentProps) {
                   }}
                 >
                   <option value="">Free text</option>
-                  {products.map((p) => (
-                    <option key={p.id} value={p.id}>
-                      {p.name}
-                      {p.active ? '' : ' (not in the shop)'}
-                    </option>
-                  ))}
+                  {PRODUCT_GROUPS.map((g) => {
+                    const listed = products.filter(g.holds);
+                    return listed.length === 0 ? null : (
+                      <optgroup key={g.label} label={g.label}>
+                        {listed.map((p) => (
+                          <option key={p.id} value={p.id}>
+                            {p.name}
+                            {p.isCustom && !p.active
+                              ? ' (not in the shop)'
+                              : ''}
+                          </option>
+                        ))}
+                      </optgroup>
+                    );
+                  })}
                 </SelectField>
                 <Field
                   label="Description"

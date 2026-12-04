@@ -48,8 +48,11 @@ function box(size: number): string {
 export function bambuThreeMf({
   sliced,
   doctored = false,
+  types = ['PLA', 'PLA'],
 }: {
   sliced: boolean;
+  /** The filament each of its two filaments was sliced for (a PLA piece with PETG parts…). */
+  types?: readonly [string, string];
   /** Its slicer's numbers edited down by hand (a minute, a hundredth of a gram). */
   doctored?: boolean;
 }): Buffer {
@@ -86,7 +89,7 @@ export function bambuThreeMf({
         name: 'Metadata/project_settings.config',
         text: JSON.stringify({
           filament_colour: ['#AA2222', '#B87333'],
-          filament_type: ['PLA', 'PLA'],
+          filament_type: [...types],
           wall_loops: '2',
           enable_prime_tower: '1',
           printer_model: 'Bambu Lab X2D',
@@ -101,7 +104,9 @@ export function bambuThreeMf({
             {
               name: 'Metadata/slice_info.config',
               text: claims(
-                '<?xml version="1.0"?><config><plate><metadata key="index" value="1"/><metadata key="prediction" value="5400"/><metadata key="weight" value="12.5"/><metadata key="support_used" value="true"/><object identify_id="1" name="piece &lt;b&gt;" skipped="false" /><object identify_id="2" name="left out" skipped="true" /><filament id="1" type="PLA" color="#AA2222" used_m="3" used_g="10.25"/><filament id="2" type="PLA" color="#B87333" used_m="1" used_g="2.25"/></plate></config>',
+                '<?xml version="1.0"?><config><plate><metadata key="index" value="1"/><metadata key="prediction" value="5400"/><metadata key="weight" value="12.5"/><metadata key="support_used" value="true"/><object identify_id="1" name="piece &lt;b&gt;" skipped="false" /><object identify_id="2" name="left out" skipped="true" /><filament id="1" type="PLA" color="#AA2222" used_m="3" used_g="10.25"/><filament id="2" type="PLA" color="#B87333" used_m="1" used_g="2.25"/></plate></config>'
+                  .replace('id="1" type="PLA"', `id="1" type="${types[0]}"`)
+                  .replace('id="2" type="PLA"', `id="2" type="${types[1]}"`),
               ),
             },
             {

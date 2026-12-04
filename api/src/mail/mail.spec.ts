@@ -121,6 +121,8 @@ describe('MailTemplates', () => {
         {
           id: 'l1',
           productId: null,
+          productSizeId: null,
+          variant: null,
           description: '<img src=x onerror=alert(1)> stand',
           quantity: 2,
           unitPrice: '25.00',

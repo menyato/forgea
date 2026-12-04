@@ -150,9 +150,43 @@ model ProductSize {
   printHours Decimal @db.Decimal(8, 2)
   isDefault  Boolean @default(false)
   sortOrder  Int     @default(0)
+  /// A variant ("All silver", "1.30 m"): its own material (null = the product's). With
+  /// `printFile`, the size is a variant printed from its own file.
+  materialId String?   @db.Uuid
+  material   Material? @relation(fields: [materialId], references: [id], onDelete: Restrict)
+  /// A variant's own sliced 3MF (PrintFile in @forgea/types: key, grams, time, colours, read by
+  /// the API): its grams and hours are the slicer's, and an order of it prints from this file.
+  /// Null = printed from the product's files. An object (CHECK).
+  printFile  Json?
+  /// A variant's colours, linked to the reels that print them (`reelForColour`, set by the API
+  /// when it is saved): what each gram of it costs.
+  colours        ProductSizeColour[]
+  quotationLines QuotationLine[]
 
   @@unique([productId, label])
   @@map("product_sizes")
+}
+
+/// What one colour of a variant takes (from its print file) and the reel it prints from: its
+/// price per gram and the stock it is taken from. Rewritten whenever the variant is saved.
+model ProductSizeColour {
+  id          String      @id @default(uuid(7)) @db.Uuid
+  sizeId      String      @db.Uuid
+  size        ProductSize @relation(fields: [sizeId], references: [id], onDelete: Cascade)
+  /// The colour as the shop names it (the reel's name when one prints it).
+  colour      String
+  /// The file's colour, #RRGGBB (CHECK).
+  hex         String
+  /// Above 0 (CHECK).
+  grams       Decimal     @db.Decimal(10, 2)
+  /// The reel it prints from; null = the variant's material in the colour named.
+  stockItemId String?     @db.Uuid
+  stockItem   StockItem?  @relation(fields: [stockItemId], references: [id], onDelete: SetNull)
+  sortOrder   Int         @default(0)
+
+  @@unique([sizeId, colour])
+  @@index([stockItemId])
+  @@map("product_size_colours")
 }
 
 /// A multi-colour product (from its 3MF): what each filament colour takes for one piece at the

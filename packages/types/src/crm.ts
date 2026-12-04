@@ -92,9 +92,44 @@ export interface LeadDetail extends LeadListItem {
 
 // Sales -------------------------------------------------------------------
 
+/** How often a product (and each of its variants) was quoted: GET /quotations/for-product/:id. */
+export interface ProductQuotations {
+  /** Quotations with a line of this product, by where they stand. */
+  counts: QuotationTally;
+  /** The same per variant, in the product's order; `null` id: lines with no variant chosen. */
+  variants: { sizeId: string | null; label: string; counts: QuotationTally }[];
+  /** The latest ones (up to 10), newest first. */
+  recent: {
+    id: string;
+    number: string;
+    status: QuotationStatus;
+    customer: string;
+    /** The variants it quotes, by name. */
+    variants: string[];
+    total: Money;
+    createdAt: string;
+    /** Answering a custom request: its number. */
+    requestNumber: string | null;
+  }[];
+}
+
+/** Quotations counted by where they stand: sent (answered or not), accepted, declined… */
+export interface QuotationTally {
+  /** Every one written (cancelled ones too). */
+  written: number;
+  draft: number;
+  sent: number;
+  accepted: number;
+  declined: number;
+  cancelled: number;
+}
+
 export interface QuotationLineView {
   id: string;
   productId: string | null;
+  /** The product's variant (size) it quotes, and its name ("All silver"); null: none chosen. */
+  productSizeId: string | null;
+  variant: string | null;
   description: string;
   quantity: number;
   unitPrice: Money;

@@ -7,10 +7,18 @@ import { ProductConfigurator } from './product-configurator.js';
 import { ProductsController } from './products.controller.js';
 import { ProductsRepository } from './products.repository.js';
 import { ProductsService } from './products.service.js';
+import { StockModule } from '../stock/stock.module.js';
 import { TextStudioModule } from '../text-studio/text-studio.module.js';
 
 @Module({
-  imports: [DatabaseModule, PricingModule, UploadsModule, TextStudioModule],
+  imports: [
+    DatabaseModule,
+    PricingModule,
+    UploadsModule,
+    TextStudioModule,
+    // A variant's colours are linked to the reels on the shelf.
+    StockModule,
+  ],
   controllers: [ProductsController],
   providers: [
     ProductsService,

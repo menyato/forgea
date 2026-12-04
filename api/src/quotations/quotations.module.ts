@@ -7,6 +7,7 @@ import { OrdersModule } from '../orders/orders.module.js';
 import { PricingModule } from '../pricing/pricing.module.js';
 import { ProductsModule } from '../products/products.module.js';
 import { UploadsModule } from '../uploads/uploads.module.js';
+import { StockModule } from '../stock/stock.module.js';
 import { StoreSettingsModule } from '../store-settings/store-settings.module.js';
 import { QuotationPrintFiles } from './quotation-print-files.js';
 import { QuotationsController } from './quotations.controller.js';
@@ -25,6 +26,7 @@ import { QuotationsService } from './quotations.service.js';
     ProductsModule,
     UploadsModule,
     CustomRequestsModule,
+    StockModule,
   ],
   controllers: [QuotationsController],
   providers: [QuotationsService, QuotationsRepository, QuotationPrintFiles],

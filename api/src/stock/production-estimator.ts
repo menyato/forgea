@@ -3,6 +3,7 @@ import type { ChosenOption, PrintFile, ProductPart } from '@forgea/types';
 import { PrismaService } from '../database/prisma.service.js';
 import {
   extraCostOf,
+  isVariant,
   priceLinesOffOf,
   withComponents,
 } from '../products/product-configurator.js';
@@ -49,6 +50,14 @@ function chosenOptions(json: unknown): ChosenOption[] {
  * option values they name, the materials' prices) and today's cost settings, then estimates
  * each line in memory — never one query per line.
  */
+/** A reel as an estimate reads it: its material, name and price. */
+const REEL_SELECT = {
+  materialId: true,
+  colour: true,
+  pricePerGram: true,
+  material: { select: { pricePerGram: true } },
+} as const;
+
 @Injectable()
 export class ProductionEstimator {
   constructor(
@@ -84,7 +93,15 @@ export class ProductionEstimator {
       ? this.prisma.product.findMany({
           where: { id: { in: loaded } },
           include: {
-            sizes: { orderBy: { sortOrder: 'asc' } },
+            sizes: {
+              orderBy: { sortOrder: 'asc' },
+              include: {
+                colours: {
+                  orderBy: { sortOrder: 'asc' },
+                  include: { stockItem: { select: REEL_SELECT } },
+                },
+              },
+            },
             colours: {
               orderBy: { sortOrder: 'asc' },
               include: {
@@ -167,10 +184,24 @@ export class ProductionEstimator {
             })),
             partColourGroup: p.partColourGroup?.name ?? null,
             sizes: p.sizes.map((s) => ({
+              // As orders store it: a variant by its name and measurements.
               label: sizeLabel(s),
               grams: s.grams.toString(),
               printHours: s.printHours.toString(),
               isDefault: s.isDefault,
+              ...(isVariant(s)
+                ? {
+                    variant: {
+                      materialId: s.materialId,
+                      sliced: s.printFile !== null,
+                      colours: s.colours.map((c) => ({
+                        colour: c.colour,
+                        grams: c.grams.toString(),
+                        filament: filamentOf(c.stockItem),
+                      })),
+                    },
+                  }
+                : {}),
             })),
           },
         ]),

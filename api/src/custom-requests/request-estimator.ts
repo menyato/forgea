@@ -1,19 +1,15 @@
 import { BadRequestException, Injectable } from '@nestjs/common';
 import {
-  averagePricePerGram,
   estimatePrint,
   priceRange,
   type QuoteAdjustments,
   type QuoteBreakdown,
   type UnitCostInput,
 } from '@forgea/pricing';
-import {
-  type PrintFile,
-  type RequestEstimate,
-  startingChoice,
-} from '@forgea/types';
+import { type PrintFile, type RequestEstimate } from '@forgea/types';
 import { ModelFileInfoService } from '../products/model-file-info.js';
 import { PricingService } from '../pricing/pricing.service.js';
+import { PrintFilePricing } from '../stock/print-file-price.js';
 import { StoreSettingsService } from '../store-settings/store-settings.service.js';
 import {
   ModelOptimizer,
@@ -45,6 +41,7 @@ export class RequestEstimator {
     private readonly requests: CustomRequestsRepository,
     private readonly optimizer: ModelOptimizer,
     private readonly files: ModelFileInfoService,
+    private readonly filePricing: PrintFilePricing,
   ) {}
 
   /**
@@ -191,27 +188,17 @@ export class RequestEstimator {
     );
   }
 
-  /** One piece of a 3MF to price: its grams and time, each colour at its reel's own price. */
+  /**
+   * One piece of a 3MF to price: its grams and time, each colour at the reel that prints it, as
+   * the shop prices a product made from it (`PrintFilePricing`, the quotation lines' too).
+   */
   private async costInput(
     printFile: PrintFile,
-    material: { id: string; pricePerGram: { toString(): string } },
+    material: { code: string; pricePerGram: { toString(): string } },
   ): Promise<UnitCostInput> {
-    // Each colour at its filament's own price, as a product printed from those reels.
-    const reels = (await this.requests.filaments(material.id)).map((r) => ({
-      label: r.colour,
-      swatchHex: r.hex,
-      pricePerGram: r.pricePerGram?.toString() ?? null,
-    }));
-    const pricePerGram = averagePricePerGram(
-      material.pricePerGram.toString(),
-      printFile.colours.map((c) => ({
-        grams: c.grams,
-        pricePerGram:
-          (reels.length
-            ? startingChoice(reels, { colour: c.colour, hex: c.hex })
-                ?.pricePerGram
-            : null) ?? null,
-      })),
+    const pricePerGram = await this.filePricing.pricePerGram(
+      printFile,
+      material,
     );
     return {
       grams: printFile.grams,
