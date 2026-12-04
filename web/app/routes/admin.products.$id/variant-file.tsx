@@ -1,5 +1,5 @@
 import type { MaterialView, ProductSizeView } from '@forgea/types';
-import { useEffect, useRef } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useFetcher } from 'react-router';
 import { Busy } from '~/components/brand/busy';
 import { Button } from '~/components/ui/button';
@@ -30,6 +30,8 @@ export function VariantFile({
   const upload = useFetcher<UploadResult>();
   const reader = useFetcher<PrintFilesResult>();
   const waiting = useRef(false);
+  const picker = useRef<HTMLInputElement>(null);
+  const [chosen, setChosen] = useState(false);
   const materialId = size.materialId ?? productMaterialId;
   const fileKey = size.printFile?.fileKey ?? null;
 
@@ -158,29 +160,39 @@ export function VariantFile({
           </p>
         </div>
       ) : (
-        <upload.Form
-          method="post"
-          encType="multipart/form-data"
-          className="flex flex-wrap items-end gap-3"
-          onSubmit={() => {
-            waiting.current = true;
-          }}
-        >
-          <input type="hidden" name="intent" value="upload-model" />
+        // No form of its own: it sits inside the product's form (a form inside a form makes
+        // the browser send the outer one), so the file is sent from here.
+        <div className="flex flex-wrap items-end gap-3">
           <label className="grid gap-1.5 font-medium">
             Its own sliced file (.gcode.3mf)
             <input
+              ref={picker}
               type="file"
-              name="file"
+              id={`sizes-${index}-file`}
               accept=".3mf,model/3mf"
-              required
+              autoComplete="off"
               className="text-sm"
+              onChange={(e) => setChosen(!!e.currentTarget.files?.length)}
             />
           </label>
           <Button
-            type="submit"
+            type="button"
             variant="secondary"
-            disabled={upload.state !== 'idle' || reader.state !== 'idle'}
+            disabled={
+              !chosen || upload.state !== 'idle' || reader.state !== 'idle'
+            }
+            onClick={() => {
+              const file = picker.current?.files?.[0];
+              if (!file) return;
+              const form = new FormData();
+              form.set('intent', 'upload-model');
+              form.set('file', file, file.name);
+              waiting.current = true;
+              void upload.submit(form, {
+                method: 'post',
+                encType: 'multipart/form-data',
+              });
+            }}
           >
             {upload.state !== 'idle' ? (
               <Busy label="Uploading…" />
@@ -190,7 +202,7 @@ export function VariantFile({
               'Add the file'
             )}
           </Button>
-        </upload.Form>
+        </div>
       )}
       {(upload.data?.error ?? reader.data?.error) && (
         <p role="alert" className="text-danger">
