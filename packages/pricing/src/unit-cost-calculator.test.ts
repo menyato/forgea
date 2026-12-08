@@ -299,6 +299,28 @@ describe('quoteWith', () => {
     expect(fixed.price).toBe('161.62'); // (152.62 + 1 + 8) / 2 = 80.81 a piece
   });
 
+  it("takes the quote's own profit in place of the shop's", () => {
+    const calc = new UnitCostCalculator(settings);
+    // cost 76.31 a piece; the shop's 60 % would give 122.10
+    const more = quoteWith(calc, input, 2, {
+      profit: { kind: 'PERCENT', value: '100' },
+    });
+    expect(more.profitRule).toEqual({ kind: 'PERCENT', value: '100' });
+    expect(more.profit).toBe('152.62');
+    expect(more.unitPrice).toBe('152.62');
+    const fixed = quoteWith(calc, input, 2, {
+      added: [{ label: 'Paint', amount: '4' }],
+      profit: { kind: 'FIXED', value: '20' },
+    });
+    // (152.62 + 4 + 2 × 20) / 2 = 98.31 a piece
+    expect(fixed.subtotal).toBe('156.62');
+    expect(fixed.profit).toBe('40.00');
+    expect(fixed.price).toBe('196.62');
+    expect(() =>
+      quoteWith(calc, input, 1, { profit: { kind: 'PERCENT', value: '-5' } }),
+    ).toThrow(PricingError);
+  });
+
   it('refuses a negative added cost and no pieces', () => {
     const calc = new UnitCostCalculator(settings);
     expect(() =>

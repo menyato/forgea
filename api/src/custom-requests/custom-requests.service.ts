@@ -10,6 +10,7 @@ import {
   type CustomRequestView,
   CUSTOM_REQUEST_STATUS_LABELS,
   isRequestExpired,
+  type KeptRequestPrice,
   type Page,
   type PrintFile,
   type RequestEstimate,
@@ -39,6 +40,7 @@ import {
   CustomRequestsRepository,
   type RequestRow,
 } from './custom-requests.repository.js';
+import { adjustmentsOf, keptPrice, quoteAdjustments } from './kept-price.js';
 import { RequestEstimator } from './request-estimator.js';
 
 const DAY_MS = 86_400_000;
@@ -273,10 +275,11 @@ export class CustomRequestsService {
     }));
   }
 
-  async detail(id: string): Promise<StaffCustomRequest> {
+  /** `withPricing`: the kept price, which shows the studio's costs (`pricing.manage`). */
+  async detail(id: string, withPricing = false): Promise<StaffCustomRequest> {
     const r = await this.requests.findById(id);
     if (!r) throw new NotFoundException('Request not found');
-    return toStaffView(r);
+    return toStaffView(r, withPricing);
   }
 
   /** Sends or replaces the quote; it stays open for the owner's number of days. */
@@ -343,6 +346,36 @@ export class CustomRequestsService {
 
   /** The request priced by the shop's rules from its print figures, as the owner adjusts it. */
   async price(id: string, dto: RequestPriceDto): Promise<RequestPrice> {
+    return (await this.priced(id, dto)).price;
+  }
+
+  /**
+   * Keeps the price worked out (and how) for the request's quotation: a quotation line made
+   * from the file that priced it starts at it, and the quotation shows its cost and profit.
+   */
+  async keepPrice(
+    id: string,
+    dto: RequestPriceDto,
+    actorId: string,
+  ): Promise<StaffCustomRequest> {
+    const { price, fileKey } = await this.priced(id, dto);
+    const kept: KeptRequestPrice = {
+      ...price,
+      adjustments: adjustmentsOf(dto),
+      fileKey,
+      keptAt: new Date().toISOString(),
+      keptBy: await this.requests.nameOf(actorId),
+    };
+    if (!(await this.requests.setPricing(id, kept))) {
+      await this.explainRefusal(id, 'priced');
+    }
+    return this.detail(id, true);
+  }
+
+  private async priced(
+    id: string,
+    dto: RequestPriceDto,
+  ): Promise<{ price: RequestPrice; fileKey: string }> {
     const r = await this.requests.findById(id);
     if (!r) throw new NotFoundException('Request not found');
     const figures = printFigures(r);
@@ -351,21 +384,25 @@ export class CustomRequestsService {
         'This request has no 3MF to price from: add your design as a 3MF, or quote by hand',
       );
     }
-    const q = await this.estimator.price(figures.file, r.quantity, {
-      off: new Set(dto.off),
-      added: dto.added,
-    });
+    const q = await this.estimator.price(
+      figures.file,
+      r.quantity,
+      quoteAdjustments(adjustmentsOf(dto)),
+    );
     return {
-      source: figures.source,
-      sliced: figures.file.sliced,
-      pieces: q.pieces,
-      lines: q.lines,
-      added: q.added,
-      subtotal: q.subtotal,
-      profit: q.profit,
-      profitRule: q.profitRule,
-      unitPrice: q.unitPrice,
-      price: q.price,
+      fileKey: figures.file.fileKey,
+      price: {
+        source: figures.source,
+        sliced: figures.file.sliced,
+        pieces: q.pieces,
+        lines: q.lines,
+        added: q.added,
+        subtotal: q.subtotal,
+        profit: q.profit,
+        profitRule: q.profitRule,
+        unitPrice: q.unitPrice,
+        price: q.price,
+      },
     };
   }
 
@@ -551,7 +588,7 @@ function toView(r: RequestRow): CustomRequestView {
   };
 }
 
-function toStaffView(r: RequestRow): StaffCustomRequest {
+function toStaffView(r: RequestRow, withPricing: boolean): StaffCustomRequest {
   const figures = printFigures(r);
   return {
     ...toView(r),
@@ -564,6 +601,7 @@ function toStaffView(r: RequestRow): StaffCustomRequest {
       printHours: figures.file.printHours,
       colours: figures.file.colours,
     },
+    pricing: withPricing ? keptPrice(r.pricing) : null,
   };
 }
 

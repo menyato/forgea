@@ -40,11 +40,7 @@ import { studioDayStart } from '../common/studio-day.js';
 import { PiecesRepository } from '../pieces/pieces.repository.js';
 import { Purchases } from '../accounting/purchases.js';
 import { Prisma } from '../generated/prisma/client.js';
-import {
-  ReadyPieceMovementKind,
-  StockMovementKind,
-  PieceStage,
-} from '../generated/prisma/enums.js';
+import { StockMovementKind, PieceStage } from '../generated/prisma/enums.js';
 import { sizeLabel } from './production-estimate.js';
 import { ProductionEstimator } from './production-estimator.js';
 import {

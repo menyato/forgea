@@ -169,6 +169,8 @@ export interface StaffCustomRequest extends CustomRequestView {
     printHours: string;
     colours: { colour: string; hex: string; grams: string }[];
   } | null;
+  /** The price the owner kept for its quotation; only to `pricing.manage` (it shows costs). */
+  pricing: KeptRequestPrice | null;
 }
 
 /**
@@ -188,6 +190,28 @@ export interface RequestPrice {
   /** One piece at the shop's price step, and all of them: the price to quote. */
   unitPrice: Money;
   price: Money;
+}
+
+/** The owner's changes to the shop's price of one request (`RequestPriceDto`). */
+export interface RequestPriceAdjustments {
+  off: PriceLine[];
+  added: { label: string; amount: Money }[];
+  /** This quote's own profit rule; null: the shop's. */
+  profit: { kind: 'PERCENT' | 'FIXED'; value: string } | null;
+}
+
+/**
+ * A request's price as the owner kept it (`PUT /custom-requests/:id/pricing`, `pricing.manage`):
+ * a quotation line made from `fileKey` starts at its `unitPrice`, and the quotation shows its cost
+ * and the profit left at the price quoted.
+ */
+export interface KeptRequestPrice extends RequestPrice {
+  adjustments: RequestPriceAdjustments;
+  /** The file it was priced from. */
+  fileKey: string;
+  keptAt: string;
+  /** Who kept it (name, else email). */
+  keptBy: string;
 }
 
 export interface CustomRequestListItem {

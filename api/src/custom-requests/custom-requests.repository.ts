@@ -190,9 +190,34 @@ export class CustomRequestsRepository {
         designPrintFile: printFile
           ? (printFile as Prisma.InputJsonValue)
           : Prisma.DbNull,
+        // A price kept for the last file no longer applies.
+        pricing: Prisma.DbNull,
       },
     });
     return count === 1;
+  }
+
+  /** Keeps the owner's price for its quotation; false when the request is no longer open. */
+  async setPricing(id: string, pricing: object): Promise<boolean> {
+    const { count } = await this.prisma.customRequest.updateMany({
+      where: {
+        id,
+        status: {
+          in: [CustomRequestStatus.SUBMITTED, CustomRequestStatus.QUOTED],
+        },
+      },
+      data: { pricing: pricing as Prisma.InputJsonValue },
+    });
+    return count === 1;
+  }
+
+  /** How a team member is named on what they kept (name, else email). */
+  async nameOf(userId: string): Promise<string> {
+    const u = await this.prisma.user.findUnique({
+      where: { id: userId },
+      select: { name: true, email: true },
+    });
+    return u?.name ?? u?.email ?? 'Someone';
   }
 
   /**

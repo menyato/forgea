@@ -34,7 +34,6 @@ import type {
   SlotChoiceDto,
 } from '@forgea/validation';
 import {
-  formatSizeCm,
   PRODUCT_SIZE_GROUP_ID,
   reelForColour,
   shownColours,

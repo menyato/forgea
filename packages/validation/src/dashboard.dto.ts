@@ -349,7 +349,10 @@ export class AddedCostDto {
   amount!: string;
 }
 
-/** POST /custom-requests/:id/price: the shop's price with lines switched off and costs added. */
+/**
+ * POST /custom-requests/:id/price (and PUT …/pricing, which keeps it): the shop's price with
+ * lines switched off, costs added and, optionally, this quote's own profit.
+ */
 export class RequestPriceDto {
   @IsOptional()
   @IsArray()
@@ -363,6 +366,19 @@ export class RequestPriceDto {
   @ValidateNested({ each: true })
   @Type(() => AddedCostDto)
   added: AddedCostDto[] = [];
+
+  /** This quote's profit rule; none = the shop's (Pricing page). */
+  @IsOptional()
+  @IsIn(Object.values(ProfitKind), {
+    message: 'Choose a percentage or a fixed amount',
+  })
+  profitKind?: ProfitKind;
+
+  @ValidateIf((o: RequestPriceDto) => o.profitKind !== undefined)
+  @Matches(MONEY_PATTERN, {
+    message: 'Enter the profit, e.g. 120 (%) or 4.50 (USD a piece)',
+  })
+  profitValue?: string;
 }
 
 /** Declining (customer), cancelling (either side): a note the other side sees. */

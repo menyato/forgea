@@ -1,6 +1,7 @@
 import {
   type QuotableProduct,
   type CheckoutResult,
+  type KeptRequestPrice,
   PAYMENT_METHOD_LABELS,
   type PrintFile,
   type QuotationLinkChoice,
@@ -22,15 +23,17 @@ import {
   SelectField,
   TextAreaField,
 } from '~/components/ui/field';
-import { useCan } from '~/features/admin/access';
+import { can, useCan } from '~/features/admin/access';
 import { AdminHeader, Panel, SaveStatus } from '~/features/admin/admin-ui';
 import {
   checked,
   type SaveResult,
   save,
   saveNew,
+  staffContext,
   text,
 } from '~/features/admin/staff.server';
+import { studioDateTime } from '~/lib/studio-time';
 import { jsonField } from '~/lib/forms.server';
 import { StatusBar } from '~/features/admin/views';
 import { relatedOf } from '~/features/admin/related.server';
@@ -77,20 +80,27 @@ export async function loader({ params, url, context }: Route.LoaderArgs) {
         ),
     // Written for a custom request: what they asked for fills it.
     requestId && /^[0-9a-f-]{36}$/.test(requestId)
-      ? requestStart(api, requestId, {
-          // From the request page: its design as the line, or a product chosen here.
-          fromProduct: url.searchParams.get('from') === 'product',
-          price: url.searchParams.get('price'),
-        })
+      ? // From the request page: its design as the line, or a product chosen here.
+        requestStart(api, requestId, url.searchParams.get('from') === 'product')
       : null,
   ]);
   if (quotation && !quotation.ok)
     throw new Response(quotation.message, { status: quotation.status });
+  // The price kept on its custom request: what its lines cost us (costs: pricing.manage only).
+  const forRequest = quotation?.data.customRequestId;
+  const pricing = !can(context.get(staffContext), 'pricing.manage')
+    ? null
+    : forRequest
+      ? await api
+          .get<StaffCustomRequest>(`/custom-requests/${forRequest}`)
+          .then((r) => (r.ok ? r.data.pricing : null))
+      : (request?.pricing ?? null);
   const in30 = new Date(Date.now() + 30 * 86_400_000)
     .toISOString()
     .slice(0, 10);
   return {
     quotation: quotation?.ok ? quotation.data : null,
+    pricing,
     related,
     products: products.ok ? products.data : [],
     choices: choices?.ok ? choices.data : [],
@@ -111,20 +121,22 @@ export async function loader({ params, url, context }: Route.LoaderArgs) {
 
 /**
  * A custom request as the start of its quotation: who, what, how many, and its line: our design
- * (else the customer's 3D file) at the shop's price, or the price worked out on the request; or,
- * `fromProduct`, an empty line for a product chosen here.
+ * (else the customer's 3D file) at the price kept on the request, else the shop's (the API reads
+ * the file and prices it); or, `fromProduct`, an empty line for a product chosen here.
  */
-async function requestStart(
-  api: ApiClient,
-  id: string,
-  { fromProduct, price }: { fromProduct: boolean; price: string | null },
-) {
+async function requestStart(api: ApiClient, id: string, fromProduct: boolean) {
   const r = await api.get<StaffCustomRequest>(`/custom-requests/${id}`);
   if (!r.ok) return null;
   const q = r.data;
+  // The file that prices the request (as its page shows), else its first 3D model.
+  const priced = q.printFigures
+    ? q.printFigures.source === 'design'
+      ? q.design
+      : q.file
+    : null;
   const model = fromProduct
     ? undefined
-    : [q.design, q.file].find((f) => f?.kind === 'model');
+    : (priced ?? [q.design, q.file].find((f) => f?.kind === 'model'));
   const read = model
     ? await api.post<QuotationPrintFileView>('/quotations/print-file', {
         key: model.key,
@@ -143,8 +155,8 @@ async function requestStart(
     quantity: q.quantity,
     file,
     fromProduct,
-    // A price per piece worked out on the request (shop's rules, lines off, costs added).
-    price: file && price && /^d{1,7}(.d{1,2})?$/.test(price) ? price : null,
+    /** The price kept on the request (only to `pricing.manage`): its cost and profit. */
+    pricing: q.pricing,
   };
 }
 
@@ -354,8 +366,7 @@ export default function QuotationPage({ loaderData }: Route.ComponentProps) {
           ? ''
           : (prefill.request?.title ?? ''),
         quantity: String(prefill.request?.quantity ?? 1),
-        unitPrice:
-          prefill.request?.price ?? prefill.request?.file?.unitPrice ?? '',
+        unitPrice: prefill.request?.file?.unitPrice ?? '',
         discountPercent: '0',
         isCustom: prefill.request !== null && !prefill.request.fromProduct,
         sizeX: prefill.request?.file?.size.x ?? '',
@@ -731,6 +742,9 @@ export default function QuotationPage({ loaderData }: Route.ComponentProps) {
               rows={2}
             />
           </Panel>
+          {loaderData.pricing && (
+            <CostAndProfit pricing={loaderData.pricing} lines={lines} />
+          )}
         </fieldset>
         {editable && (
           <div className="flex items-center gap-3">
@@ -750,6 +764,66 @@ export default function QuotationPage({ loaderData }: Route.ComponentProps) {
         <LinkPanel quotation={q} choices={loaderData.choices} />
       )}
     </>
+  );
+}
+
+/**
+ * What the lines printed from the request's priced file cost us (as kept on the request: the
+ * shop's lines, the costs added there) and the profit left at the prices on this quotation, as
+ * they are typed: a price changed by hand shows its own profit.
+ */
+function CostAndProfit({
+  pricing,
+  lines,
+}: {
+  pricing: KeptRequestPrice;
+  lines: Line[];
+}) {
+  const priced = lines.filter((l) => l.printFile?.fileKey === pricing.fileKey);
+  const pieces = priced.reduce((s, l) => s + (Number(l.quantity) || 0), 0);
+  const cost = (Number(pricing.subtotal) / pricing.pieces) * pieces;
+  const sold = priced.reduce((s, l) => s + lineTotal(l), 0);
+  const profit = sold - cost;
+  return (
+    <Panel title="Cost and profit (only you see this)">
+      {priced.length === 0 ? (
+        <p className="text-sm text-text-muted">
+          No line prints from the file priced on the request, so its cost isn't
+          known here.
+        </p>
+      ) : (
+        <div className="grid gap-1 text-sm">
+          <p className="flex justify-between gap-3">
+            <span>
+              Cost of {pieces} piece{pieces === 1 ? '' : 's'} (as priced on the
+              request)
+            </span>
+            <Money amount={cost.toFixed(2)} />
+          </p>
+          <p className="flex justify-between gap-3">
+            <span>Sold at</span>
+            <Money amount={sold.toFixed(2)} />
+          </p>
+          <p
+            className={`flex justify-between gap-3 font-semibold ${profit < 0 ? 'text-danger' : ''}`}
+          >
+            <span>
+              Profit
+              {cost > 0
+                ? ` (${((profit / cost) * 100).toFixed(0)} % of cost)`
+                : ''}
+            </span>
+            <Money amount={profit.toFixed(2)} />
+          </p>
+          <p className="text-text-muted">
+            Kept on the request by {pricing.keptBy},{' '}
+            {studioDateTime(pricing.keptAt)}
+            {pricing.added.length > 0 &&
+              ` · costs added: ${pricing.added.map((a) => `${a.label} $${a.amount}`).join(', ')}`}
+          </p>
+        </div>
+      )}
+    </Panel>
   );
 }
 

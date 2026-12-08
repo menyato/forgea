@@ -190,8 +190,13 @@ fix it, slice it in Bambu Studio for the X2D and add the sliced `.gcode.3mf` as 
 first: the customer sees it with the quote, **What it takes** shows its grams and time, and the
 order prints from it. **Price by the shop's rules** (pricing.manage) prices it line by line:
 untick what this request doesn't take, **Add a cost** for anything extra (key rings, paint,
-delivery: before profit), **Work out the price**, then **Use this price in the quotation**: the
-quotation's line starts at that price. The same file gives the same price wherever it is priced
+delivery: before profit), choose **Profit for this quote** to earn more (or less) than the shop's
+rule (% of the cost, or USD a piece), **Work out the price**, then **Keep this price for the
+quotation**. The request remembers it (cost, profit, costs added, who and when), and **Write a
+quotation** starts its line at that price, in any material. On the quotation, **Cost and profit**
+(only with pricing rights) shows what those pieces cost and the profit left at the prices typed,
+so a price changed by hand shows its real profit. A new design file clears the kept price: work it
+out again. The same file gives the same price wherever it is priced
 (the product calculator, **Price by the shop's rules**, or a quotation line made from the 3MF):
 each colour at the spool that prints it, PLA colours from PLA spools and PETG from PETG, whatever
 material the request asked for. A product made from the file links its colours to those spools.

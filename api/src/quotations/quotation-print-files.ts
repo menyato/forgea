@@ -1,5 +1,6 @@
 import { BadRequestException, Injectable } from '@nestjs/common';
 import type { PrintFile, QuotationPrintFileView } from '@forgea/types';
+import { keptPrice, quoteAdjustments } from '../custom-requests/kept-price.js';
 import { PrismaService } from '../database/prisma.service.js';
 import { UploadPurpose } from '../generated/prisma/enums.js';
 import { PricingService } from '../pricing/pricing.service.js';
@@ -24,29 +25,31 @@ export class QuotationPrintFiles {
     private readonly filePricing: PrintFilePricing,
   ) {}
 
-  /** The file read for the dashboard: the line's numbers and a price to start from. */
+  /**
+   * The file read for the dashboard: the line's numbers and a price to start from, the shop's,
+   * or for the file that priced its custom request, the price the owner kept there (its lines
+   * off, costs added and profit, in whichever material the line is read in).
+   */
   async read(
     key: string,
     materialId: string | undefined,
     customRequestId: string | null = null,
   ): Promise<QuotationPrintFileView> {
-    const materials = await this.prisma.material.findMany({
-      where: { active: true },
-      select: { id: true, code: true, name: true, pricePerGram: true },
-      orderBy: { pricePerGram: 'asc' },
-    });
+    const [materials, request] = await Promise.all([
+      this.prisma.material.findMany({
+        where: { active: true },
+        select: { id: true, code: true, name: true, pricePerGram: true },
+        orderBy: { pricePerGram: 'asc' },
+      }),
+      customRequestId
+        ? this.prisma.customRequest.findUnique({
+            where: { id: customRequestId },
+            select: { materialId: true, quantity: true, pricing: true },
+          })
+        : null,
+    ]);
     // A request's file starts in the material the customer asked for, as its own price does.
-    const wanted =
-      materialId ??
-      (customRequestId
-        ? (
-            await this.prisma.customRequest.findUnique({
-              where: { id: customRequestId },
-              select: { materialId: true },
-            })
-          )?.materialId
-        : undefined) ??
-      undefined;
+    const wanted = materialId ?? request?.materialId ?? undefined;
     const material = wanted
       ? materials.find((m) => m.id === wanted)
       : materials[0];
@@ -58,14 +61,25 @@ export class QuotationPrintFiles {
       this.files.printFile(key, material.id, solidity),
     ]);
     requireSliced(key, printFile);
-    const unitPrice = await this.pricing.shopPrice({
+    const piece = {
       grams: printFile.grams,
       printHours: printFile.printHours,
       // Each colour at the reel that prints it, as a product and a request's design are priced.
       pricePerGram: await this.filePricing.pricePerGram(printFile, material),
       // The slicer's grams hold its purge, prime tower and supports already.
       wasteIncluded: printFile.sliced,
-    });
+    };
+    const kept = keptPrice(request?.pricing);
+    const unitPrice =
+      request && kept?.fileKey === key
+        ? (
+            await this.pricing.quote(
+              piece,
+              request.quantity,
+              quoteAdjustments(kept.adjustments),
+            )
+          ).unitPrice
+        : await this.pricing.shopPrice(piece);
     return {
       printFile,
       size: info.size,

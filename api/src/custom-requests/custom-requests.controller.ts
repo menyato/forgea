@@ -6,6 +6,7 @@ import {
   Param,
   ParseUUIDPipe,
   Post,
+  Put,
   Query,
   UploadedFile,
   UseInterceptors,
@@ -17,6 +18,7 @@ import type {
   CustomRequestListItem,
   CustomRequestView,
   Page,
+  Permission,
   RequestEstimate,
   RequestPrice,
   StaffCustomRequest,
@@ -36,6 +38,7 @@ import {
 import { Audit } from '../audit-log/audit.interceptor.js';
 import type { AuthenticatedUser } from '../authorization/authenticated-user.js';
 import {
+  CallerPermissions,
   CurrentUser,
   Public,
   RequirePermission,
@@ -180,8 +183,11 @@ export class CustomRequestsController {
 
   @RequirePermission('requests.view')
   @Get(':id')
-  detail(@Param('id', ParseUUIDPipe) id: string): Promise<StaffCustomRequest> {
-    return this.requests.detail(id);
+  detail(
+    @Param('id', ParseUUIDPipe) id: string,
+    @CallerPermissions() permissions: Permission[],
+  ): Promise<StaffCustomRequest> {
+    return this.requests.detail(id, permissions.includes('pricing.manage'));
   }
 
   /**
@@ -222,6 +228,21 @@ export class CustomRequestsController {
     @Body() dto: RequestPriceDto,
   ): Promise<RequestPrice> {
     return this.requests.price(id, dto);
+  }
+
+  /**
+   * Keeps that price, and how it was worked out, for the request's quotation: a line from the
+   * file that priced it starts at it. Audit-logged.
+   */
+  @RequirePermission('pricing.manage')
+  @Audit({ action: 'custom-request.pricing', targetType: 'CustomRequest' })
+  @Put(':id/pricing')
+  keepPrice(
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body() dto: RequestPriceDto,
+    @CurrentUser() user: AuthenticatedUser,
+  ): Promise<StaffCustomRequest> {
+    return this.requests.keepPrice(id, dto, user.id);
   }
 
   /** Sends the price; the customer sees it at once. Audit-logged. */

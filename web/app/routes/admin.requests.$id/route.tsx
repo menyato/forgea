@@ -7,7 +7,6 @@ import {
 } from '@forgea/types';
 import { ConfirmButton } from '~/components/ui/confirm-button';
 import { CloseCustomRequestDto, RequestPriceDto } from '@forgea/validation';
-import { useState } from 'react';
 import { data, Link, useFetcher } from 'react-router';
 import { Money } from '~/components/money';
 import { Button } from '~/components/ui/button';
@@ -84,7 +83,7 @@ export async function action({ request, params, context }: Route.ActionArgs) {
       ? data<SaveResult>({ ok: true })
       : data<SaveResult>({ error: r.message }, { status: r.status });
   }
-  if (intent === 'preview') {
+  if (intent === 'preview' || intent === 'keep') {
     const on = new Set(form.getAll('on').map(String));
     const labels = form.getAll('costLabel').map(String);
     const amounts = form.getAll('costAmount').map(String);
@@ -94,9 +93,14 @@ export async function action({ request, params, context }: Route.ActionArgs) {
         amount: (amounts[i] ?? '').trim(),
       }))
       .filter((a) => a.label !== '' || a.amount !== '');
+    // The shop's profit unless this quote has its own.
+    const profitKind = text(form, 'profitKind');
     const parsed = validateForm(RequestPriceDto, {
       off: PRICE_LINES.filter((l) => !on.has(l.key)).map((l) => l.key),
       added,
+      ...(profitKind
+        ? { profitKind, profitValue: text(form, 'profitValue') ?? '' }
+        : {}),
     });
     if (!parsed.ok) {
       return data<PriceResult>(
@@ -106,6 +110,12 @@ export async function action({ request, params, context }: Route.ActionArgs) {
         },
         { status: 400 },
       );
+    }
+    if (intent === 'keep') {
+      const r = await api.put(`${base}/pricing`, parsed.value);
+      return r.ok
+        ? data<PriceResult>({ kept: true })
+        : data<PriceResult>({ error: r.message }, { status: r.status });
     }
     const r = await api.post<RequestPrice>(`${base}/price`, parsed.value);
     return r.ok
@@ -123,8 +133,6 @@ export async function action({ request, params, context }: Route.ActionArgs) {
 
 export default function RequestAdmin({ loaderData }: Route.ComponentProps) {
   const { request: r, quotations, canQuote, canDesign, canPrice } = loaderData;
-  // A price worked out in the price panel, put in the quote form.
-  const [suggested, setSuggested] = useState<string | null>(null);
   const open =
     r.status === CustomRequestStatus.SUBMITTED ||
     r.status === CustomRequestStatus.QUOTED;
@@ -234,8 +242,8 @@ export default function RequestAdmin({ loaderData }: Route.ComponentProps) {
               quotations={quotations}
               // The one way to quote a request: a quotation, sent from there. It starts from
               // our design (else the customer's 3D file, else what they asked for), at the
-              // shop's price or the one worked out below; or from a product chosen in it.
-              writeTo={`/admin/quotations/new?request=${r.id}${suggested ? `&price=${encodeURIComponent(suggested)}` : ''}`}
+              // price kept below (else the shop's); or from a product chosen in it.
+              writeTo={`/admin/quotations/new?request=${r.id}`}
               alsoWrite={[
                 {
                   label: 'Quotation from a product',
@@ -271,10 +279,12 @@ export default function RequestAdmin({ loaderData }: Route.ComponentProps) {
               </p>
             </Panel>
           )}
-          {open && !byQuotation && canPrice && r.printFigures && (
+          {canPrice && r.printFigures && (open || r.pricing) && (
             <PricePanel
-              key={JSON.stringify(r.printFigures)}
-              onUse={setSuggested}
+              key={`${JSON.stringify(r.printFigures)}${r.pricing?.keptAt ?? ''}`}
+              kept={r.pricing}
+              // Kept while the request is open; its quotation is priced there afterwards.
+              editable={open}
             />
           )}
           {open && !byQuotation && canQuote && <CancelForm />}

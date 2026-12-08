@@ -10,7 +10,6 @@ import {
 } from '@forgea/pricing';
 import {
   type ChosenOption,
-  formatSizeCm,
   type OptionSelection,
   PRODUCT_SIZE_GROUP_ID,
   type ProductOption,
@@ -545,16 +544,6 @@ function variantPricePerGram(
     })),
   );
 }
-
-const sizeOf = (s: {
-  sizeXcm: { toString(): string };
-  sizeYcm: { toString(): string };
-  sizeZcm: { toString(): string };
-}) => ({
-  x: s.sizeXcm.toString(),
-  y: s.sizeYcm.toString(),
-  z: s.sizeZcm.toString(),
-});
 
 /**
  * A price worked out from the costs, or, when the owner set their own price for the product,

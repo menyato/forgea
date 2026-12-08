@@ -232,19 +232,21 @@ export interface QuoteAdjustments {
   off?: ReadonlySet<PriceLineKey> | undefined;
   /** Costs added before profit (the profit rule applies to them). */
   added?: readonly AddedCost[] | undefined;
+  /** This quote's own profit rule (a fixed amount is per piece); none: the shop's. */
+  profit?: ProfitRule | null | undefined;
 }
 
 /**
  * A quote for `pieces` pieces by the shop's rules, which the owner may adjust: lines switched
- * off and costs added (before profit). Without adjustments it is exactly the shop's price
- * (`shopPrice(price(input).unitPrice)` per piece), so a quote never drifts from the shop.
+ * off, costs added (before profit) and its own profit. Without adjustments it is exactly the
+ * shop's price (`shopPrice(price(input).unitPrice)` per piece), so a quote never drifts from the
+ * shop.
  */
 export function quoteWith(
   calculator: UnitCostCalculator,
   input: UnitCostInput,
   pieces: number,
-  { off = new Set(), added = [] }: QuoteAdjustments = {},
-  profit?: ProfitRule | null,
+  { off = new Set(), added = [], profit }: QuoteAdjustments = {},
 ): QuoteBreakdown {
   if (!Number.isInteger(pieces) || pieces < 1)
     throw new PricingError('pieces must be a whole number of at least 1');

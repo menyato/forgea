@@ -210,5 +210,67 @@ describe('One price for a 3MF everywhere (e2e)', () => {
         .expect(200)
     ).body as PricePreview;
     expect(allPetg.calculatedPrice).not.toBe(product.calculatedPrice);
+
+    // 4. The owner profits more on this one and adds a cost, then keeps that price: the
+    // quotation line from the same file starts at it, and the request remembers how.
+    const adjusted = {
+      added: [{ label: 'Paint', amount: '5.00' }],
+      profitKind: 'PERCENT',
+      profitValue: '200',
+    };
+    const preview = (
+      await owner.post(`/custom-requests/${row.id}/price`, adjusted).expect(200)
+    ).body as RequestPrice;
+    expect(preview.profitRule).toEqual({ kind: 'PERCENT', value: '200' });
+    expect(Number(preview.unitPrice)).toBeGreaterThan(Number(quote.unitPrice));
+    const kept = (
+      await http()
+        .put(`/custom-requests/${row.id}/pricing`)
+        .set(CSRF)
+        .set('Cookie', admin.cookie)
+        .send(adjusted)
+        .expect(200)
+    ).body as StaffCustomRequest;
+    expect(kept.pricing).toMatchObject({
+      unitPrice: preview.unitPrice,
+      subtotal: preview.subtotal,
+      fileKey: design.design!.key,
+      adjustments: {
+        off: [],
+        added: [{ label: 'Paint', amount: '5.00' }],
+        profit: { kind: 'PERCENT', value: '200' },
+      },
+    });
+    const keptLine = (
+      await owner
+        .post('/quotations/print-file', {
+          key: design.design!.key,
+          customRequestId: row.id,
+        })
+        .expect(200)
+    ).body as QuotationPrintFileView;
+    expect(keptLine.unitPrice).toBe(preview.unitPrice);
+    // A new design is a new file: the kept price no longer applies.
+    const redone = (
+      await owner
+        .upload(`/custom-requests/${row.id}/design`, mixed(), 'v2.gcode.3mf')
+        .expect(201)
+    ).body as StaffCustomRequest;
+    expect(
+      (
+        (await owner.get(`/custom-requests/${row.id}`).expect(200))
+          .body as StaffCustomRequest
+      ).pricing,
+    ).toBeNull();
+    expect(
+      (
+        await owner
+          .post('/quotations/print-file', {
+            key: redone.design!.key,
+            customRequestId: row.id,
+          })
+          .expect(200)
+      ).body as QuotationPrintFileView,
+    ).toMatchObject({ unitPrice: line.unitPrice });
   });
 });
