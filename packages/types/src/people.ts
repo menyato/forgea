@@ -1,5 +1,6 @@
 import type {
   PartMovementKind,
+  PaymentMethod,
   ShareBase,
   ShareReason,
 } from './generated/prisma/enums.js';
@@ -69,10 +70,24 @@ export interface OrderCostView {
 }
 
 /** GET /orders/:id/money — everything that came in and went out of one order. */
+/** POST /orders/:id/receive: what was recorded, to print and to say. */
+export interface MoneyReceived {
+  /** A receipt per payment made (the invoice, then anything charged on top); none: a repeat. */
+  receipts: string[];
+  /** The order's invoice, to print; null: none yet. */
+  invoiceId: string | null;
+  /** Where the invoice was emailed; null: not emailed. */
+  emailedTo: string | null;
+}
+
 export interface OrderMoney {
   orderId: string;
   orderNumber: string;
   cancelled: boolean;
+  /** How the customer said they pay: what receiving money starts at. */
+  paymentMethod: PaymentMethod;
+  /** Where the invoice is emailed when money is received; null: no address. */
+  customerEmail: string | null;
   /** The order's total and what was charged on top of it. */
   total: Money;
   extras: { id: string; number: string; label: string; amount: Money }[];

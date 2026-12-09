@@ -295,6 +295,12 @@ made it, and an order's page shows where its pieces are.
 
 - **Money and shares** (on the order and on its invoice): _Receive money_ takes whatever they
   gave: their invoice is paid first, anything above is charged on top (a far delivery, a tip).
+  Tap _Cash_ or _Money transfer_ (it starts at how they said they would pay); _Email the invoice
+  to …_ is ticked when they have an address: once saved, they get their invoice with this payment
+  on it and what is still to pay (or "paid in full"), sent only once even if the form is sent
+  twice. Then _Money recorded_ offers _Print receipt_ (one per payment: two when something was
+  charged on top) and _Print invoice_, each in a new tab; _Done_ closes it. The same papers stay
+  in the order's _Print_ panel.
   _Add a cost_ (screws, fuel: paid from the cash box, or parts off the shelf; tick _Show it on the
   invoice_ to name it there). _Give a share_ to whoever brought the customer, made it or delivered
   it: an amount or a percentage, paid now or owed. The sum says what is left for Forgea, and the

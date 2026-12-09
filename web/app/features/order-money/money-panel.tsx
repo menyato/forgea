@@ -1,5 +1,7 @@
 import {
+  type MoneyReceived,
   type OrderMoney,
+  PaymentMethod,
   SHARE_BASES,
   SHARE_REASONS,
   type ShareBase,
@@ -9,7 +11,7 @@ import {
 import { type ReactNode, useEffect, useState } from 'react';
 import { Link, useFetcher } from 'react-router';
 import { Money } from '~/components/money';
-import { Button } from '~/components/ui/button';
+import { Button, buttonClass } from '~/components/ui/button';
 import { CheckboxField, Field, SelectField } from '~/components/ui/field';
 import { useCan } from '~/features/admin/access';
 import { Panel, SaveStatus } from '~/features/admin/admin-ui';
@@ -20,6 +22,16 @@ const cents = (v: string | null) => Math.round(Number(v ?? 0) * 100);
 const usd = (c: number) => (c / 100).toFixed(2);
 
 type Open = 'receive' | 'discount' | 'cost' | 'share' | null;
+
+/** A save's answer: `received` only from Receive money. */
+type StepResult =
+  | SaveResult
+  | {
+      ok: true;
+      received: MoneyReceived;
+      error?: undefined;
+      errors?: undefined;
+    };
 
 /**
  * Everything that came in and went out of one order, as one sum: what the customer paid, what
@@ -35,9 +47,13 @@ export function MoneyPanel({
 }) {
   const can = useCan();
   const [open, setOpen] = useState<Open>(null);
+  const [received, setReceived] = useState<MoneyReceived | null>(null);
   const manage = can('people.manage') && !m.cancelled;
   const receive = can('payments.record') && m.invoiced && !m.cancelled;
-  const toggle = (what: Open) => setOpen(open === what ? null : what);
+  const toggle = (what: Open) => {
+    setReceived(null);
+    setOpen(open === what ? null : what);
+  };
   const steps: { key: Open; label: string; show: boolean }[] = [
     { key: 'receive', label: 'Receive money', show: receive },
     {
@@ -48,8 +64,11 @@ export function MoneyPanel({
     { key: 'cost', label: 'Add a cost', show: manage },
     { key: 'share', label: 'Give a share', show: manage },
   ];
-  // A saved form closes: what it did is in the sum.
-  const done = () => setOpen(null);
+  // A saved form closes: what it did is in the sum; money received offers its papers.
+  const done = (result: StepResult) => {
+    setOpen(null);
+    if ('received' in result) setReceived(result.received);
+  };
   return (
     <Panel title="Money and shares" anchor="order-money">
       <dl className="grid grid-cols-[minmax(0,1fr)_auto] gap-x-4 gap-y-2 text-sm">
@@ -150,6 +169,9 @@ export function MoneyPanel({
             </Button>
           ))}
       </div>
+      {received && (
+        <ReceivedCard received={received} close={() => setReceived(null)} />
+      )}
       {open === 'receive' && (
         <ReceiveForm money={m} requestKey={requestKey} done={done} />
       )}
@@ -309,7 +331,7 @@ function ShareRow({
 interface FormProps {
   money: OrderMoney;
   requestKey: string;
-  done: () => void;
+  done: (result: StepResult) => void;
 }
 
 /** A step's form: one intent, the one-time key, and closed once saved. */
@@ -322,15 +344,15 @@ function StepForm({
 }: {
   intent: string;
   requestKey: string;
-  done: () => void;
+  done: (result: StepResult) => void;
   submit: string;
   children: (errors: Partial<Record<string, string>>) => ReactNode;
 }) {
-  const fetcher = useFetcher<SaveResult>();
+  const fetcher = useFetcher<StepResult>();
   const ok = fetcher.state === 'idle' && fetcher.data?.ok === true;
   useEffect(() => {
-    if (ok) done();
-  }, [ok, done]);
+    if (ok && fetcher.data) done(fetcher.data);
+  }, [ok, done, fetcher.data]);
   return (
     <fetcher.Form
       method="post"
@@ -406,14 +428,55 @@ function ReceiveForm({ money: m, requestKey, done }: FormProps) {
               />
             </fieldset>
           )}
-          <SelectField label="How" name="method" defaultValue="CASH">
-            <option value="CASH">Cash</option>
-            <option value="BANK">Money transfer</option>
-          </SelectField>
+          <MethodChoice
+            // Starts at how they said they pay: a transfer order, a transfer.
+            initial={
+              m.paymentMethod === PaymentMethod.TRANSFER ? 'BANK' : 'CASH'
+            }
+          />
           <DayField />
+          {m.customerEmail && (
+            <CheckboxField
+              label={`Email the invoice to ${m.customerEmail}`}
+              name="emailInvoice"
+              defaultChecked
+              hint="With this payment on it, and what is still to pay"
+            />
+          )}
         </>
       )}
     </StepForm>
+  );
+}
+
+const METHODS = [
+  { value: 'CASH', label: 'Cash' },
+  { value: 'BANK', label: 'Money transfer' },
+] as const;
+
+/** How the money came: one tap, never a list to open. */
+function MethodChoice({ initial }: { initial: 'CASH' | 'BANK' }) {
+  const [method, setMethod] = useState<'CASH' | 'BANK'>(initial);
+  return (
+    <fieldset className="grid gap-1">
+      <legend className="mb-1 text-sm font-medium">How they paid</legend>
+      <input type="hidden" name="method" value={method} />
+      <div role="radiogroup" aria-label="How they paid" className="flex gap-2">
+        {METHODS.map((o) => (
+          <Button
+            key={o.value}
+            type="button"
+            role="radio"
+            aria-checked={method === o.value}
+            variant={method === o.value ? 'primary' : 'secondary'}
+            className="flex-1"
+            onClick={() => setMethod(o.value)}
+          >
+            {o.label}
+          </Button>
+        ))}
+      </div>
+    </fieldset>
   );
 }
 
@@ -645,5 +708,62 @@ function ShareForm({ money: m, requestKey, done }: FormProps) {
         </>
       )}
     </StepForm>
+  );
+}
+
+/**
+ * Right after money is recorded: its papers, one tap each (a receipt per payment, the invoice
+ * as it now stands), and where the invoice was emailed.
+ */
+function ReceivedCard({
+  received: r,
+  close,
+}: {
+  received: MoneyReceived;
+  close: () => void;
+}) {
+  return (
+    <section
+      aria-label="Money recorded"
+      className="grid gap-3 rounded-md border-l-4 border-success bg-surface p-4"
+    >
+      <p className="text-sm font-semibold">
+        Money recorded
+        {r.emailedTo && (
+          <span className="font-normal text-text-muted">
+            {' '}
+            · invoice emailed to {r.emailedTo}
+          </span>
+        )}
+      </p>
+      <div className="flex flex-wrap gap-2">
+        {r.receipts.map((id, n) => (
+          <Link
+            key={id}
+            to={`/admin/print/receipt/${id}`}
+            target="_blank"
+            rel="noopener"
+            className={buttonClass(n === 0 ? 'primary' : 'secondary')}
+          >
+            {r.receipts.length > 1
+              ? `Print receipt ${n + 1} of ${r.receipts.length}`
+              : 'Print receipt'}
+          </Link>
+        ))}
+        {r.invoiceId && (
+          <Link
+            to={`/admin/print/invoice/${r.invoiceId}`}
+            target="_blank"
+            rel="noopener"
+            className={buttonClass('secondary')}
+          >
+            Print invoice
+          </Link>
+        )}
+        <Button variant="quiet" onClick={close}>
+          Done
+        </Button>
+      </div>
+    </section>
   );
 }

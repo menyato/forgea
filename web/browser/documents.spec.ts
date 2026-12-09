@@ -187,10 +187,22 @@ test('an order is printed: delivery note, label, invoice and receipt, as the own
   await sums.getByRole('button', { name: 'Receive money' }).click();
   await sums.getByLabel('They gave (USD)').fill('10');
   await expect(sums.getByText('$10.00 more than they owe')).toBeVisible();
+  await sums.getByRole('radio', { name: 'Cash' }).click();
+  await expect(sums.getByRole('radio', { name: 'Cash' })).toBeChecked();
   await sums.getByRole('button', { name: 'Record it' }).click();
   await expect(
     sums.getByRole('link', { name: 'Extra for the delivery' }),
   ).toBeVisible();
+  // Its papers, one tap each.
+  const recorded = sums.getByRole('region', { name: 'Money recorded' });
+  await expect(
+    recorded.getByRole('link', { name: /^Print receipt/ }).first(),
+  ).toHaveAttribute('href', /^\/admin\/print\/receipt\//);
+  await expect(
+    recorded.getByRole('link', { name: 'Print invoice' }),
+  ).toHaveAttribute('href', /^\/admin\/print\/invoice\//);
+  await recorded.getByRole('button', { name: 'Done' }).click();
+  await expect(recorded).toHaveCount(0);
   await sums.getByRole('button', { name: 'Give a share' }).click();
   await sums.getByLabel('Who', { exact: true }).selectOption('new');
   await sums.getByLabel('Their name').fill(`Mira ${tag}`);

@@ -1,11 +1,13 @@
 import type {
   InvoiceListItem,
+  MoneyReceived,
   OrderMoney,
   PartDetail,
   PersonDetail,
   PersonView,
   Printable,
   PrintInvoice,
+  PrintReceipt,
   StaffOrder,
 } from '@forgea/types';
 import type { NestExpressApplication } from '@nestjs/platform-express';
@@ -16,6 +18,7 @@ import { PrismaService } from '../src/database/prisma.service.js';
 import { Role } from '../src/generated/prisma/enums.js';
 import { CSRF, signedInAs, signedInCustomer } from './commerce-helpers.js';
 import { createApp } from './create-app.js';
+import { inbox } from './mail-helpers.js';
 import {
   createStudio,
   moveOrder,
@@ -99,16 +102,34 @@ describe('Order money, people and parts (e2e)', () => {
     };
     await me().post(`/orders/${o.id}/receive`, give).expect(400);
     expect((await money(o.id)).received).toBe('0.00');
-    // The same form sent twice counts once.
+    // The same form sent twice counts once: the first says what to print, the second nothing.
+    const answers: MoneyReceived[] = [];
     for (let i = 0; i < 2; i++)
+      answers.push(
+        (
+          await me()
+            .post(`/orders/${o.id}/receive`, {
+              ...give,
+              extraFor: 'DELIVERY',
+              extraLabel: 'Delivered by us',
+              emailInvoice: true,
+            })
+            .expect(200)
+        ).body as MoneyReceived,
+      );
+    // A receipt for the invoice's payment and one for the extra's.
+    expect(answers[0]!.receipts).toHaveLength(2);
+    expect(answers[0]!.invoiceId).toBeTruthy();
+    expect(answers[1]!.receipts).toEqual([]);
+    expect(answers[1]!.emailedTo).toBeNull();
+    const receipt = (
       await me()
-        .post(`/orders/${o.id}/receive`, {
-          ...give,
-          extraFor: 'DELIVERY',
-          extraLabel: 'Delivered by us',
-        })
-        .expect(204);
+        .get(`/documents/receipts/${answers[0]!.receipts[0]}`)
+        .expect(200)
+    ).body as Printable<PrintReceipt>;
+    expect(receipt.document.method).toBe('CASH');
     let m = await money(o.id);
+    expect(answers[0]!.emailedTo).toBe(m.customerEmail);
     expect(m).toMatchObject({
       received: (total + 10).toFixed(2),
       owed: '0.00',
@@ -118,6 +139,15 @@ describe('Order money, people and parts (e2e)', () => {
       { label: 'Delivered by us', amount: '10.00' },
     ]);
     expect(Number(m.bases.DELIVERY)).toBe(Number(o.deliveryFee) + 10);
+    // The customer got their invoice once (the second send recorded nothing), paid in full.
+    expect(m.customerEmail).toBeTruthy();
+    expect(m.paymentMethod).toBe('TRANSFER');
+    const sent = (await inbox(app, m.customerEmail!)).filter((e) =>
+      e.subject.startsWith('Paid in full: Invoice'),
+    );
+    expect(sent).toHaveLength(1);
+    expect(sent[0]!.text).toContain(`we received $${give.amount} in cash`);
+    expect(sent[0]!.text).toContain(`for order ${o.orderNumber}`);
 
     // Mira brought the customer: 6, paid in cash; someone else a percentage, owed.
     await me()
@@ -221,7 +251,7 @@ describe('Order money, people and parts (e2e)', () => {
         method: 'CASH',
         date: day,
       })
-      .expect(204);
+      .expect(200);
     // The rest forgiven: nothing owed, 10 really paid.
     await give((total - 15).toFixed(2)).expect(204);
     m = await money(o.id);

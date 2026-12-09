@@ -2,9 +2,10 @@ import {
   BadRequestException,
   ConflictException,
   Injectable,
+  Logger,
   NotFoundException,
 } from '@nestjs/common';
-import type { OrderMoney } from '@forgea/types';
+import type { MoneyReceived, OrderMoney } from '@forgea/types';
 import type {
   AddOrderCostDto,
   GiveDiscountDto,
@@ -21,11 +22,14 @@ import { studioToday } from '../common/studio-day.js';
 import { PrismaService } from '../database/prisma.service.js';
 import { Prisma } from '../generated/prisma/client.js';
 import {
+  InvoiceKind,
   OrderStatus,
   PartMovementKind,
   type ShareBase,
 } from '../generated/prisma/enums.js';
+import { PrintDocuments } from '../documents/print-documents.service.js';
 import { OrderProductionService } from '../insights/order-production.service.js';
+import { Notifications } from '../mail/notifications.service.js';
 import { PartsRepository } from '../parts/parts.repository.js';
 import { StoreSettingsService } from '../store-settings/store-settings.service.js';
 import { paidDay, payShare, toShare, withShare } from './people.service.js';
@@ -39,6 +43,8 @@ const D = (v: Prisma.Decimal | string | number) => new Prisma.Decimal(v);
  */
 @Injectable()
 export class OrderMoneyService {
+  private readonly logger = new Logger(OrderMoneyService.name);
+
   constructor(
     private readonly prisma: PrismaService,
     private readonly invoicing: Invoicing,
@@ -47,12 +53,15 @@ export class OrderMoneyService {
     private readonly production: OrderProductionService,
     private readonly parts: PartsRepository,
     private readonly store: StoreSettingsService,
+    private readonly documents: PrintDocuments,
+    private readonly notifications: Notifications,
   ) {}
 
   async forOrder(orderId: string, withMaking: boolean): Promise<OrderMoney> {
     const order = await this.prisma.order.findUnique({
       where: { id: orderId },
       include: {
+        user: { select: { email: true } },
         shares: { include: withShare, orderBy: { createdAt: 'asc' } },
         costs: {
           orderBy: { createdAt: 'asc' },
@@ -130,6 +139,8 @@ export class OrderMoneyService {
       orderId,
       orderNumber: order.orderNumber,
       cancelled: order.status === OrderStatus.CANCELLED,
+      paymentMethod: order.paymentMethod,
+      customerEmail: order.user.email,
       total: order.total.toFixed(2),
       extras: extras.map((e) => ({
         id: e.id,
@@ -180,12 +191,55 @@ export class OrderMoneyService {
     };
   }
 
-  receive(
+  /**
+   * What the customer paid, and what to print for it (a receipt per payment, the invoice);
+   * with `emailInvoice`, their invoice (this payment on it) is emailed to them once recorded:
+   * in the background, never failing the payment, and only once for a form sent twice.
+   */
+  async receive(
     orderId: string,
     dto: ReceiveMoneyDto,
     actorId: string,
-  ): Promise<void> {
-    return this.invoicing.receive(orderId, dto, actorId);
+  ): Promise<MoneyReceived> {
+    const receipts = await this.invoicing.receive(orderId, dto, actorId);
+    const invoice = (await this.invoicing.forOrder(orderId)).find(
+      (i) => i.invoiceKind === InvoiceKind.FINAL && !i.creditedBy,
+    );
+    const emailedTo =
+      receipts && dto.emailInvoice && invoice
+        ? await this.emailInvoice(invoice.id, dto).catch((error: unknown) => {
+            this.logger.warn(
+              `Invoice not emailed for order ${orderId}: ${String(error)}`,
+            );
+            return null;
+          })
+        : null;
+    return {
+      receipts: receipts ?? [],
+      invoiceId: invoice?.id ?? null,
+      emailedTo,
+    };
+  }
+
+  /** Emails the invoice as it prints now; where it went, or null (no address). */
+  private async emailInvoice(
+    invoiceId: string,
+    paid: Pick<ReceiveMoneyDto, 'amount' | 'method' | 'date'>,
+  ): Promise<string | null> {
+    const { document, store } = await this.documents.invoice(invoiceId);
+    const to = document.customer.email;
+    if (!to) return null;
+    this.notifications.send('invoicePaid', {
+      to,
+      invoice: document,
+      paid: {
+        amount: D(paid.amount).toFixed(2),
+        method: paid.method,
+        date: paid.date,
+      },
+      whatsappPhone: store.phone,
+    });
+    return to;
   }
 
   discount(

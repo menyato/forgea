@@ -548,7 +548,10 @@ export class Invoicing {
     return this.invoice(dto.invoiceId);
   }
 
-  /** One payment (or refund) in the caller's transaction, matched against what is open. */
+  /**
+   * One payment (or refund) in the caller's transaction, matched against what is open: its
+   * id, or null when the same form was already recorded.
+   */
   private async pay(
     tx: Prisma.TransactionClient,
     dto: RecordPaymentDto,
@@ -558,12 +561,12 @@ export class Invoicing {
       journalId: string;
       moneyAccountId: string;
     },
-  ): Promise<void> {
+  ): Promise<string | null> {
     // One payment per invoice at a time: two clicks (or the automatic cash payment and a
     // manual one) can never both match the same amount.
     await lock(tx, `invoice:${dto.invoiceId}`);
     // The same form sent twice (a double click, a retry) is one payment.
-    if (!(await claimRequestKey(tx, dto.requestKey, 'payment'))) return;
+    if (!(await claimRequestKey(tx, dto.requestKey, 'payment'))) return null;
     const invoice = await tx.journalEntry.findUnique({
       where: { id: dto.invoiceId },
       include: withLines,
@@ -619,18 +622,20 @@ export class Invoicing {
     } else {
       await this.match(invoice, payment.id, to.receivableAccountId, tx);
     }
+    return payment.id;
   }
 
   /**
    * Money received on an order, whatever it comes to: its open invoices are paid first, oldest
    * first, and anything above them is charged on top with an invoice of its own (a far
-   * delivery, a tip), paid at once. All of it, or none.
+   * delivery, a tip), paid at once. All of it, or none. The payments it made (one receipt each),
+   * or null: the same form was already recorded (its `requestKey`), so nothing was done.
    */
   async receive(
     orderId: string,
     dto: ReceiveMoneyDto,
     actorId: string,
-  ): Promise<void> {
+  ): Promise<string[] | null> {
     const date = new Date(dto.date);
     if (Number.isNaN(date.getTime()) || date > today())
       throw new BadRequestException('A payment cannot be dated in the future');
@@ -648,9 +653,9 @@ export class Invoicing {
       journalId: journal.id,
       moneyAccountId: journal.defaultAccountId,
     };
-    await this.prisma.$transaction(async (tx) => {
+    return this.prisma.$transaction(async (tx) => {
       await lock(tx, `order:${orderId}`);
-      if (!(await claimRequestKey(tx, dto.requestKey, 'receive'))) return;
+      if (!(await claimRequestKey(tx, dto.requestKey, 'receive'))) return null;
       const invoices = (
         await tx.journalEntry.findMany({
           where: { orderId, type: EntryType.INVOICE, state: 'POSTED' },
@@ -667,8 +672,10 @@ export class Invoicing {
           'Post the invoice of the order first, then record what they paid',
         );
       let left = D(dto.amount);
-      const payment = (invoiceId: string, amount: Prisma.Decimal) =>
-        this.pay(
+      const made: string[] = [];
+      const payment = async (invoiceId: string, amount: Prisma.Decimal) => {
+        // No key of its own: always recorded.
+        const id = await this.pay(
           tx,
           {
             invoiceId,
@@ -679,13 +686,15 @@ export class Invoicing {
           actorId,
           to,
         );
+        if (id) made.push(id);
+      };
       for (const i of invoices) {
         const amount = Prisma.Decimal.min(left, i.residual);
         if (amount.lte(0)) continue;
         await payment(i.id, amount);
         left = left.minus(amount);
       }
-      if (left.lte(0)) return;
+      if (left.lte(0)) return made;
       if (!dto.extraFor)
         throw new BadRequestException(
           `That is ${left.toFixed(2)} more than they owe: say what the extra is for`,
@@ -736,6 +745,7 @@ export class Invoicing {
         tx,
       );
       await payment(extra.id, left);
+      return made;
     });
   }
 

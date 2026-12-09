@@ -187,6 +187,11 @@ export class ReceiveMoneyDto {
   @IsString()
   @MaxLength(80)
   extraLabel?: string;
+
+  /** Email the customer their invoice, with this payment on it, once it is recorded. */
+  @IsOptional()
+  @IsBoolean()
+  emailInvoice?: boolean;
 }
 
 /** An amount taken off a posted invoice: a discount, or the rest forgiven. */

@@ -12,5 +12,7 @@ import { PrintDocuments } from './print-documents.service.js';
   imports: [DatabaseModule, AccountingModule, StoreSettingsModule],
   controllers: [DocumentsController],
   providers: [DocumentsRepository, DocumentSettingsService, PrintDocuments],
+  // Order money emails an invoice as it prints.
+  exports: [PrintDocuments],
 })
 export class DocumentsModule {}

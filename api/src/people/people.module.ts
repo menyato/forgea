@@ -1,7 +1,9 @@
 import { Module } from '@nestjs/common';
 import { AccountingModule } from '../accounting/accounting.module.js';
 import { DatabaseModule } from '../database/database.module.js';
+import { DocumentsModule } from '../documents/documents.module.js';
 import { InsightsModule } from '../insights/insights.module.js';
+import { MailModule } from '../mail/mail.module.js';
 import { PartsModule } from '../parts/parts.module.js';
 import { StoreSettingsModule } from '../store-settings/store-settings.module.js';
 import { OrderMoneyController } from './order-money.controller.js';
@@ -14,7 +16,9 @@ import { PeopleService } from './people.service.js';
   imports: [
     DatabaseModule,
     AccountingModule,
+    DocumentsModule,
     InsightsModule,
+    MailModule,
     PartsModule,
     StoreSettingsModule,
   ],

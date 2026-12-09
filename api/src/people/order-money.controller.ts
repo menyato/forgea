@@ -8,7 +8,7 @@ import {
   ParseUUIDPipe,
   Post,
 } from '@nestjs/common';
-import type { OrderMoney, Permission } from '@forgea/types';
+import type { MoneyReceived, OrderMoney, Permission } from '@forgea/types';
 import {
   AddOrderCostDto,
   GiveDiscountDto,
@@ -45,13 +45,13 @@ export class OrderMoneyController {
     targetType: 'Order',
     targetParam: 'orderId',
   })
-  @HttpCode(204)
+  @HttpCode(200)
   @Post('receive')
   receive(
     @Param('orderId', ParseUUIDPipe) orderId: string,
     @Body() dto: ReceiveMoneyDto,
     @CurrentUser() user: AuthenticatedUser,
-  ): Promise<void> {
+  ): Promise<MoneyReceived> {
     return this.money.receive(orderId, dto, user.id);
   }
 

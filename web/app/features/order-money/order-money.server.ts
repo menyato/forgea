@@ -1,4 +1,4 @@
-import type { OrderMoney } from '@forgea/types';
+import type { MoneyReceived, OrderMoney } from '@forgea/types';
 import {
   AddOrderCostDto,
   GiveDiscountDto,
@@ -45,8 +45,10 @@ export async function orderMoneyAction(
     date: text(form, 'date'),
     paidFrom: text(form, 'paidFrom'),
   };
-  if (intent === 'money-receive')
-    return save(
+  if (intent === 'money-receive') {
+    // What was recorded comes back, so the panel can offer its receipts and invoice to print.
+    let received: MoneyReceived | undefined;
+    const result = await save(
       ReceiveMoneyDto,
       {
         requestKey,
@@ -55,9 +57,16 @@ export async function orderMoneyAction(
         date: text(form, 'date'),
         extraFor: text(form, 'extraFor'),
         extraLabel: text(form, 'extraLabel'),
+        emailInvoice: checked(form, 'emailInvoice'),
       },
-      (dto) => api.post(`${path}/receive`, dto),
+      async (dto) => {
+        const r = await api.post<MoneyReceived>(`${path}/receive`, dto);
+        if (r.ok) received = r.data;
+        return r;
+      },
     );
+    return received ? { ok: true as const, received } : result;
+  }
   if (intent === 'money-discount')
     return save(
       GiveDiscountDto,

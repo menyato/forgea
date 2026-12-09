@@ -13,6 +13,7 @@ import {
   type OrderStatus,
   PAYMENT_METHOD_LABELS,
   type PaymentMethod,
+  type PrintInvoice,
 } from '@forgea/types';
 import type { EnvironmentVariables } from '../config/environment.js';
 import type { Email } from './mailer.js';
@@ -182,9 +183,6 @@ export class MailTemplates {
       );
     const paragraphs = (text: string) => text.split(/\n{2,}/);
     const url = `${this.site}/q/${encodeURIComponent(q.token)}`;
-    const c = tokens.color.light;
-    const cell = `padding:10px 8px;border-bottom:1px solid ${c.border};vertical-align:top`;
-    const head = `padding:8px;border-bottom:2px solid ${c.text};font-size:12px;text-transform:uppercase;letter-spacing:0.04em;color:${c.textMuted};text-align:left`;
 
     const text = [
       ...paragraphs(words('intro')),
@@ -201,61 +199,139 @@ export class MailTemplates {
       'Forgea — design and 3D printing, made in Lebanon',
     ].join('\n\n');
 
-    const rows = q.lines
-      .map(
-        (l) => `<tr>
-<td style="${cell}"><strong>${escape(l.description)}</strong>${
-          l.size
-            ? `<br><span style="font-size:13px;color:${c.textMuted}">Size ${escape(formatSizeCm(l.size))} <span style="font-size:11px">(width × depth × height)</span></span>`
-            : ''
-        }</td>
-<td style="${cell};text-align:center">${l.quantity}</td>
-<td style="${cell};text-align:right;white-space:nowrap">$${escape(l.unitPrice)}${
-          Number(l.discountPercent) > 0
-            ? `<br><span style="font-size:12px;color:${c.textMuted}">less ${escape(l.discountPercent)}%</span>`
-            : ''
-        }</td>
-<td style="${cell};text-align:right;white-space:nowrap;font-weight:600">$${escape(l.lineTotal)}</td>
-</tr>`,
-      )
-      .join('\n');
-    const para = (p: string) =>
-      `<p style="margin:0 0 14px;line-height:1.6">${escape(p).replace(/\n/g, '<br>')}</p>`;
-
-    const html = `<!doctype html><html><body style="margin:0;background:${c.background};font-family:system-ui,-apple-system,'Segoe UI',sans-serif;color:${c.text}">
-<table role="presentation" width="100%" cellpadding="0" cellspacing="0"><tr><td align="center" style="padding:32px 12px">
-<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:640px;background:${c.surface};border:1px solid ${c.border};border-radius:10px;overflow:hidden">
-<tr><td style="background:${c.text};padding:22px 28px">
-<table role="presentation" width="100%"><tr>
-<td style="font-size:24px;font-weight:800;letter-spacing:-0.02em;color:${c.background}">Forgea</td>
-<td align="right" style="font-size:13px;color:${c.background}">Quotation<br><strong style="font-size:16px">${escape(q.number)}</strong></td>
-</tr></table></td></tr>
-<tr><td style="padding:28px">
-${paragraphs(words('intro')).map(para).join('\n')}
-<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin:22px 0 8px;border-collapse:collapse;font-size:14px">
-<tr><th style="${head}">Item</th><th style="${head};text-align:center">Qty</th><th style="${head};text-align:right">Unit</th><th style="${head};text-align:right">Amount</th></tr>
-${rows}
-</table>
-<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin:0 0 20px">
-<tr><td></td><td align="right" style="padding:14px 8px 0">
-<table role="presentation" cellpadding="0" cellspacing="0" style="background:${c.background};border-radius:8px">
-<tr><td style="padding:12px 18px;font-size:13px;color:${c.textMuted}">Total (USD, taxes included)${q.delivery ? '<br>delivery included' : ''}</td>
-<td style="padding:12px 18px;font-size:22px;font-weight:800;white-space:nowrap">$${escape(q.total)}</td></tr>
-</table></td></tr></table>
-<p style="margin:0 0 18px;font-size:13px;color:${c.textMuted}">Valid until <strong style="color:${c.text}">${escape(until)}</strong>.</p>
-${q.note ? `<div style="margin:0 0 20px;padding:14px 16px;border-left:3px solid ${c.accent};background:${c.background};line-height:1.55">${escape(q.note).replace(/\n/g, '<br>')}</div>` : ''}
-<p style="margin:8px 0 26px"><a href="${escape(url)}" style="display:inline-block;background:${c.accent};color:${c.onAccent};padding:14px 24px;border-radius:6px;text-decoration:none;font-weight:700">See and accept the quotation</a></p>
-${paragraphs(words('closing')).map(para).join('\n')}
-</td></tr>
-<tr><td style="padding:16px 28px;border-top:1px solid ${c.border};font-size:12px;color:${c.textMuted}">
-Forgea — design and 3D printing, made in Lebanon · WhatsApp ${escape(q.whatsappPhone)}
-</td></tr>
-</table></td></tr></table></body></html>`;
+    const html = documentPage({
+      title: 'Quotation',
+      number: q.number,
+      whatsappPhone: q.whatsappPhone,
+      body: [
+        ...paragraphs(words('intro')).map(para),
+        lineTable(
+          q.lines.map((l) => ({
+            name: l.description,
+            note: l.size
+              ? `Size ${formatSizeCm(l.size)} (width × depth × height)`
+              : null,
+            quantity: l.quantity,
+            unitPrice: l.unitPrice,
+            unitNote:
+              Number(l.discountPercent) > 0
+                ? `less ${l.discountPercent}%`
+                : null,
+            total: l.lineTotal,
+          })),
+        ),
+        totalsBox([
+          {
+            label: 'Total (USD, taxes included)',
+            note: q.delivery ? 'delivery included' : null,
+            amount: q.total,
+            big: true,
+          },
+        ]),
+        `<p style="margin:0 0 18px;font-size:13px;color:${c.textMuted}">Valid until <strong style="color:${c.text}">${escape(until)}</strong>.</p>`,
+        q.note ? noteBlock(q.note) : '',
+        button('See and accept the quotation', url),
+        ...paragraphs(words('closing')).map(para),
+      ],
+    });
     return {
       to: q.to,
       subject: words('subject'),
       text,
       html,
+    };
+  }
+
+  /**
+   * Money received, with the invoice it went to, laid out like the quotation: what they paid
+   * and how, every line, what the invoice comes to, and what is still owed (or paid in full).
+   * The invoice's figures are the printed invoice's (`PrintDocuments.invoice`).
+   */
+  invoicePaid(o: {
+    to: string;
+    invoice: PrintInvoice;
+    paid: { amount: string; method: 'CASH' | 'BANK'; date: string };
+    whatsappPhone: string;
+  }): Email {
+    const i = o.invoice;
+    const how = o.paid.method === 'CASH' ? 'in cash' : 'by money transfer';
+    const on = new Date(`${o.paid.date}T12:00:00Z`).toLocaleDateString(
+      'en-GB',
+      { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC' },
+    );
+    const settled = Number(i.balance) <= 0;
+    const thanks = [
+      `Dear ${i.customer.name},`,
+      `Thank you: we received $${o.paid.amount} ${how} on ${on}${i.orderNumber ? ` for order ${i.orderNumber}` : ''}.`,
+      settled
+        ? 'Your invoice is paid in full. Here it is for your records.'
+        : `Here is your invoice: $${i.balance} is still to pay.`,
+    ];
+    const rows: DocumentLine[] = [
+      ...i.lines.map((l) => ({
+        name: l.name,
+        note: [...l.details, ...l.includes].join(' · ') || null,
+        quantity: l.quantity,
+        unitPrice: l.unitPrice,
+        unitNote: null,
+        total: l.total,
+      })),
+      ...i.charges.map((ch) => ({
+        name: ch.label,
+        note: null,
+        quantity: null,
+        unitPrice: null,
+        unitNote: null,
+        total: ch.amount,
+      })),
+    ];
+    const totals: TotalRow[] = [
+      ...(i.deposit
+        ? [
+            {
+              label: `Deposit (${i.deposit.number})`,
+              amount: `−${i.deposit.amount}`,
+            },
+          ]
+        : []),
+      ...(Number(i.discount) > 0
+        ? [{ label: 'Discount', amount: `−${i.discount}` }]
+        : []),
+      { label: 'Total (USD, taxes included)', amount: i.total },
+      { label: 'Paid', amount: i.paid },
+      settled
+        ? { label: 'Paid in full', amount: '0.00', big: true }
+        : { label: 'Still to pay', amount: i.balance, big: true },
+    ];
+    const title = i.number ? `Invoice ${i.number}` : 'Invoice';
+    const text = [
+      ...thanks,
+      `${title}, ${i.date}`,
+      ...rows.map(
+        (r) =>
+          `- ${r.name}${r.quantity === null ? '' : `: ${r.quantity} × $${r.unitPrice}`} = $${r.total}`,
+      ),
+      ...totals.map((t) => `${t.label}: $${t.amount}`),
+      `WhatsApp: ${o.whatsappPhone}`,
+      'Forgea — design and 3D printing, made in Lebanon',
+    ].join('\n\n');
+    return {
+      to: o.to,
+      subject: settled
+        ? `Paid in full: ${title}`
+        : `Payment received: ${title}`,
+      text,
+      html: documentPage({
+        title: 'Invoice',
+        number: i.number ?? i.orderNumber ?? '',
+        whatsappPhone: o.whatsappPhone,
+        body: [
+          ...thanks.map(para),
+          lineTable(rows),
+          totalsBox(totals),
+          button('Follow your order', `${this.site}/orders`),
+        ],
+      }),
     };
   }
 
@@ -307,7 +383,6 @@ Forgea — design and 3D printing, made in Lebanon · WhatsApp ${escape(q.whatsa
   }
 
   private email(to: string, subject: string, body: Body): Email {
-    const c = tokens.color.light;
     const text = [
       ...body.paragraphs,
       ...(body.action ? [`${body.action.label}: ${body.action.url}`] : []),
@@ -330,4 +405,101 @@ ${
 </td></tr></table></body></html>`;
     return { to, subject, text, html };
   }
+}
+
+/* The document emails (a quotation, an invoice): one layout, the brand's light colours. */
+
+const c = tokens.color.light;
+const cell = `padding:10px 8px;border-bottom:1px solid ${c.border};vertical-align:top`;
+const head = `padding:8px;border-bottom:2px solid ${c.text};font-size:12px;text-transform:uppercase;letter-spacing:0.04em;color:${c.textMuted};text-align:left`;
+
+const para = (p: string) =>
+  `<p style="margin:0 0 14px;line-height:1.6">${escape(p).replace(/\n/g, '<br>')}</p>`;
+
+const button = (label: string, url: string) =>
+  `<p style="margin:8px 0 26px"><a href="${escape(url)}" style="display:inline-block;background:${c.accent};color:${c.onAccent};padding:14px 24px;border-radius:6px;text-decoration:none;font-weight:700">${escape(label)}</a></p>`;
+
+const noteBlock = (note: string) =>
+  `<div style="margin:0 0 20px;padding:14px 16px;border-left:3px solid ${c.accent};background:${c.background};line-height:1.55">${escape(note).replace(/\n/g, '<br>')}</div>`;
+
+/** One line of a document; no quantity: a charge (delivery, rush), its amount only. */
+interface DocumentLine {
+  name: string;
+  note: string | null;
+  quantity: number | null;
+  unitPrice: string | null;
+  unitNote: string | null;
+  total: string;
+}
+
+const small = (text: string | null, size = 13) =>
+  text
+    ? `<br><span style="font-size:${size}px;color:${c.textMuted}">${escape(text)}</span>`
+    : '';
+
+function lineTable(lines: DocumentLine[]): string {
+  const rows = lines
+    .map(
+      (l) => `<tr>
+<td style="${cell}"><strong>${escape(l.name)}</strong>${small(l.note)}</td>
+<td style="${cell};text-align:center">${l.quantity ?? ''}</td>
+<td style="${cell};text-align:right;white-space:nowrap">${l.unitPrice === null ? '' : `$${escape(l.unitPrice)}`}${small(l.unitNote, 12)}</td>
+<td style="${cell};text-align:right;white-space:nowrap;font-weight:600">$${escape(l.total)}</td>
+</tr>`,
+    )
+    .join('\n');
+  return `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin:22px 0 8px;border-collapse:collapse;font-size:14px">
+<tr><th style="${head}">Item</th><th style="${head};text-align:center">Qty</th><th style="${head};text-align:right">Unit</th><th style="${head};text-align:right">Amount</th></tr>
+${rows}
+</table>`;
+}
+
+interface TotalRow {
+  label: string;
+  note?: string | null;
+  /** Already signed ("−5.00" for what is taken off). */
+  amount: string;
+  /** The figure that matters most: large. */
+  big?: boolean;
+}
+
+function totalsBox(rows: TotalRow[]): string {
+  const row = (t: TotalRow) => {
+    const pad = t.big ? '12px' : '6px';
+    const size = t.big
+      ? 'font-size:22px;font-weight:800'
+      : 'font-size:15px;font-weight:600';
+    return `<tr><td style="padding:${pad} 18px;font-size:13px;color:${c.textMuted}">${escape(t.label)}${t.note ? `<br>${escape(t.note)}` : ''}</td>
+<td style="padding:${pad} 18px;${size};text-align:right;white-space:nowrap">$${escape(t.amount)}</td></tr>`;
+  };
+  return `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin:0 0 20px">
+<tr><td></td><td align="right" style="padding:14px 8px 0">
+<table role="presentation" cellpadding="0" cellspacing="0" style="background:${c.background};border-radius:8px">
+${rows.map(row).join('\n')}
+</table></td></tr></table>`;
+}
+
+/** The page around a document: Forgea and its name and number on top, WhatsApp below. */
+function documentPage(d: {
+  title: string;
+  number: string;
+  whatsappPhone: string;
+  /** HTML blocks, already escaped. */
+  body: string[];
+}): string {
+  return `<!doctype html><html><body style="margin:0;background:${c.background};font-family:system-ui,-apple-system,'Segoe UI',sans-serif;color:${c.text}">
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0"><tr><td align="center" style="padding:32px 12px">
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:640px;background:${c.surface};border:1px solid ${c.border};border-radius:10px;overflow:hidden">
+<tr><td style="background:${c.text};padding:22px 28px">
+<table role="presentation" width="100%"><tr>
+<td style="font-size:24px;font-weight:800;letter-spacing:-0.02em;color:${c.background}">Forgea</td>
+<td align="right" style="font-size:13px;color:${c.background}">${escape(d.title)}<br><strong style="font-size:16px">${escape(d.number)}</strong></td>
+</tr></table></td></tr>
+<tr><td style="padding:28px">
+${d.body.filter(Boolean).join('\n')}
+</td></tr>
+<tr><td style="padding:16px 28px;border-top:1px solid ${c.border};font-size:12px;color:${c.textMuted}">
+Forgea — design and 3D printing, made in Lebanon · WhatsApp ${escape(d.whatsappPhone)}
+</td></tr>
+</table></td></tr></table></body></html>`;
 }

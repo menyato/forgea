@@ -156,6 +156,68 @@ describe('MailTemplates', () => {
     expect(email.html).not.toContain('Nour <b>');
     expect(email.html).toContain('Size 30 × 12.5 × 18 cm');
   });
+
+  it('sends the invoice with the payment on it, and says what is still to pay', () => {
+    const invoice = {
+      type: 'FINAL' as const,
+      number: 'INV/2026/0007',
+      date: '2026-12-09',
+      dueDate: null,
+      orderNumber: 'FG-7',
+      credits: null,
+      paymentMethod: null,
+      customer: {
+        name: 'Rami <i>',
+        email: 'r@example.com',
+        phone: null,
+        address: null,
+      },
+      lines: [
+        {
+          name: 'Goniometer',
+          details: ['Silver'],
+          includes: [],
+          quantity: 2,
+          unitPrice: '40.00',
+          total: '80.00',
+        },
+      ],
+      extras: [],
+      charges: [{ label: 'Delivery', amount: '4.00' }],
+      deposit: null,
+      taxes: [],
+      total: '84.00',
+      discount: '0.00',
+      paid: '50.00',
+      balance: '34.00',
+      currency: null,
+    };
+    const part = templates.invoicePaid({
+      to: 'r@example.com',
+      invoice,
+      paid: { amount: '50.00', method: 'BANK', date: '2026-12-09' },
+      whatsappPhone: '+961 70 000 000',
+    });
+    expect(part.subject).toBe('Payment received: Invoice INV/2026/0007');
+    expect(part.text).toContain(
+      'we received $50.00 by money transfer on 9 December 2026 for order FG-7',
+    );
+    expect(part.text).toContain('- Goniometer: 2 × $40.00 = $80.00');
+    expect(part.text).toContain('- Delivery = $4.00');
+    expect(part.text).toContain('Still to pay: $34.00');
+    expect(part.html).toContain('Rami &lt;i&gt;');
+    expect(part.html).not.toContain('Rami <i>');
+
+    const full = templates.invoicePaid({
+      to: 'r@example.com',
+      invoice: { ...invoice, paid: '84.00', balance: '0.00' },
+      paid: { amount: '34.00', method: 'CASH', date: '2026-12-09' },
+      whatsappPhone: '+961 70 000 000',
+    });
+    expect(full.subject).toBe('Paid in full: Invoice INV/2026/0007');
+    expect(full.text).toContain('$34.00 in cash');
+    expect(full.text).toContain('paid in full');
+  });
 });
 
 describe('Notifications', () => {
