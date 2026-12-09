@@ -8,7 +8,7 @@ import {
   ShareReason,
   type ShareView,
 } from '@forgea/types';
-import { type ReactNode, useEffect, useState } from 'react';
+import { type ReactNode, useEffect, useRef, useState } from 'react';
 import { Link, useFetcher } from 'react-router';
 import { Money } from '~/components/money';
 import { Button, buttonClass } from '~/components/ui/button';
@@ -42,8 +42,18 @@ export function MoneyPanel(props: {
   /** The page's one-time key: a form sent twice counts once. */
   requestKey: string;
 }) {
-  // What was just received outlives the save; the steps start afresh with each new key.
+  // The steps start afresh with each new key, which comes with the save's own refresh, so
+  // the receive form is gone before it could say what it recorded: its answer is read here,
+  // through its fetcher's key. An answer already there when the page opened is an old one.
+  const fetcher = useFetcher<StepResult>({ key: receiveKey(props.money) });
+  const old = useRef(fetcher.data);
   const [received, setReceived] = useState<MoneyReceived | null>(null);
+  useEffect(() => {
+    const answer = fetcher.data;
+    if (fetcher.state !== 'idle' || !answer || answer === old.current) return;
+    old.current = answer;
+    if ('received' in answer) setReceived(answer.received);
+  }, [fetcher.state, fetcher.data]);
   return (
     <MoneySteps
       key={props.requestKey}
@@ -53,6 +63,8 @@ export function MoneyPanel(props: {
     />
   );
 }
+
+const receiveKey = (m: OrderMoney) => `money-receive:${m.orderId}`;
 
 function MoneySteps({
   money: m,
@@ -83,11 +95,8 @@ function MoneySteps({
     { key: 'cost', label: 'Add a cost', show: manage },
     { key: 'share', label: 'Give a share', show: manage },
   ];
-  // A saved form closes: what it did is in the sum; money received offers its papers.
-  const done = (result: StepResult) => {
-    setOpen(null);
-    if ('received' in result) setReceived(result.received);
-  };
+  // A saved form closes: what it did is in the sum.
+  const done = () => setOpen(null);
   return (
     <Panel title="Money and shares" anchor="order-money">
       <dl className="grid grid-cols-[minmax(0,1fr)_auto] gap-x-4 gap-y-2 text-sm">
@@ -350,7 +359,7 @@ function ShareRow({
 interface FormProps {
   money: OrderMoney;
   requestKey: string;
-  done: (result: StepResult) => void;
+  done: () => void;
 }
 
 /** A step's form: one intent, the one-time key, and closed once saved. */
@@ -358,20 +367,23 @@ function StepForm({
   intent,
   requestKey,
   done,
+  fetcherKey,
   submit,
   children,
 }: {
   intent: string;
   requestKey: string;
-  done: (result: StepResult) => void;
+  done: () => void;
+  /** Lets the panel read the answer once this form is gone. */
+  fetcherKey?: string;
   submit: string;
   children: (errors: Partial<Record<string, string>>) => ReactNode;
 }) {
-  const fetcher = useFetcher<StepResult>();
+  const fetcher = useFetcher<StepResult>({ key: fetcherKey });
   const ok = fetcher.state === 'idle' && fetcher.data?.ok === true;
   useEffect(() => {
-    if (ok && fetcher.data) done(fetcher.data);
-  }, [ok, done, fetcher.data]);
+    if (ok) done();
+  }, [ok, done]);
   return (
     <fetcher.Form
       method="post"
@@ -409,6 +421,7 @@ function ReceiveForm({ money: m, requestKey, done }: FormProps) {
     <StepForm
       intent="money-receive"
       requestKey={requestKey}
+      fetcherKey={receiveKey(m)}
       done={done}
       submit="Record it"
     >
