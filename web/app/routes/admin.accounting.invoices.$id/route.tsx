@@ -201,7 +201,7 @@ export default function InvoicePage({ loaderData }: Route.ComponentProps) {
         </Panel>
         {i.state === 'DRAFT' && <DraftActions invoice={i} />}
         {money && i.state === 'POSTED' && (
-          <MoneyPanel key={requestKey} money={money} requestKey={requestKey} />
+          <MoneyPanel money={money} requestKey={requestKey} />
         )}
         {payments.length > 0 && (
           <Panel title="Receipts" className="lg:col-span-2">

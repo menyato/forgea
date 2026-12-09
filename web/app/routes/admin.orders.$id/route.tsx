@@ -674,7 +674,6 @@ export default function OrderPage({ loaderData }: Route.ComponentProps) {
           )}
           {loaderData.money && (
             <MoneyPanel
-              key={loaderData.requestKey}
               money={loaderData.money}
               requestKey={loaderData.requestKey}
             />

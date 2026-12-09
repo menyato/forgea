@@ -37,17 +37,36 @@ type StepResult =
  * Everything that came in and went out of one order, as one sum: what the customer paid, what
  * it cost, who got what, and what is left for Forgea. Each step is one short form.
  */
-export function MoneyPanel({
-  money: m,
-  requestKey,
-}: {
+export function MoneyPanel(props: {
   money: OrderMoney;
   /** The page's one-time key: a form sent twice counts once. */
   requestKey: string;
 }) {
+  // What was just received outlives the save; the steps start afresh with each new key.
+  const [received, setReceived] = useState<MoneyReceived | null>(null);
+  return (
+    <MoneySteps
+      key={props.requestKey}
+      {...props}
+      received={received}
+      setReceived={setReceived}
+    />
+  );
+}
+
+function MoneySteps({
+  money: m,
+  requestKey,
+  received,
+  setReceived,
+}: {
+  money: OrderMoney;
+  requestKey: string;
+  received: MoneyReceived | null;
+  setReceived: (received: MoneyReceived | null) => void;
+}) {
   const can = useCan();
   const [open, setOpen] = useState<Open>(null);
-  const [received, setReceived] = useState<MoneyReceived | null>(null);
   const manage = can('people.manage') && !m.cancelled;
   const receive = can('payments.record') && m.invoiced && !m.cancelled;
   const toggle = (what: Open) => {
