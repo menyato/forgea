@@ -344,6 +344,11 @@ export class StudioPrintDto {
   @IsBoolean()
   toShelf?: boolean;
 
+  /** A test print (a fit, a colour, a setting): it goes to the board's Tests, never for sale. */
+  @IsOptional()
+  @IsBoolean()
+  test?: boolean;
+
   /** Still on the printer: it waits on the board, its filament taken when it is done. */
   @IsOptional()
   @IsBoolean()

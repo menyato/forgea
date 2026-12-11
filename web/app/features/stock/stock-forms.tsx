@@ -307,6 +307,7 @@ export function StudioPrintForm({
   const [quantity, setQuantity] = useState('1');
   const [progress, setProgress] = useState(50);
   const [note, setNote] = useState('');
+  const [test, setTest] = useState(false);
   if (printables.length === 0) {
     return (
       <p className="text-sm text-text-muted">
@@ -447,13 +448,22 @@ export function StudioPrintForm({
         />
       </div>
       {!failed && !shelf && (
-        <div className="sm:col-span-2 lg:col-span-3">
+        <div className="grid gap-3 sm:col-span-2 lg:col-span-3">
           <CheckboxField
-            label="Keep them on the shelf to sell"
-            name="toShelf"
-            defaultChecked
-            hint="They go to the ready pieces at what they cost to make; untick for tests and samples"
+            label="A test print"
+            name="test"
+            checked={test}
+            onChange={(e) => setTest(e.currentTarget.checked)}
+            hint="Printed to try a fit, a colour or a setting: it goes to Tests on the Where it is board, never on the shelf"
           />
+          {!test && (
+            <CheckboxField
+              label="Keep them on the shelf to sell"
+              name="toShelf"
+              defaultChecked
+              hint="They go to the ready pieces at what they cost to make; untick for samples and gifts"
+            />
+          )}
         </div>
       )}
       {!failed && (
@@ -486,6 +496,7 @@ export function StudioPrintForm({
             {product.sizes.length > 1 &&
               ' (in its first size; others are worked out when saved)'}
             {failed && ' · counted as lost'}
+            {test && ' · a test print'}
           </>
         ) : (
           'Choose the product and how many.'

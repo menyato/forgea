@@ -266,6 +266,9 @@ if they choose it, is paid as usual.
   colour must print from a filament on your shelf: one with no reel is refused (link it with
   **Printed from** on the product, or add the filament), never added by the site. Tick
   **Keep them on the shelf to sell** and they land in **Ready pieces** at what they cost.
+  Tick **A test print** for a print made to try something (a fit, a colour, a setting): it goes
+  to **Tests** on Where it is, apart from what you sell, and never on the shelf. A test still
+  on the printer goes there when you mark it done.
   The same from Ready pieces → **Printed to sell**: the product shows with its model and the
   colours it starts in; choose each part's colour and the filament comes off those reels.
   Pieces made before (or elsewhere): Ready pieces → **Add pieces by hand** (no filament taken),
@@ -290,9 +293,10 @@ if they choose it, is paid as usual.
   **Failed** (how far it got) counts it as lost.
 
 **Where it is** (Orders → Where it is) shows everything printed, as cards in columns:
-Printing, In the lab, In the shop, With someone, Given, Sold, Failed. Studio prints, failed
+Printing, In the lab, In the shop, With someone, Given, Sold, Tests, Failed. Studio prints, failed
 prints and every order line whose print run is done arrive by themselves (a paid order's
-pieces as _Sold_ to its customer). Drag a card to move it; _With someone_, _Given_ and _Sold_
+pieces as _Sold_ to its customer). Drag a card to move it; a piece printed whole that came out
+wrong goes to _Failed_, one that was only a try to _Tests_ (filter **Tests** to see them all); _With someone_, _Given_ and _Sold_
 open its page to say who, by name and, when they have one, their account (a customer, or the
 photographer or designer of the team): then the piece shows on their page too. The page also
 corrects its name, how many, the note (e.g. "1 black and white, 1 white and light brown") and

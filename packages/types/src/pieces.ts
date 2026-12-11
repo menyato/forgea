@@ -9,6 +9,7 @@ export const PIECE_STAGES = [
   PieceStage.WITH_SOMEONE,
   PieceStage.GIVEN,
   PieceStage.SOLD,
+  PieceStage.TEST,
   PieceStage.FAILED,
 ] as const;
 
@@ -19,6 +20,7 @@ export const PIECE_STAGE_LABELS: Record<PieceStage, string> = {
   WITH_SOMEONE: 'With someone',
   GIVEN: 'Given',
   SOLD: 'Sold',
+  TEST: 'Tests',
   FAILED: 'Failed',
 };
 

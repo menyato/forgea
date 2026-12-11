@@ -475,11 +475,17 @@ export class StockService {
       { colour: colour?.label ?? e.colour, gramsPerUnit: e.gramsPerUnit },
     ];
     const total = parts.reduce((n, p) => n + Number(p.gramsPerUnit), 0);
+    if (dto.test && dto.toShelf)
+      throw new BadRequestException(
+        "A test print isn't for sale: untick one of them",
+      );
     const note =
       dto.note ||
       (failed && dto.progressPercent !== undefined
         ? `Failed at ${dto.progressPercent}%`
-        : null);
+        : dto.test
+          ? 'Test print'
+          : null);
     // Only from filaments on the shelf: a colour no reel prints is linked first ("Printed
     // from" on the product), never added as a new filament by the print.
     const missing = await this.stock.notOnShelf(
@@ -561,11 +567,14 @@ export class StockService {
       ];
     });
     let pieceId: string | null = started?.id ?? null;
+    // A test goes to the board's Tests (a failed one is still a failure).
     const stage = failed
       ? PieceStage.FAILED
-      : dto.toShelf
-        ? PieceStage.IN_SHOP
-        : PieceStage.IN_LAB;
+      : dto.test
+        ? PieceStage.TEST
+        : dto.toShelf
+          ? PieceStage.IN_SHOP
+          : PieceStage.IN_LAB;
     await this.stock.transaction(async (tx) => {
       if (
         !started &&

@@ -134,6 +134,36 @@ describe('Where it is: pieces, extra costs, the shelf, test orders (e2e)', () =>
     ).toBe(1);
   });
 
+  it("a test print goes to the board's Tests, with its filament; never on the shelf", async () => {
+    const before = await redOnShelf();
+    const { body } = await studioPrint({ test: true }).expect(200);
+    expect(await redOnShelf()).toBe(before - 100);
+    const piece = (
+      await as(admin.cookie).get(`/pieces/${body.pieceId}`).expect(200)
+    ).body as PieceDetail;
+    expect(piece).toMatchObject({ stage: 'TEST', note: 'Test print' });
+    expect((await mine('&stages=TEST')).map((p) => p.id)).toContain(piece.id);
+    // A test isn't for sale.
+    await studioPrint({ test: true, toShelf: true }).expect(400);
+    // Still on the printer, it goes to Tests when it is done.
+    const started = (
+      await studioPrint({ test: true, printing: true }).expect(200)
+    ).body as { pieceId: string };
+    const waiting = (
+      await as(admin.cookie).get(`/pieces/${started.pieceId}`).expect(200)
+    ).body as PieceDetail;
+    expect(waiting.stage).toBe('PRINTING');
+    await as(staff.cookie)
+      .post(`/pieces/${started.pieceId}/finish`, {})
+      .expect(201);
+    expect(
+      (
+        (await as(admin.cookie).get(`/pieces/${started.pieceId}`).expect(200))
+          .body as PieceDetail
+      ).stage,
+    ).toBe('TEST');
+  });
+
   it('a print still on the printer waits on the board; its filament comes off when it is done', async () => {
     const before = await redOnShelf();
     const { body } = await studioPrint({

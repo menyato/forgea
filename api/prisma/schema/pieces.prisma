@@ -9,6 +9,8 @@ enum PieceStage {
   WITH_SOMEONE
   GIVEN
   SOLD
+  /// A test print: made to try something (a fit, a colour, a setting), never for sale.
+  TEST
   /// Came out wrong (its filament counted as lost).
   FAILED
 }
