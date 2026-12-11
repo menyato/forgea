@@ -11,12 +11,19 @@ export function adjustmentsOf(dto: RequestPriceDto): RequestPriceAdjustments {
       dto.profitKind && dto.profitValue !== undefined
         ? { kind: dto.profitKind, value: dto.profitValue }
         : null,
+    ownUnitPrice: dto.ownUnitPrice ?? null,
   };
 }
 
 /** The same changes, as the pricing engine takes them (`quoteWith`). */
 export function quoteAdjustments(a: RequestPriceAdjustments): QuoteAdjustments {
-  return { off: new Set(a.off), added: a.added, profit: a.profit };
+  return {
+    off: new Set(a.off),
+    added: a.added,
+    profit: a.profit,
+    // Prices kept before the owner could set one have none.
+    ownUnitPrice: a.ownUnitPrice ?? null,
+  };
 }
 
 /** A request's kept price from its JSON column (written only by `keepPrice`). */

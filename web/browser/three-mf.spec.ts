@@ -58,12 +58,16 @@ test('a product from a sliced Bambu Studio 3MF: its colours, grams and time, and
 
   // The calculated price stays in view beside the owner's own.
   await page.getByLabel('Use my own price').check();
-  await page.getByLabel('My price (USD)').fill('30');
-  await expect(page.getByText(/your price; calculated:/)).toBeVisible();
+  await page.getByLabel('My price for one piece (USD)').fill('30');
+  await expect(
+    page.getByText(/Your price; the shop.s rules work out/),
+  ).toBeVisible();
 
   await page.getByRole('button', { name: 'Create product' }).click();
   await expect(page).toHaveURL(/\/admin\/products\/[0-9a-f-]{36}$/);
-  await expect(page.getByLabel('My price (USD)')).toHaveValue('30.00');
+  await expect(page.getByLabel('My price for one piece (USD)')).toHaveValue(
+    '30.00',
+  );
   await expect(page.getByLabel(/Colour 2 \(file colour #b87333\)/)).toHaveValue(
     'Copper',
   );

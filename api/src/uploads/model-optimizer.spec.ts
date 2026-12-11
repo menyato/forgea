@@ -210,4 +210,15 @@ describe('ModelOptimizer', () => {
       optimizer.variants(load(new Uint8Array([1, 2, 3])), 'png'),
     ).rejects.toThrow(/Not a 3D model/);
   });
+
+  it('reads an STL as one unsliced part: its size and volume, for an estimate', async () => {
+    const info = await new ModelOptimizer().threeMfInfo(async () =>
+      Uint8Array.from(Buffer.from(cube(20))),
+    );
+    expect(info.printSeconds).toBeNull();
+    expect(info.sizeMm.map((n) => Math.round(n))).toEqual([20, 20, 20]);
+    expect(info.colours).toHaveLength(1);
+    expect(info.colours[0]!.grams).toBeNull();
+    expect(Math.round(info.colours[0]!.volumeMm3)).toBe(8000);
+  });
 });

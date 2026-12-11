@@ -4,7 +4,7 @@ import {
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
-import { averagePricePerGram, PricingError } from '@forgea/pricing';
+import { averagePricePerGram, PricingError, quoteWith } from '@forgea/pricing';
 import type {
   AdminProduct,
   ComponentChoices,
@@ -665,9 +665,12 @@ export class ProductsService {
           : null,
       })),
     );
-    let b;
+    // Priced as everything is (`quoteWith`): one piece, its lines off and extra parts, its own
+    // profit rule, and the owner's own price as the shop rounds it with nothing chosen.
+    let q;
     try {
-      b = calculator.price(
+      q = quoteWith(
+        calculator,
         {
           grams: printed ? dto.grams : '0',
           printHours: printed ? dto.printHours : '0',
@@ -679,38 +682,32 @@ export class ProductsService {
           ),
           off: dto.priceLinesOff ?? [],
         },
-        profit,
+        1,
+        {
+          profit,
+          ownUnitPrice: dto.priceOverride
+            ? calculator.shopPrice(dto.priceOverride)
+            : null,
+        },
       );
     } catch (error) {
       if (error instanceof PricingError)
         throw new BadRequestException(error.message);
       throw error;
     }
+    const machine = q.lines.find((l) => l.key === 'machine')!;
     const printerParts = mayPrice
-      ? await this.pricing.printerSplit(b.machineCost)
+      ? await this.pricing.printerSplit(machine.amount)
       : null;
-    // The owner's own price: what it sells at with nothing chosen (the base itself).
     return {
-      unitPrice: dto.priceOverride
-        ? new Prisma.Decimal(dto.priceOverride).toFixed(2)
-        : b.unitPrice,
-      calculatedPrice: b.unitPrice,
+      unitPrice: q.unitPrice,
+      calculatedPrice: q.calculatedUnitPrice,
       wasteIncluded,
       breakdown: mayPrice
         ? {
-            material: b.materialCost,
-            printer: b.machineCost,
+            ...q,
             printerWear: printerParts?.wear ?? null,
             electricity: printerParts?.electricity ?? null,
-            wasteAndFailures: new Prisma.Decimal(b.wasteCost)
-              .plus(b.failureAllowance)
-              .toFixed(2),
-            labour: b.laborCost,
-            packaging: b.packagingCost,
-            extras: b.extraCost,
-            cost: b.subtotal,
-            profit: b.profit,
-            profitRule: b.profitRule,
           }
         : null,
     };

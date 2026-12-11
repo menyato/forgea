@@ -36,10 +36,13 @@ export class ModelFileInfoService {
     private readonly products: ProductsRepository,
   ) {}
 
-  /** A product's 3MF (Dashboard → Products). */
+  /**
+   * A product's model (Dashboard → Products): a 3MF with its colours (the slicer's own numbers
+   * when sliced), or an STL estimated from its volume, so any model fills grams and time in.
+   */
   async info(dto: ModelInfoDto): Promise<ModelFileInfo> {
-    if (!dto.key.endsWith('.3mf')) {
-      throw new BadRequestException('Only a 3MF file carries its colours');
+    if (!/\.(3mf|stl)$/.test(dto.key)) {
+      throw new BadRequestException('Only a 3MF or STL model can be measured');
     }
     await this.uploads.requireClean([dto.key], UploadPurpose.PRODUCT_MODEL);
     return this.measure(dto.key, dto.materialId, dto.solidityPercent);
@@ -295,7 +298,7 @@ export class ModelFileInfoService {
     } catch (error) {
       if (error instanceof ModelRefusedError) {
         throw new BadRequestException(
-          `This 3MF can't be read: ${error.message}`,
+          `This model can't be read: ${error.message}`,
         );
       }
       throw error;

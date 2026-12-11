@@ -38,12 +38,15 @@ export function PrintFilesField({
   onFiles,
   material,
   onUse,
+  autoUse,
 }: {
   files: readonly PrintFileRef[];
   onFiles: (next: PrintFileRef[]) => void;
   material: MaterialView | undefined;
   /** The owner takes the files' total as the product's numbers. */
   onUse: (total: PrintFilesTotal) => void;
+  /** A product with no numbers yet takes the total by itself, as soon as it is read. */
+  autoUse: boolean;
 }) {
   const upload = useFetcher<UploadResult>();
   const reader = useFetcher<PrintFilesResult>();
@@ -72,6 +75,11 @@ export function PrintFilesField({
   }, [ask, materialId, submit]);
 
   const total = files.length > 0 ? reader.data?.total : undefined;
+  const latest = useRef({ autoUse, onUse });
+  latest.current = { autoUse, onUse };
+  useEffect(() => {
+    if (total && latest.current.autoUse) latest.current.onUse(total);
+  }, [total]);
   const rename = (key: string, name: string) =>
     onFiles(files.map((f) => (f.key === key ? { ...f, name } : f)));
 

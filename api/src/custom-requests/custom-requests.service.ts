@@ -324,9 +324,10 @@ export class CustomRequestsService {
   }
 
   /**
-   * The studio's design, while the request is open (waiting for a quote or quoted). A 3MF is
-   * the studio's own print file (e.g. sliced for its printer): its figures price the quote and
-   * the order prints from it.
+   * The studio's design, while the request is open (waiting for a quote or quoted). A 3MF or STL
+   * is the studio's own print file (a sliced 3MF's figures are the slicer's; others are
+   * estimated from the volume): it prices the quote, as a product is priced, and the order prints
+   * from it.
    */
   async attachDesign(
     id: string,
@@ -334,10 +335,11 @@ export class CustomRequestsService {
   ): Promise<StaffCustomRequest> {
     const r = await this.requests.findById(id);
     if (!r) throw new NotFoundException('Request not found');
-    const printFile =
-      file.mimeType === 'model/3mf'
-        ? await this.estimator.designPrintFile(file.key, r.materialId)
-        : null;
+    // Any 3D design prices like a product: a sliced 3MF by its own numbers, an unsliced 3MF
+    // or an STL from its volume (in the request's material, else the shop's cheapest).
+    const printFile = ['model/3mf', 'model/stl'].includes(file.mimeType)
+      ? await this.estimator.designPrintFile(file.key, r.materialId)
+      : null;
     if (!(await this.requests.setDesignPreview(id, file.key, printFile))) {
       await this.explainRefusal(id, 'given a design');
     }
@@ -381,7 +383,7 @@ export class CustomRequestsService {
     const figures = printFigures(r);
     if (!figures) {
       throw new ConflictException(
-        'This request has no 3MF to price from: add your design as a 3MF, or quote by hand',
+        'This request has no 3D file to price from: add your design (3MF, STL or GLB), or quote by hand',
       );
     }
     const q = await this.estimator.price(
@@ -391,18 +393,7 @@ export class CustomRequestsService {
     );
     return {
       fileKey: figures.file.fileKey,
-      price: {
-        source: figures.source,
-        sliced: figures.file.sliced,
-        pieces: q.pieces,
-        lines: q.lines,
-        added: q.added,
-        subtotal: q.subtotal,
-        profit: q.profit,
-        profitRule: q.profitRule,
-        unitPrice: q.unitPrice,
-        price: q.price,
-      },
+      price: { ...q, source: figures.source, sliced: figures.file.sliced },
     };
   }
 

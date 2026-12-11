@@ -1,6 +1,7 @@
 import type {
   AdminProduct,
   PricePreview,
+  QuotationPrintFileView,
   StockItemView,
   StockOverview,
 } from '@forgea/types';
@@ -146,7 +147,7 @@ describe('Sliced 3MF prices and filament colours (e2e)', () => {
     ).toEqual([['Colour', '#aa2222']]);
   });
 
-  it('a quotation line is priced only from a sliced 3MF', async () => {
+  it('a quotation line prices any 3MF: a sliced one by its own numbers, else estimated', async () => {
     const staff = await signedInAs(app, Role.STAFF);
     const s = as(staff.cookie);
     const upload = (bytes: Buffer, name: string) =>
@@ -155,12 +156,17 @@ describe('Sliced 3MF prices and filament colours (e2e)', () => {
         .expect(201)
         .then((r) => r.body.key as string);
     const never = await upload(bambuThreeMf({ sliced: false }), 'q.3mf');
-    const refused = await s
-      .post('/quotations/print-file', { key: never })
-      .expect(400);
-    expect(JSON.stringify(refused.body)).toContain('Export plate sliced file');
+    // Estimated from its volume, as an unsliced product is: never a dead end.
+    const guessed = (
+      await s.post('/quotations/print-file', { key: never }).expect(200)
+    ).body as QuotationPrintFileView;
+    expect(guessed.printFile.sliced).toBe(false);
+    expect(Number(guessed.unitPrice)).toBeGreaterThan(0);
     const done = await upload(bambuThreeMf({ sliced: true }), 'q.gcode.3mf');
-    await s.post('/quotations/print-file', { key: done }).expect(200);
+    const exact = (
+      await s.post('/quotations/print-file', { key: done }).expect(200)
+    ).body as QuotationPrintFileView;
+    expect(exact.printFile.sliced).toBe(true);
   });
 
   it('a special filament colour keeps how it looks, from its first spools on', async () => {

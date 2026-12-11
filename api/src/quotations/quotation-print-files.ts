@@ -60,7 +60,6 @@ export class QuotationPrintFiles {
       this.files.measure(key, material.id, solidity),
       this.files.printFile(key, material.id, solidity),
     ]);
-    requireSliced(key, printFile);
     const piece = {
       grams: printFile.grams,
       printHours: printFile.printHours,
@@ -103,7 +102,6 @@ export class QuotationPrintFiles {
       materialId,
       await this.solidity(),
     );
-    requireSliced(key, printFile);
     return printFile;
   }
 
@@ -129,15 +127,4 @@ export class QuotationPrintFiles {
   private async solidity(): Promise<number> {
     return (await this.store.get()).requests.estimateSolidityPercent;
   }
-}
-
-/**
- * A 3MF prices a line only once sliced: then its grams and time are the slicer's, purge,
- * prime tower and supports included. An STL or GLB is still estimated from its volume.
- */
-function requireSliced(key: string, printFile: PrintFile): void {
-  if (key.endsWith('.3mf') && !printFile.sliced)
-    throw new BadRequestException(
-      "This 3MF isn't sliced. In Bambu Studio, slice it and choose File → Export → Export plate sliced file, then upload that .gcode.3mf",
-    );
 }

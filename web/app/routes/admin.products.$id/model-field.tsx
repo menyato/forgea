@@ -85,6 +85,20 @@ export function ModelField({
       estimate = null; // e.g. a solidity over 100 while typing
     }
   }
+  // A product with no numbers yet takes them from its model at once, as from a sliced 3MF
+  // (the owner can still change them, or press "Use these numbers" again).
+  const estimated =
+    estimate && !unreal && measured && modelKey
+      ? { ...estimate, size: sizeOf(measured) }
+      : null;
+  const usedEstimateFor = useRef<string | null>(null);
+  const latestSuggest = useRef(onSuggest);
+  latestSuggest.current = onSuggest;
+  useEffect(() => {
+    if (!autoUse || !estimated || usedEstimateFor.current === modelKey) return;
+    usedEstimateFor.current = modelKey;
+    latestSuggest.current(estimated);
+  }, [autoUse, estimated, modelKey]);
 
   return (
     <div className="grid gap-4">
@@ -208,12 +222,9 @@ export function ModelField({
               </span>
               <Button
                 variant="secondary"
-                onClick={() => {
-                  const [x, y, z] = measured.sizeMm.map((mm) =>
-                    (Math.round(mm) / 10).toFixed(1),
-                  ) as [string, string, string];
-                  onSuggest({ ...estimate, size: { x, y, z } });
-                }}
+                onClick={() =>
+                  onSuggest({ ...estimate, size: sizeOf(measured) })
+                }
               >
                 Use these numbers
               </Button>
@@ -267,7 +278,8 @@ function ThreeMfInfo({
   const latest = useRef({ autoUse, onUse });
   latest.current = { autoUse, onUse };
   useEffect(() => {
-    if (!info?.sliced || usedFor.current === modelKey) return;
+    // Any reading fills a product with no numbers yet: a sliced file's own, else the estimate.
+    if (!info || usedFor.current === modelKey) return;
     usedFor.current = modelKey;
     if (latest.current.autoUse) latest.current.onUse(info);
   }, [info, modelKey]);
@@ -352,3 +364,13 @@ function ThreeMfInfo({
     </div>
   );
 }
+
+/** The measured box in centimetres, one decimal, as the form's size takes it. */
+const sizeOf = (m: ModelMeasurement): SizeCm => {
+  const [x, y, z] = m.sizeMm.map((mm) => (Math.round(mm) / 10).toFixed(1)) as [
+    string,
+    string,
+    string,
+  ];
+  return { x, y, z };
+};

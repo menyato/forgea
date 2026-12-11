@@ -348,8 +348,8 @@ describe('Order money, people and parts (e2e)', () => {
         printed: false,
         components: [{ partId: part.id, quantity: '4' }],
       })
-    ).body as { breakdown: { extras: string } };
-    expect(screws.breakdown.extras).toBe('0.20');
+    ).body as { breakdown: { extra: string } };
+    expect(screws.breakdown.extra).toBe('0.20');
 
     const kit = (
       await me()

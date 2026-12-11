@@ -1,20 +1,22 @@
 import {
   type KeptRequestPrice,
   PRICE_LINES,
+  type ProfitKind,
   type RequestPrice,
   type StaffCustomRequest,
 } from '@forgea/types';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useFetcher } from 'react-router';
 import { Money } from '~/components/money';
 import { Button } from '~/components/ui/button';
-import {
-  CheckboxField,
-  Field,
-  FormAlert,
-  SelectField,
-} from '~/components/ui/field';
+import { FormAlert } from '~/components/ui/field';
 import { Panel } from '~/features/admin/admin-ui';
+import { describeProfit } from '~/features/admin/profit-rule-field';
+import {
+  type PriceControls,
+  PriceBuilder,
+  priceAsk,
+} from '~/features/pricing/price-builder';
 import { studioDateTime } from '~/lib/studio-time';
 
 export type PriceResult =
@@ -53,168 +55,106 @@ export function PrintFigures({ figures }: { figures: Figures }) {
 }
 
 const ruleText = (rule: RequestPrice['profitRule']) =>
-  rule.kind === 'PERCENT'
-    ? `${rule.value} % of the cost`
-    : `$${rule.value} a piece`;
+  describeProfit(rule.kind, rule.value);
+
+/** How the panel starts: as the price was kept, else the shop's price as it stands. */
+function startFrom(kept: KeptRequestPrice | null): PriceControls {
+  const a = kept?.adjustments;
+  return {
+    off: [...(a?.off ?? [])],
+    added: [...(a?.added ?? [])],
+    profit: a?.profit
+      ? { kind: a.profit.kind, value: a.profit.value }
+      : { kind: 'SHOP', value: '' },
+    ownPrice: a?.ownUnitPrice ?? '',
+  };
+}
 
 /**
- * The request priced by the shop's rules (the same as a product), line by line: untick a line
- * to leave it out, add the studio's own costs, give this quote its own profit, then keep it:
- * the quotation written for the request starts at that price, and shows its cost and profit.
+ * The request priced as a product is (the same engine and the same controls): every shop line
+ * with its switch, the studio's own costs, this quote's profit or its own price, worked out
+ * again a moment after each change. Kept, the quotation written for the request starts at that
+ * price and shows its cost and profit.
  */
 export function PricePanel({
   kept,
   editable,
+  shopProfit,
 }: {
   /** The price kept for the quotation, if any: the panel starts from how it was worked out. */
   kept: KeptRequestPrice | null;
   editable: boolean;
+  shopProfit: { kind: ProfitKind; value: string } | null;
 }) {
-  const fetcher = useFetcher<PriceResult>();
-  const form = useRef<HTMLFormElement>(null);
-  const start = kept?.adjustments;
-  const [rows, setRows] = useState(start?.added.length ?? 0);
-  const [profitKind, setProfitKind] = useState(start?.profit?.kind ?? '');
-  const result = fetcher.data;
-  // The last price worked out, else the one kept.
-  const price = result?.price ?? kept;
-  // Worked out once when the panel opens, as it stands (the shop's price, or as it was kept).
-  const started = useRef(false);
+  const preview = useFetcher<PriceResult>();
+  const keep = useFetcher<PriceResult>();
+  const [controls, setControls] = useState(() => startFrom(kept));
+  const ask = JSON.stringify(priceAsk(controls));
+  const { submit } = preview;
   useEffect(() => {
-    if (started.current || !form.current) return;
-    started.current = true;
-    const values = new FormData(form.current);
-    values.set('intent', 'preview');
-    void fetcher.submit(values, { method: 'post' });
-  }, [fetcher]);
-  const amount = (key: string) =>
-    price?.lines.find((l) => l.key === key)?.amount;
-  const busy = fetcher.state !== 'idle';
+    if (!editable) return;
+    const timer = setTimeout(
+      () =>
+        void submit(
+          { intent: 'preview', ...(JSON.parse(ask) as Record<string, string>) },
+          { method: 'post' },
+        ),
+      300,
+    );
+    return () => clearTimeout(timer);
+  }, [ask, submit, editable]);
+  const result = preview.data;
+  const price = result?.price ?? null;
+  const busy = preview.state !== 'idle';
 
   return (
     <Panel title="Price by the shop's rules">
       {kept && <KeptSummary kept={kept} />}
       {editable && (
-        <fetcher.Form ref={form} method="post" className="grid gap-3">
-          <div className="grid gap-2">
-            {PRICE_LINES.map((l) => (
-              <div
-                key={l.key}
-                className="flex items-start justify-between gap-3"
-              >
-                <CheckboxField
-                  label={l.label}
-                  name="on"
-                  value={l.key}
-                  defaultChecked={!start?.off.includes(l.key)}
-                  hint={
-                    l.key === 'profit' && price
-                      ? ruleText(price.profitRule)
-                      : undefined
-                  }
-                />
-                <span className="text-sm tabular-nums">
-                  {amount(l.key) ? <Money amount={amount(l.key)!} /> : '…'}
-                </span>
-              </div>
-            ))}
-          </div>
-          <div className="grid grid-cols-[minmax(0,3fr)_minmax(0,2fr)] gap-2">
-            <SelectField
-              label="Profit for this quote"
-              name="profitKind"
-              value={profitKind}
-              onChange={(e) => setProfitKind(e.currentTarget.value)}
-            >
-              <option value="">The shop's rule</option>
-              <option value="PERCENT">% of the cost</option>
-              <option value="FIXED">USD a piece</option>
-            </SelectField>
-            {profitKind && (
-              <Field
-                label={profitKind === 'PERCENT' ? '%' : 'USD a piece'}
-                name="profitValue"
-                inputMode="decimal"
-                required
-                defaultValue={start?.profit?.value}
-                error={result?.errors?.['profitValue']}
-              />
-            )}
-          </div>
-          {rows > 0 && (
-            <div className="grid gap-2">
-              <p className="text-sm font-medium">
-                Our own costs (for the whole request)
-              </p>
-              {Array.from({ length: rows }, (_, i) => (
-                <div
-                  key={i}
-                  className="grid grid-cols-[minmax(0,2fr)_minmax(0,1fr)] gap-2"
-                >
-                  <Field
-                    label={`Cost ${i + 1}`}
-                    name="costLabel"
-                    placeholder="Key ring, paint, delivery…"
-                    defaultValue={start?.added[i]?.label}
-                    error={result?.errors?.[`added.${i}.label`]}
-                  />
-                  <Field
-                    label="USD"
-                    name="costAmount"
-                    inputMode="decimal"
-                    defaultValue={start?.added[i]?.amount}
-                    error={result?.errors?.[`added.${i}.amount`]}
-                  />
-                </div>
-              ))}
-            </div>
+        <>
+          {price && !price.sliced && (
+            <p className="text-sm text-text-muted">
+              Estimated from the model&apos;s volume. Add the design as a sliced
+              .gcode.3mf for the slicer&apos;s exact grams and time.
+            </p>
           )}
-          <div className="flex flex-wrap gap-2">
-            <Button
-              type="button"
-              variant="secondary"
-              onClick={() => setRows((n) => Math.min(n + 1, 20))}
-            >
-              Add a cost
-            </Button>
+          <PriceBuilder
+            value={controls}
+            onChange={setControls}
+            breakdown={price}
+            busy={busy}
+            mayPrice
+            shopProfit={shopProfit}
+            addedTitle="Our own costs (for the whole request)"
+            addedHint="Paint, a key ring, delivery: added to what it costs us, so the profit applies to them too."
+            ownPriceHint="The costs stay as worked out; the profit is what is left at your price"
+            errors={result?.errors}
+            waiting={null}
+          />
+          <FormAlert message={result?.error ?? keep.data?.error} />
+          <keep.Form method="post" className="grid gap-2">
+            {Object.entries(JSON.parse(ask) as Record<string, string>).map(
+              ([name, value]) => (
+                <input key={name} type="hidden" name={name} value={value} />
+              ),
+            )}
+            {/* Kept as the form now stands: worked out again by the API, never taken from here. */}
             <Button
               type="submit"
               name="intent"
-              value="preview"
-              variant="secondary"
-              disabled={busy}
+              value="keep"
+              disabled={keep.state !== 'idle' || !price}
             >
-              Work out the price
+              Keep this price for the quotation
             </Button>
-          </div>
-          <FormAlert message={result?.error} />
-          {price && (
-            <div className="grid gap-1 border-t border-border pt-3 text-sm">
-              <p className="flex justify-between gap-3">
-                <span>Cost</span>
-                <Money amount={price.subtotal} />
-              </p>
-              <p className="flex justify-between gap-3">
-                <span>Profit ({ruleText(price.profitRule)})</span>
-                <Money amount={price.profit} />
-              </p>
-              <p className="flex justify-between gap-3 text-lg font-bold">
-                <span>
-                  Price ({price.pieces} piece{price.pieces === 1 ? '' : 's'})
-                </span>
-                <Money amount={price.price} />
-              </p>
-              {/* Kept as the form now stands: worked out again by the API, never taken from here. */}
-              <Button type="submit" name="intent" value="keep" disabled={busy}>
-                Keep this price for the quotation
-              </Button>
-              <p className="text-text-muted">
+            {price && (
+              <p className="text-sm text-text-muted">
                 Then press Write a quotation: its line starts at{' '}
                 <Money amount={price.unitPrice} /> a piece.
               </p>
-            </div>
-          )}
-        </fetcher.Form>
+            )}
+          </keep.Form>
+        </>
       )}
     </Panel>
   );
@@ -232,6 +172,7 @@ function KeptSummary({ kept }: { kept: KeptRequestPrice }) {
         Cost <Money amount={kept.subtotal} /> · profit{' '}
         <Money amount={kept.profit} /> ({ruleText(kept.profitRule)}
         {kept.adjustments.profit ? ', this quote’s own' : ''})
+        {kept.adjustments.ownUnitPrice && ' · your own price'}
       </p>
       {kept.added.length > 0 && (
         <p>

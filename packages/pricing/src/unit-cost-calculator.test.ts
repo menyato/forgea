@@ -358,4 +358,32 @@ describe('lines a piece leaves out (UnitCostInput.off)', () => {
     );
     expect(q.unitPrice).toBe(shop);
   });
+
+  it('shows a piece’s own extra parts in its cost, at the shop’s price', () => {
+    const calc = new UnitCostCalculator({ ...settings, priceStep: '1' });
+    const piece = { ...input, extraCost: '2.50' };
+    const q = quoteWith(calc, piece, 2);
+    expect(q.extra).toBe('5.00');
+    expect(q.unitPrice).toBe(calc.shopPrice(calc.price(piece).unitPrice));
+    expect(q.calculatedUnitPrice).toBe(q.unitPrice);
+    expect(q.ownPrice).toBe(false);
+  });
+
+  it('takes the owner’s own price as it is, the profit being what is left at it', () => {
+    const calc = new UnitCostCalculator({ ...settings, priceStep: '1' });
+    const q = quoteWith(calc, input, 2, { ownUnitPrice: '90.50' });
+    expect(q.unitPrice).toBe('90.50');
+    expect(q.price).toBe('181.00');
+    expect(q.ownPrice).toBe(true);
+    expect(q.calculatedUnitPrice).toBe(
+      calc.shopPrice(calc.price(input).unitPrice),
+    );
+    // cost 76.31 a piece: 181.00 − 152.62
+    expect(q.subtotal).toBe('152.62');
+    expect(q.profit).toBe('28.38');
+    // Under the cost: a loss, said as it is.
+    expect(quoteWith(calc, input, 1, { ownUnitPrice: '70' }).profit).toBe(
+      '-6.31',
+    );
+  });
 });

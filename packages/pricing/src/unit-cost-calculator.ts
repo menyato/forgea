@@ -217,14 +217,20 @@ export interface QuoteBreakdown {
   pieces: number;
   /** Each line for all pieces; `on` false: switched off (not counted). */
   lines: { key: PriceLineKey; amount: string; on: boolean }[];
+  /** The piece's own extra parts (`UnitCostInput.extraCost`), for all pieces. */
+  extra: string;
   added: { label: string; amount: string }[];
-  /** What it costs the studio: the lines switched on (but profit) and the added costs. */
+  /** What it costs the studio: the lines switched on (but profit), extra parts and added costs. */
   subtotal: string;
   profit: string;
   profitRule: { kind: ProfitKind; value: string };
-  /** One piece at the shop's price step, and all of them: the price to quote. */
+  /** One piece at the shop's price step (or the owner's own price), and all of them. */
   unitPrice: string;
   price: string;
+  /** What the rules work out to a piece, whatever the owner's own price. */
+  calculatedUnitPrice: string;
+  /** The owner's own price a piece is in force: `profit` is then what is left at it. */
+  ownPrice: boolean;
 }
 
 export interface QuoteAdjustments {
@@ -234,19 +240,24 @@ export interface QuoteAdjustments {
   added?: readonly AddedCost[] | undefined;
   /** This quote's own profit rule (a fixed amount is per piece); none: the shop's. */
   profit?: ProfitRule | null | undefined;
+  /**
+   * The owner's own price for one piece, taken as it is: the costs stay as worked out and the
+   * profit is what is left at that price (less than nothing when it is under the cost).
+   */
+  ownUnitPrice?: DecimalInput | null | undefined;
 }
 
 /**
- * A quote for `pieces` pieces by the shop's rules, which the owner may adjust: lines switched
- * off, costs added (before profit) and its own profit. Without adjustments it is exactly the
- * shop's price (`shopPrice(price(input).unitPrice)` per piece), so a quote never drifts from the
- * shop.
+ * The one way anything is priced (a product, a custom request, a quotation line): `pieces`
+ * pieces by the shop's rules, which the owner may adjust: lines switched off, costs added
+ * (before profit), its own profit, or its own price. Without adjustments it is exactly the
+ * shop's price (`shopPrice(price(input).unitPrice)` per piece), so nothing drifts from the shop.
  */
 export function quoteWith(
   calculator: UnitCostCalculator,
   input: UnitCostInput,
   pieces: number,
-  { off = new Set(), added = [], profit }: QuoteAdjustments = {},
+  { off = new Set(), added = [], profit, ownUnitPrice }: QuoteAdjustments = {},
 ): QuoteBreakdown {
   if (!Number.isInteger(pieces) || pieces < 1)
     throw new PricingError('pieces must be a whole number of at least 1');
@@ -289,18 +300,30 @@ export function quoteWith(
   const total = profitOn ? subtotal.plus(profitAll) : subtotal;
   // Nothing added: the calculator's own unit price (from unrounded components), as the shop
   // prices the same piece.
-  const unitPrice = calculator.shopPrice(
+  const calculatedUnitPrice = calculator.shopPrice(
     added.length === 0 ? priced.unitPrice : total.div(n).toString(),
   );
+  const own =
+    ownUnitPrice === null || ownUnitPrice === undefined || ownUnitPrice === ''
+      ? null
+      : requireNonNegative(toBig(ownUnitPrice, 'own price'), 'own price');
+  const unitPrice = own ? money(own) : calculatedUnitPrice;
+  const price = toBig(unitPrice, 'unitPrice').times(n);
   return {
     pieces,
     lines,
+    extra: money(toBig(priced.extraCost, 'extraCost').times(n)),
     added: addedLines,
     subtotal: money(subtotal),
-    profit: money(profitOn ? profitAll : new Big(0)),
+    // At the owner's price, whatever is left above the cost (the rule no longer decides it).
+    profit: own
+      ? money(price.minus(subtotal))
+      : money(profitOn ? profitAll : new Big(0)),
     profitRule: rule,
     unitPrice,
-    price: money(toBig(unitPrice, 'unitPrice').times(n)),
+    price: money(price),
+    calculatedUnitPrice,
+    ownPrice: own !== null,
   };
 }
 

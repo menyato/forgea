@@ -65,27 +65,30 @@ files, Photos, Personalised text, Size, each saying what it holds): click a titl
 1. Catalog → **Products** → New product. The **Steps** at the top tick off as you go (model,
    name, grams and time, a reel for each colour, shop or hidden); each opens its panel. The
    colours it starts in show under the model (**Shown in**), and in the products list.
-2. **3D model:** upload what customers see. An assembled piece: the assembly file. A sliced
-   `.gcode.3mf` is read as soon as it is uploaded and fills a new product in by itself: grams,
-   time, size, colours, the material the file prints in, and each colour's **Printed from**
-   set to the closest reel on your shelf (check them; change any that are wrong).
+2. **3D model:** upload what customers see. An assembled piece: the assembly file. Any model
+   fills a new product in by itself as soon as it is read: a sliced `.gcode.3mf` with the
+   slicer's own grams, time, size, colours, the material it prints in and each colour's
+   **Printed from** set to the closest reel on your shelf (check them); an unsliced 3MF, an
+   STL or a GLB with grams and time estimated from its volume (**Use these numbers** fills them
+   in again after you change how solid it prints).
 3. **Print files:** add each sliced file (Bambu Studio: slice, then File → Export → **Export
    plate sliced file**, a `.gcode.3mf`). The panel shows each file's grams per colour, time
-   and set-up. Click **Use the totals**: grams, time and colours fill in, purge, prime tower and
-   supports counted.
+   and set-up. A product with no grams yet takes their totals by itself; **Use the totals** does it
+   again: grams, time and colours fill in, purge, prime tower and supports counted.
 4. **Colours:** for each colour, **Printed from** your reel (cost and stock follow it). Tick
    **Customers choose this colour** (or every colour) to let them recolour that part; the
    colour group under it is what they choose from (pick the one whose colours are linked to
    your reels, e.g. Showcase colours). **Starts as** under each part is the colour the shop
    shows first, in 3D and in the "from" price; left on automatic it is the choice printed from
    the same reel, else the closest colour.
-5. **Price:** the panel shows cost (filament, printer wear, electricity, failures, labour,
-   packaging), profit and the price. **Use my own price** to set yours: options still add to it.
-   **Add an extra cost** for parts besides the print (a key ring, a lamp's cable and bulb
-   holder): it counts in what one piece costs you, so your profit applies to it too.
-   **The shop's rules this product counts**: all ticked by default; untick a line the product
-   doesn't take (Packaging for a piece sold without a box, Profit to sell at cost…). It counts
-   0 in its price and in its cost to make.
+5. **Price:** every line of the cost with its amount (filament, printer time with its wear and
+   electricity, purge waste, failed prints, labour, packaging): untick a line the product
+   doesn't take (packaging for a piece sold without a box) and it counts 0. **Add a cost** for
+   parts besides the print (a key ring, a lamp's cable): it counts in what one piece costs you,
+   so your profit applies to it too. **Count a profit** with the shop's rule or its own (% of
+   the cost or USD a piece), or untick it to sell at cost. **Use my own price** to set yours:
+   options still add to it, and the panel says what you earn (or lose) at it. **Sells at** is
+   what the shop charges, at your price step. The same controls price a custom request.
 6. Leave **Visible in the shop** off until it is ready; a product not in the shop can still be
    sold on a quotation. Tick **Studio only (never sold)** for private pieces and tests (the car
    logos): they are printed and costed, but never shown, quoted or ordered.
@@ -182,17 +185,19 @@ requests & emails). A sliced file uses the slicer's own grams and time and, if y
 quoted at once at the price itself; customers never see your costs. Otherwise you quote it with
 a **quotation**, the one way to quote a request: in its **Quotations** panel, **Write a
 quotation** opens the quotation builder filled in with the customer, the pieces and a line for
-our design (else their 3D file, else what they asked for) at the shop's price, and **Quotation
+our design (else their 3D file, else what they asked for) as the product, at the price kept on the
+request (else the shop's), and **Quotation
 from a product** opens it with a product to choose instead. Check it, **Create the quotation**,
 then **Send to the customer**: the request is quoted, and the customer accepts on the
 quotation. When their file isn't printable as it is (another printer's project, wrong colours),
 fix it, slice it in Bambu Studio for the X2D and add the sliced `.gcode.3mf` as **Our design**
-first: the customer sees it with the quote, **What it takes** shows its grams and time, and the
-order prints from it. **Price by the shop's rules** (pricing.manage) prices it line by line:
-untick what this request doesn't take, **Add a cost** for anything extra (key rings, paint,
-delivery: before profit), choose **Profit for this quote** to earn more (or less) than the shop's
-rule (% of the cost, or USD a piece), **Work out the price**, then **Keep this price for the
-quotation**. The request remembers it (cost, profit, costs added, who and when), and **Write a
+first (a 3MF or STL design prices like a product: sliced exactly, otherwise from its volume): the
+customer sees it with the quote, **What it takes** shows its grams and time, and the order prints
+from it. **Price by the shop's rules** (pricing.manage) prices it as a product is, worked out again
+as you change it: untick what this request doesn't take, **Add a cost** for anything extra (key
+rings, paint, delivery: before profit), its own profit (% of the cost, or USD a piece) or **Use my
+own price**, then **Keep this price for the quotation**. If the file can't price the line,
+**Write a quotation** says why above the form. The request remembers it (cost, profit, costs added, who and when), and **Write a
 quotation** starts its line at that price, in any material. On the quotation, **Cost and profit**
 (only with pricing rights) shows what those pieces cost and the profit left at the prices typed,
 so a price changed by hand shows its real profit. A new design file clears the kept price: work it

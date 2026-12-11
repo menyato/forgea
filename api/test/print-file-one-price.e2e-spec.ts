@@ -19,6 +19,7 @@ import {
   type Studio,
   useRoundPricing,
 } from './studio-helpers.js';
+import { cube } from '../prisma/example-models.js';
 import { bambuThreeMf } from './three-mf-file.js';
 
 /**
@@ -272,5 +273,69 @@ describe('One price for a 3MF everywhere (e2e)', () => {
           .expect(200)
       ).body as QuotationPrintFileView,
     ).toMatchObject({ unitPrice: line.unitPrice });
+  });
+
+  it('any design prices like a product (an STL from its volume) and the owner may set their own price', async () => {
+    const owner = as(admin.cookie);
+    const customer = await signedInCustomer(app);
+    const created = (
+      await as(customer.cookie)
+        .post('/custom-requests', {
+          title: 'Smart can lid',
+          description: 'A lid that fits.',
+          quantity: 2,
+          materialId: pla.id,
+        })
+        .expect(201)
+    ).body as CustomRequestView;
+    const row = await app.get(PrismaService).customRequest.findUniqueOrThrow({
+      where: { requestNumber: created.requestNumber },
+    });
+    // An STL: estimated from its volume, as an STL product is.
+    const design = (
+      await owner
+        .upload(`/custom-requests/${row.id}/design`, cube(30), 'lid.stl')
+        .expect(201)
+    ).body as StaffCustomRequest;
+    expect(design.printFigures).toMatchObject({
+      source: 'design',
+      sliced: false,
+    });
+    expect(Number(design.printFigures!.grams)).toBeGreaterThan(0);
+    const shop = (
+      await owner.post(`/custom-requests/${row.id}/price`, {}).expect(200)
+    ).body as RequestPrice;
+    expect(shop).toMatchObject({ pieces: 2, ownPrice: false, sliced: false });
+
+    // Their own price: taken as it is, the profit what is left at it.
+    const own = { ownUnitPrice: '40.00' };
+    const at40 = (
+      await owner.post(`/custom-requests/${row.id}/price`, own).expect(200)
+    ).body as RequestPrice;
+    expect(at40).toMatchObject({
+      unitPrice: '40.00',
+      price: '80.00',
+      ownPrice: true,
+      calculatedUnitPrice: shop.unitPrice,
+      subtotal: shop.subtotal,
+    });
+    expect(Number(at40.profit)).toBeCloseTo(80 - Number(shop.subtotal), 2);
+    await http()
+      .put(`/custom-requests/${row.id}/pricing`)
+      .set(CSRF)
+      .set('Cookie', admin.cookie)
+      .send(own)
+      .expect(200);
+    // Write a quotation: the design is the line, at the price kept.
+    const line = (
+      await owner
+        .post('/quotations/print-file', {
+          key: design.design!.key,
+          customRequestId: row.id,
+        })
+        .expect(200)
+    ).body as QuotationPrintFileView;
+    expect(line.unitPrice).toBe('40.00');
+    expect(line.printFile.sliced).toBe(false);
   });
 });

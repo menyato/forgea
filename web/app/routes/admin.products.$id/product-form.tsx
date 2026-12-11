@@ -307,6 +307,7 @@ export function ProductForm({
           <PrintFilesField
             files={printFiles}
             onFiles={setPrintFiles}
+            autoUse={grams === ''}
             material={materials.find((m) => m.id === materialId)}
             onUse={(total) => {
               setHours(total.printHours);

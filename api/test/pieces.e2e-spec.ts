@@ -370,9 +370,9 @@ describe('Where it is: pieces, extra costs, the shelf, test orders (e2e)', () =>
         .then((r) => r.body as PricePreview);
     const plain = await preview();
     const withRing = await preview([{ label: 'Key ring', amount: '0.50' }]);
-    expect(withRing.breakdown?.extras).toBe('0.50');
-    expect(Number(withRing.breakdown?.cost)).toBeCloseTo(
-      Number(plain.breakdown?.cost) + 0.5,
+    expect(withRing.breakdown?.extra).toBe('0.50');
+    expect(Number(withRing.breakdown?.subtotal)).toBeCloseTo(
+      Number(plain.breakdown?.subtotal) + 0.5,
     );
     // 100% profit: the ring adds twice its cost to the price.
     expect(Number(withRing.unitPrice)).toBeCloseTo(Number(plain.unitPrice) + 1);

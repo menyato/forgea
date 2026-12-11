@@ -1,7 +1,7 @@
 import {
   CUSTOM_REQUEST_STATUS_LABELS,
   CustomRequestStatus,
-  PRICE_LINES,
+  type ProfitKind,
   type RequestPrice,
   type StaffCustomRequest,
 } from '@forgea/types';
@@ -29,7 +29,7 @@ import {
   linkedQuotations,
   quotationAction,
 } from '~/features/quotations/linked-quotations.server';
-import { validateForm } from '~/lib/forms.server';
+import { jsonField, validateForm } from '~/lib/forms.server';
 import { apiContext } from '~/lib/request.server';
 import type { Route } from './+types/route';
 import { type PriceResult, PricePanel, PrintFigures } from './price-panel';
@@ -38,16 +38,23 @@ export { unlessAsking as shouldRevalidate } from '~/lib/revalidate';
 
 export async function loader({ params, context }: Route.LoaderArgs) {
   const api = context.get(apiContext);
-  const [r, related, quotations] = await Promise.all([
+  const staff = context.get(staffContext);
+  const canPrice = can(staff, 'pricing.manage');
+  const [r, related, quotations, pricing] = await Promise.all([
     api.get<StaffCustomRequest>(
       `/custom-requests/${encodeURIComponent(params.id)}`,
     ),
     relatedOf(api, 'request', params.id),
     linkedQuotations(api, { customRequestId: params.id }),
+    // The shop's profit rule, offered first in the price (pricing.manage only).
+    canPrice
+      ? api.get<{ cost: { profit: { kind: ProfitKind; value: string } } }>(
+          '/pricing/settings',
+        )
+      : null,
   ]);
   if (!r.ok) throw new Response(r.message, { status: r.status });
   // Only what their permissions allow is offered (the API checks it too).
-  const staff = context.get(staffContext);
   return {
     request: r.data,
     related,
@@ -55,7 +62,8 @@ export async function loader({ params, context }: Route.LoaderArgs) {
     canQuote: can(staff, 'requests.quote'),
     canDesign: can(staff, 'requests.design'),
     // The price's lines show the studio's costs.
-    canPrice: can(staff, 'pricing.manage'),
+    canPrice,
+    shopProfit: pricing?.ok ? pricing.data.cost.profit : null,
   };
 }
 
@@ -84,23 +92,17 @@ export async function action({ request, params, context }: Route.ActionArgs) {
       : data<SaveResult>({ error: r.message }, { status: r.status });
   }
   if (intent === 'preview' || intent === 'keep') {
-    const on = new Set(form.getAll('on').map(String));
-    const labels = form.getAll('costLabel').map(String);
-    const amounts = form.getAll('costAmount').map(String);
-    const added = labels
-      .map((label, i) => ({
-        label: label.trim(),
-        amount: (amounts[i] ?? '').trim(),
-      }))
-      .filter((a) => a.label !== '' || a.amount !== '');
-    // The shop's profit unless this quote has its own.
+    // The same fields as every price form (`priceAsk`): the shop's profit unless this quote
+    // has its own, the price worked out unless the owner set one.
     const profitKind = text(form, 'profitKind');
+    const ownUnitPrice = text(form, 'priceOverride');
     const parsed = validateForm(RequestPriceDto, {
-      off: PRICE_LINES.filter((l) => !on.has(l.key)).map((l) => l.key),
-      added,
+      off: jsonField(form, 'priceLinesOff') ?? [],
+      added: jsonField(form, 'extraCosts') ?? [],
       ...(profitKind
         ? { profitKind, profitValue: text(form, 'profitValue') ?? '' }
         : {}),
+      ...(ownUnitPrice ? { ownUnitPrice } : {}),
     });
     if (!parsed.ok) {
       return data<PriceResult>(
@@ -132,7 +134,14 @@ export async function action({ request, params, context }: Route.ActionArgs) {
 }
 
 export default function RequestAdmin({ loaderData }: Route.ComponentProps) {
-  const { request: r, quotations, canQuote, canDesign, canPrice } = loaderData;
+  const {
+    request: r,
+    quotations,
+    canQuote,
+    canDesign,
+    canPrice,
+    shopProfit,
+  } = loaderData;
   const open =
     r.status === CustomRequestStatus.SUBMITTED ||
     r.status === CustomRequestStatus.QUOTED;
@@ -283,6 +292,7 @@ export default function RequestAdmin({ loaderData }: Route.ComponentProps) {
             <PricePanel
               key={`${JSON.stringify(r.printFigures)}${r.pricing?.keptAt ?? ''}`}
               kept={r.pricing}
+              shopProfit={shopProfit}
               // Kept while the request is open; its quotation is priced there afterwards.
               editable={open}
             />
@@ -308,8 +318,9 @@ function DesignUpload() {
       <input type="hidden" name="intent" value="design" />
       <label className="grid gap-1 text-sm">
         <span className="font-medium">
-          Design file (our 3MF, sliced for our printer, prices the quote; or
-          STL, GLB, an image)
+          Design file: a 3MF or STL prices the quote as a product is priced (a
+          sliced .gcode.3mf exactly, others from their volume); a GLB or an
+          image only shows it
         </span>
         <input
           type="file"

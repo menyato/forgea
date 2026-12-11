@@ -147,6 +147,8 @@ async function requestStart(api: ApiClient, id: string, fromProduct: boolean) {
   const file = read?.ok ? read.data : null;
   return {
     id,
+    // Why the design (or their file) could not start the line: said, never a silent blank.
+    fileProblem: read && !read.ok ? read.message : null,
     number: q.requestNumber,
     email: q.customer.email,
     name: q.customer.name ?? '',
@@ -417,6 +419,16 @@ export default function QuotationPage({ loaderData }: Route.ComponentProps) {
           </span>
         }
       />
+      {prefill.request?.fileProblem && (
+        <p
+          role="alert"
+          className="mb-4 rounded-md border border-warning bg-surface p-3 text-sm"
+        >
+          The request's file could not price the line:{' '}
+          {prefill.request.fileProblem} Upload a file on the line below, or
+          choose a product.
+        </p>
+      )}
       {q && prefill.notOrdered && (
         <p
           role="alert"

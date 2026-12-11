@@ -318,19 +318,30 @@ describe('Easy pricing (e2e)', () => {
       unitPrice: '26.00',
       calculatedPrice: '26.00',
       wasteIncluded: false,
+      // Line by line, as a request and a quotation are priced.
       breakdown: {
-        material: '5.00',
-        printer: '5.00',
+        pieces: 1,
+        lines: [
+          { key: 'material', amount: '5.00', on: true },
+          { key: 'machine', amount: '5.00', on: true },
+          { key: 'waste', amount: '1.00', on: true },
+          { key: 'failure', amount: '1.00', on: true },
+          { key: 'labor', amount: '0.50', on: true },
+          { key: 'packaging', amount: '0.50', on: true },
+          { key: 'profit', amount: '13.00', on: true },
+        ],
+        extra: '0.00',
+        added: [],
+        subtotal: '13.00',
+        profit: '13.00',
+        profitRule: { kind: 'PERCENT', value: '100' },
+        unitPrice: '26.00',
+        price: '26.00',
+        calculatedUnitPrice: '26.00',
+        ownPrice: false,
         // The hourly cost was typed in (round pricing): no wear and electricity split.
         printerWear: null,
         electricity: null,
-        wasteAndFailures: '2.00',
-        labour: '0.50',
-        packaging: '0.50',
-        extras: '0.00',
-        cost: '13.00',
-        profit: '13.00',
-        profitRule: { kind: 'PERCENT', value: '100' },
       },
     });
     const forDesigner = (
@@ -366,10 +377,14 @@ describe('Easy pricing (e2e)', () => {
     ).body as PricePreview;
     expect(preview.unitPrice).toBe('12.50');
     expect(preview.breakdown).toMatchObject({
-      packaging: '0.00',
-      labour: '0.50',
-      cost: '12.50',
+      subtotal: '12.50',
       profit: '0.00',
+    });
+    // Each line keeps its full amount beside its switch; off ones don't count.
+    expect(preview.breakdown!.lines).toContainEqual({
+      key: 'packaging',
+      amount: '0.50',
+      on: false,
     });
 
     const product = (

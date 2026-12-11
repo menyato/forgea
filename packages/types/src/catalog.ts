@@ -1,5 +1,6 @@
 import type { OptionKind, ProfitKind } from './generated/prisma/enums.js';
 import type { PriceLine } from './custom-requests.js';
+import type { PriceBreakdown } from './dashboard.js';
 import type { ShownColour } from './parts.js';
 import type { Money, ProductListItem } from './lists.js';
 import type { DesignSlot } from '@forgea/text3d/design';
@@ -344,24 +345,15 @@ export interface PricePreview {
   calculatedPrice: Money;
   /** The grams and time are the sliced 3MF's own: no purge waste added on top. */
   wasteIncluded: boolean;
-  breakdown: {
-    material: Money;
-    /** Printer time: its wear and its electricity together. */
-    printer: Money;
-    /** The printer's price spread over its life, and the electricity it draws (both add up
-     *  to `printer`); null when the hourly cost was typed in on the Pricing page. */
-    printerWear: Money | null;
-    electricity: Money | null;
-    wasteAndFailures: Money;
-    labour: Money;
-    packaging: Money;
-    /** The product's extra costs (parts besides the print). */
-    extras: Money;
-    /** Everything above: what one piece costs to make. */
-    cost: Money;
-    profit: Money;
-    profitRule: { kind: ProfitKind; value: string };
-  } | null;
+  /** Line by line, as everything is priced (`PriceBreakdown`); only to `pricing.manage`. */
+  breakdown:
+    | (PriceBreakdown & {
+        /** The printer's price spread over its life, and the electricity it draws (both add
+         *  up to the printer line); null when the hourly cost was typed in on the Pricing page. */
+        printerWear: Money | null;
+        electricity: Money | null;
+      })
+    | null;
 }
 
 /** A size a product is sold in (dashboard): its measurements and what it takes to print. */
@@ -377,7 +369,12 @@ export interface ProductSizeView {
   /** A variant: its own sliced file, as the API read it (null: the product's files). */
   printFile?: PrintFile | null;
   /** A variant: its colours and the reel each prints from (its price per gram comes from them). */
-  colours?: { colour: string; hex: string; grams: string; reel: string | null }[];
+  colours?: {
+    colour: string;
+    hex: string;
+    grams: string;
+    reel: string | null;
+  }[];
 }
 
 export interface AdminProductListItem {

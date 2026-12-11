@@ -128,8 +128,8 @@ describe('Filament reels: own price, assigned to colours (e2e)', () => {
       { grams: '20', stockItemId: support.id },
     ]);
     // 100 g at the material's $0.05 = $5.00; from the reels 80 × 0.017 + 20 × 0.02 = $1.76.
-    expect(byMaterial.breakdown!.material).toBe('5.00');
-    expect(byReel.breakdown!.material).toBe('1.76');
+    expect(byMaterial.breakdown!.lines[0]!.amount).toBe('5.00');
+    expect(byReel.breakdown!.lines[0]!.amount).toBe('1.76');
     expect(Number(byReel.calculatedPrice)).toBeLessThan(
       Number(byMaterial.calculatedPrice),
     );

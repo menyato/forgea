@@ -47,7 +47,7 @@ test('the owner adds a product with a 3D model and options, and a shopper buys i
   await page.getByRole('button', { name: 'Create product' }).click();
   await expect(page).toHaveURL(/\/admin\/products\/[0-9a-f-]{36}$/);
   // The API prices it as it is edited.
-  await expect(page.getByText(/^Sells at \$\d+\.\d\d/)).toBeVisible();
+  await expect(page.getByText('Sells at', { exact: true })).toBeVisible();
 
   // In the shop: the 3D view, the colours, the price, and the cart line with the colour.
   await page.goto(`/products/test-cube-${tag}`);

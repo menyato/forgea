@@ -121,9 +121,55 @@ export function projectWith(
   return printProject(title, [...model, ...extras]);
 }
 
-/** What a 3MF says about printing it (colours, volumes, the slicer's time and grams). */
+/**
+ * What a model says about printing it (colours, volumes, the slicer's time and grams): a 3MF
+ * (a zip) as its slicer left it; an STL as one part, never sliced, so it is estimated from its
+ * volume like any unsliced file.
+ */
 export function threeMfInfo(data: Uint8Array): ThreeMfInfo {
-  return readThreeMf(data).info;
+  const zip = data[0] === 0x50 && data[1] === 0x4b;
+  return zip ? readThreeMf(data).info : stlInfo(data);
+}
+
+function stlInfo(data: Uint8Array): ThreeMfInfo {
+  const triangles = stlTriangleCount(data);
+  if (triangles > MAX_TRIANGLES)
+    throw new Error(`More than ${MAX_TRIANGLES} triangles`);
+  const positions = stlPositions(data);
+  const low = [Infinity, Infinity, Infinity];
+  const high = [-Infinity, -Infinity, -Infinity];
+  for (let i = 0; i < positions.length; i++) {
+    const axis = i % 3;
+    low[axis] = Math.min(low[axis]!, positions[i]!);
+    high[axis] = Math.max(high[axis]!, positions[i]!);
+  }
+  const size = (axis: number) =>
+    positions.length > 0 ? high[axis]! - low[axis]! : 0;
+  return {
+    sizeMm: [size(0), size(1), size(2)],
+    triangles,
+    colours: [
+      {
+        slot: 1,
+        hex: '#FFFFFF',
+        type: null,
+        volumeMm3: Math.abs(meshVolume(positions)),
+        grams: null,
+      },
+    ],
+    printSeconds: null,
+    setup: {
+      plates: 0,
+      supports: false,
+      primeTower: false,
+      printer: null,
+      nozzleMm: null,
+      layerHeightMm: null,
+      infill: null,
+      profile: null,
+      objects: [],
+    },
+  };
 }
 
 /**

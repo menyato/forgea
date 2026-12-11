@@ -379,6 +379,11 @@ export class RequestPriceDto {
     message: 'Enter the profit, e.g. 120 (%) or 4.50 (USD a piece)',
   })
   profitValue?: string;
+
+  /** The owner's own price for one piece; none = the price worked out. */
+  @IsOptional()
+  @Matches(MONEY_PATTERN, { message: 'Enter your price, e.g. 25 or 24.50' })
+  ownUnitPrice?: string;
 }
 
 /** Declining (customer), cancelling (either side): a note the other side sees. */

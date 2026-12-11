@@ -177,19 +177,35 @@ export interface StaffCustomRequest extends CustomRequestView {
  * POST /custom-requests/:id/price (`pricing.manage`): the request priced by the shop's rules from
  * `printFigures`, for all its pieces, with the owner's lines switched off and costs added.
  */
-export interface RequestPrice {
-  source: 'design' | 'customer';
-  sliced: boolean;
+/**
+ * Anything priced, line by line, as the one engine works it out (`quoteWith` in
+ * @forgea/pricing): a product being edited, a custom request, a quotation line. Costs show
+ * only to `pricing.manage`.
+ */
+export interface PriceBreakdown {
   pieces: number;
-  /** In `PRICE_LINES` order; `on` false: left out. */
+  /** In `PRICE_LINES` order, each at its full amount; `on` false: left out. */
   lines: { key: PriceLine; amount: Money; on: boolean }[];
+  /** The piece's own extra parts (a product's extra costs and what it is made of). */
+  extra: Money;
+  /** Costs the owner added (a request's, for all its pieces). */
   added: { label: string; amount: Money }[];
+  /** What it costs: the lines on (but profit), extra parts and added costs. */
   subtotal: Money;
+  /** What it earns; at the owner's own price, what is left at it (negative: a loss). */
   profit: Money;
   profitRule: { kind: 'PERCENT' | 'FIXED'; value: string };
-  /** One piece at the shop's price step, and all of them: the price to quote. */
+  /** One piece (the owner's own price, else the shop's, at its price step), and all of them. */
   unitPrice: Money;
   price: Money;
+  /** What the rules work out to a piece, whatever the owner's own price. */
+  calculatedUnitPrice: Money;
+  ownPrice: boolean;
+}
+
+export interface RequestPrice extends PriceBreakdown {
+  source: 'design' | 'customer';
+  sliced: boolean;
 }
 
 /** The owner's changes to the shop's price of one request (`RequestPriceDto`). */
@@ -198,6 +214,8 @@ export interface RequestPriceAdjustments {
   added: { label: string; amount: Money }[];
   /** This quote's own profit rule; null: the shop's. */
   profit: { kind: 'PERCENT' | 'FIXED'; value: string } | null;
+  /** The owner's own price for one piece; null: the one worked out. */
+  ownUnitPrice: Money | null;
 }
 
 /**
