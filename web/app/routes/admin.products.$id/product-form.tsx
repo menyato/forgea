@@ -868,7 +868,7 @@ function SetupSteps({
   return (
     <nav
       aria-label="Steps"
-      className="rounded-lg border border-border bg-surface p-4 xl:col-span-2"
+      className="rounded-lg border border-border bg-surface p-4"
     >
       <ol className="grid gap-3 sm:grid-cols-2 lg:grid-cols-5">
         {steps.map((s, i) => (

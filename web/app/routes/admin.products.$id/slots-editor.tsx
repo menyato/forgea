@@ -345,7 +345,7 @@ export function SlotsEditor({
           onMeasured={onMeasured}
           onDrag={placing ? onDrag : undefined}
           still
-          className="max-h-[26rem] rounded-lg border border-border"
+          className="mx-auto max-h-[26rem] w-full max-w-xl rounded-lg border border-border"
         />
       )}
       <p aria-live="polite" className="text-sm">
