@@ -1,6 +1,6 @@
 import type { Page } from '@playwright/test';
 import { signInAsAdmin } from './admin-session';
-import { expect, newVisitor, test } from './fixtures';
+import { expect, formPage, newVisitor, test } from './fixtures';
 import { signUp } from './sign-up';
 
 test.skip(({ isMobile }) => isMobile, 'Papers are printed from a desk');
@@ -241,7 +241,9 @@ test('an order is printed: delivery note, label, invoice and receipt, as the own
   await page.goto('/admin/products/new');
   await page.getByLabel('Name', { exact: true }).fill(`Screw pack ${tag}`);
   await page.getByLabel('Description').fill('Ten screws in a small bag.');
+  await formPage(page, 'Printing');
   await page.getByLabel('Printed here').uncheck();
+  await formPage(page, 'Price');
   const madeOf = page.getByRole('region', { name: 'Made of' });
   await madeOf.getByRole('button', { name: 'Add a part' }).click();
   await madeOf
@@ -253,6 +255,7 @@ test('an order is printed: delivery note, label, invoice and receipt, as the own
   ).toBeVisible();
   await page.getByRole('button', { name: 'Create product' }).click();
   await expect(page).toHaveURL(/\/admin\/products\/[0-9a-f-]{36}$/);
+  await formPage(page, 'Price');
   await expect(madeOf.getByLabel('Part 1', { exact: true })).not.toHaveValue(
     '',
   );

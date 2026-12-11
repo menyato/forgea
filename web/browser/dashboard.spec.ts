@@ -1,4 +1,4 @@
-import { expect, test } from './fixtures';
+import { expect, formPage, test } from './fixtures';
 import { finishSignUp } from './mail';
 import { cube } from '../../api/prisma/example-models';
 import { signInAsAdmin } from './admin-session';
@@ -43,10 +43,12 @@ test('the owner adds a product with a 3D model and options, and a shopper buys i
   await expect(page.getByLabel('Print time (h)')).not.toHaveValue('');
 
   // Offer the colours (the seeded Colour option), Black by default.
+  await formPage(page, 'Sizes & options');
   await page.getByLabel('Offer Colour', { exact: true }).check();
   await page.getByRole('button', { name: 'Create product' }).click();
   await expect(page).toHaveURL(/\/admin\/products\/[0-9a-f-]{36}$/);
   // The API prices it as it is edited.
+  await formPage(page, 'Price');
   await expect(page.getByText('Sells at', { exact: true })).toBeVisible();
 
   // In the shop: the 3D view, the colours, the price, and the cart line with the colour.

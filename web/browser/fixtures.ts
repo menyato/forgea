@@ -64,3 +64,22 @@ export async function closeDashboardMenu(
     await expect(menu).toBeHidden();
   }
 }
+
+/**
+ * Opens a record form's notebook page by its tab ("Price", "Sizes & options"; a count beside
+ * it is ignored). A tap before the page's script has loaded does nothing: tap until it opens.
+ */
+export async function formPage(
+  page: import('@playwright/test').Page,
+  label: string,
+) {
+  const tab = page.getByRole('tab', {
+    name: new RegExp(`^${label.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}`),
+  });
+  await expect(async () => {
+    if ((await tab.getAttribute('aria-selected')) !== 'true') await tab.click();
+    await expect(tab).toHaveAttribute('aria-selected', 'true', {
+      timeout: 1_000,
+    });
+  }).toPass();
+}

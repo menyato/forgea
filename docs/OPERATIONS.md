@@ -58,12 +58,16 @@ an order printed from reels picked per colour changes on its Filaments panel.
 
 ## 3. A product for the shop
 
-A saved product's page opens the parts it uses and folds the rest to one line each (Print
-files, Photos, Personalised text, Size, each saying what it holds): click a title to open it.
-**Save product** stays at the bottom of the screen wherever you are on the page.
+A product's form is a notebook, as in Odoo: tabs for **General** (the 3D model, name,
+description, category, shop or hidden), **Printing** (print files, material, grams, time,
+colours, its prints), **Price**, **Sizes & options**, **Text & logos** and **Photos**, each
+saying what it holds ("12.5 g", "3"). The address keeps the tab, so a reload or a link opens
+it, and a save refused for a field on another tab opens that tab at the field. Inside a tab,
+a part it doesn't use folds to one line (click its title to open it). **Save product** stays
+at the bottom of the screen on every tab and saves all of them.
 
 1. Catalog → **Products** → New product. The **Steps** at the top tick off as you go (model,
-   name, grams and time, a reel for each colour, shop or hidden); each opens its panel. The
+   name, grams and time, a reel for each colour, shop or hidden); each opens its tab. The
    colours it starts in show under the model (**Shown in**), and in the products list.
 2. **3D model:** upload what customers see. An assembled piece: the assembly file. Any model
    fills a new product in by itself as soon as it is read: a sliced `.gcode.3mf` with the

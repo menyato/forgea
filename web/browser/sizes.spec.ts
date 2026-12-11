@@ -1,6 +1,6 @@
 import { cube } from '../../api/prisma/example-models';
 import { signInAsAdmin } from './admin-session';
-import { expect, test } from './fixtures';
+import { expect, formPage, test } from './fixtures';
 
 test('a product is sold in real sizes: measured from its model, shown in cm, priced by size', async ({
   page,
@@ -30,6 +30,7 @@ test('a product is sold in real sizes: measured from its model, shown in cm, pri
 
   // The model's size, grams and hours in one click; then three sizes from them.
   await page.getByRole('button', { name: 'Use these numbers' }).click();
+  await formPage(page, 'Sizes & options');
   const size = page.getByRole('group', { name: /Printed size, cm/ });
   await expect(size.getByLabel('Height')).toHaveValue('3.0');
   await page.getByRole('button', { name: 'Small, Standard and Large' }).click();
@@ -38,6 +39,7 @@ test('a product is sold in real sizes: measured from its model, shown in cm, pri
   await expect(large.getByLabel('Width cm')).toHaveValue('3.9');
   await page.getByRole('button', { name: 'Create product' }).click();
   await expect(page).toHaveURL(/\/admin\/products\/[0-9a-f-]{36}$/);
+  await formPage(page, 'Sizes & options');
   await expect(
     page.getByRole('group', { name: 'Size Standard' }),
   ).toBeVisible();

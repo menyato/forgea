@@ -2,7 +2,13 @@ import { readFileSync } from 'node:fs';
 import { finishSignUp } from './mail';
 import type { Page } from '@playwright/test';
 import { signInAsAdmin } from './admin-session';
-import { closeDashboardMenu, expect, newVisitor, test } from './fixtures';
+import {
+  closeDashboardMenu,
+  expect,
+  formPage,
+  newVisitor,
+  test,
+} from './fixtures';
 
 /**
  * The text studio, as a customer and the studio use it: a name designed in 3D (English and
@@ -333,6 +339,7 @@ test('the studio saves a personalised product and customers still design it', as
   await signInAsAdmin(studio, baseURL!);
   await admin.goto('/admin/products?q=Single%20letters');
   await admin.getByRole('link', { name: 'Single letters' }).first().click();
+  await formPage(admin, 'Text & logos');
   const textOn = admin.getByLabel('Customers design their own text');
   await expect(textOn).toBeChecked();
   // Saved as it is: its text settings go with it (they were once dropped).

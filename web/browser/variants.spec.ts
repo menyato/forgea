@@ -1,6 +1,6 @@
 import { bambuThreeMf } from '../../api/test/three-mf-file';
 import { signInAsAdmin } from './admin-session';
-import { expect, test } from './fixtures';
+import { expect, formPage, test } from './fixtures';
 
 test.skip(({ isMobile }) => isMobile, 'Back-office flow: one run is enough');
 
@@ -33,6 +33,7 @@ test('the owner adds a variant with its own material and sliced file; the shop o
   });
 
   // A variant: its name, its material, its own sliced file read at once.
+  await formPage(page, 'Sizes & options');
   await page.getByLabel('New variant').fill('All PETG');
   await page.getByRole('button', { name: 'Add the variant' }).click();
   const card = page.getByRole('group', { name: 'Variant All PETG' });
@@ -57,6 +58,7 @@ test('the owner adds a variant with its own material and sliced file; the shop o
     timeout: 20_000,
   });
   // Saved as a variant, with its file.
+  await formPage(page, 'Sizes & options');
   await expect(
     page
       .getByRole('group', { name: 'Variant All PETG' })
@@ -70,6 +72,7 @@ test('the owner adds a variant with its own material and sliced file; the shop o
       .getAttribute('href')) ?? '',
     baseURL,
   ).pathname;
+  await formPage(page, 'General');
   await page.getByLabel('Visible in the shop').check();
   await page.getByRole('button', { name: 'Save product' }).click();
   await expect(

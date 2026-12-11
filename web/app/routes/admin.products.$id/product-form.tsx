@@ -28,6 +28,12 @@ import { PartsEditor, partValues } from './parts-editor';
 import { PrintsProgress } from '~/features/production/progress';
 import { formatHours } from '~/lib/duration';
 import { PricePanel } from './price-panel';
+import {
+  NotebookPage,
+  NotebookTabs,
+  useNotebook,
+  useOpenRefused,
+} from '~/features/admin/notebook';
 import { type PrintFileRef, PrintFilesField } from './print-files-field';
 import { RealCostPanel } from './real-cost-panel';
 import {
@@ -188,9 +194,41 @@ export function ProductForm({
   const optionErrors = Object.entries(errors)
     .filter(([k]) => k.startsWith('options'))
     .map(([, m]) => m);
+  // Its fields in pages, as an Odoo form's notebook; General holds the model, which fills the rest in.
+  const nb = useNotebook(
+    [
+      { key: 'general', label: 'General' },
+      {
+        key: 'printing',
+        label: 'Printing',
+        badge: grams && hours ? `${grams} g` : null,
+      },
+      { key: 'price', label: 'Price' },
+      {
+        key: 'options',
+        label: 'Sizes & options',
+        badge:
+          sizes.length + options.length > 0
+            ? String(sizes.length + options.length)
+            : null,
+      },
+      {
+        key: 'text',
+        label: 'Text & logos',
+        badge: slots.length > 0 ? String(slots.length) : text ? 'on' : null,
+      },
+      {
+        key: 'photos',
+        label: 'Photos',
+        badge: imageKeys.length > 0 ? String(imageKeys.length) : null,
+      },
+    ],
+    'general',
+  );
+  useOpenRefused(nb, form, fetcher.data?.errors);
 
   return (
-    <div className="grid gap-6 xl:grid-cols-[minmax(0,1fr)_24rem]">
+    <div className="grid grid-cols-1 gap-6">
       <SetupSteps
         steps={[
           {
@@ -225,7 +263,8 @@ export function ProductForm({
           },
         ]}
       />
-      <div className="grid content-start gap-6">
+      <NotebookTabs notebook={nb} label="Product" />
+      <NotebookPage notebook={nb} name="general">
         <Panel title="3D model" anchor="product-model">
           <ModelField
             modelKey={modelKey}
@@ -297,6 +336,8 @@ export function ProductForm({
             </div>
           )}
         </Panel>
+      </NotebookPage>
+      <NotebookPage notebook={nb} name="printing">
         <Panel
           title="Print files"
           fold={{
@@ -327,6 +368,8 @@ export function ProductForm({
             }}
           />
         </Panel>
+      </NotebookPage>
+      <NotebookPage notebook={nb} name="text">
         <Panel
           title="Text and logos"
           fold={{
@@ -347,16 +390,12 @@ export function ProductForm({
             errors={errors}
           />
         </Panel>
-        <Panel
-          title="Photos"
-          fold={{
-            open: isNew || imageKeys.length > 0,
-            holds: count(imageKeys.length, 'photo'),
-          }}
-        >
+      </NotebookPage>
+      <NotebookPage notebook={nb} name="photos">
+        <Panel title="Photos">
           <ImagesField keys={imageKeys} onChange={setImageKeys} />
         </Panel>
-      </div>
+      </NotebookPage>
 
       <fetcher.Form
         ref={form}
@@ -426,312 +465,325 @@ export function ProductForm({
           )}
         />
 
-        <Panel title="Details" anchor="product-details">
-          <Field
-            label="Name"
-            name="name"
-            required
-            value={name}
-            onChange={(e) => {
-              const v = e.currentTarget.value;
-              setName(v);
-              if (!slugEdited) setSlug(slugify(v));
-            }}
-            error={errors['name']}
-          />
-          <Field
-            label="Web address"
-            name="slug"
-            required
-            value={slug}
-            onChange={(e) => {
-              setSlug(e.currentTarget.value);
-              setSlugEdited(true);
-            }}
-            error={errors['slug']}
-            hint={`/products/${slug || '…'}`}
-          />
-          <TextAreaField
-            label="Description"
-            name="description"
-            required
-            defaultValue={product?.description}
-            error={errors['description']}
-          />
-          <Field
-            label="Designed by (optional)"
-            name="designer"
-            defaultValue={product?.designer ?? undefined}
-            error={errors['designer']}
-            hint="Shown on the product page, e.g. Forgea Lab or a guest designer"
-          />
-          <SelectField
-            label="Category"
-            name="categoryId"
-            defaultValue={product?.categoryId ?? ''}
-            error={errors['categoryId']}
-          >
-            <option value="">No category</option>
-            {categories.map((c) => (
-              <option key={c.id} value={c.id}>
-                {c.name}
-                {!c.active && ' (hidden)'}
-              </option>
-            ))}
-          </SelectField>
-          <CheckboxField
-            label="Visible in the shop"
-            name="active"
-            checked={visible && !studioOnly}
-            disabled={studioOnly}
-            onChange={(e) => setVisible(e.currentTarget.checked)}
-            hint="Off: only the studio sees it, and it can still be sold on a quotation"
-          />
-          <CheckboxField
-            label="Studio only (never sold)"
-            name="studioOnly"
-            checked={studioOnly}
-            onChange={(e) => setStudioOnly(e.currentTarget.checked)}
-            hint="For private pieces and tests: printed and costed, never in the shop, a quotation or an order"
-          />
-          <CheckboxField
-            label="Made to order"
-            name="isCustom"
-            defaultChecked={product?.isCustom ?? false}
-            hint="Checkout asks for a deposit"
-          />
-          {categories.length === 0 && (
-            <p className="text-sm text-text-muted">
-              <Link to="/admin/categories" className="underline">
-                Create categories
-              </Link>{' '}
-              to group products in the shop.
-            </p>
-          )}
-        </Panel>
-
-        <Panel title="Printing" anchor="product-printing">
-          <CheckboxField
-            label="Printed here"
-            name="printed"
-            checked={printed}
-            onChange={(e) => setPrinted(e.currentTarget.checked)}
-            hint="Off: something you buy, or put together from the parts below"
-          />
-          <SelectField
-            label="Material"
-            name="materialId"
-            value={materialId}
-            onChange={(e) => setMaterialId(e.currentTarget.value)}
-            error={errors['materialId']}
-            hint="The default; a Material option can switch it"
-          >
-            {materials.map((m) => (
-              <option key={m.id} value={m.id}>
-                {m.name} ({m.code})
-              </option>
-            ))}
-          </SelectField>
-          <div className={printed ? 'grid grid-cols-2 gap-4' : 'hidden'}>
+        <NotebookPage notebook={nb} name="general" first={false}>
+          <Panel title="Details" anchor="product-details">
             <Field
-              label="Material (g)"
-              name="grams"
-              inputMode="decimal"
-              required={printed}
-              value={grams}
-              onChange={(e) => setGrams(e.currentTarget.value)}
-              error={errors['grams']}
-            />
-            <Field
-              label="Print time (h)"
-              name="printHours"
-              inputMode="decimal"
-              required={printed}
-              value={hours}
-              onChange={(e) => setHours(e.currentTarget.value)}
-              error={errors['printHours']}
-            />
-          </div>
-          {printed && (
-            <ColoursEditor
-              value={colours}
-              onChange={setColours}
-              partGroupId={partGroupId}
-              onPartGroupId={setPartGroupId}
-              filaments={filaments}
-              groups={groups}
-              errors={errors}
-            />
-          )}
-        </Panel>
-        {product && making.length > 0 && (
-          <Panel title="Being made now">
-            <div className="grid grid-cols-1 gap-4">
-              {making.map((m) => (
-                <div key={m.key} className="grid grid-cols-1 gap-2 text-sm">
-                  <Link to={m.href} className="underline underline-offset-4">
-                    {m.orderNumber ?? 'For the studio'} {m.customer ?? ''}
-                  </Link>
-                  <PrintsProgress
-                    done={m.done}
-                    total={m.parts.length}
-                    hoursLeft={
-                      Number(m.hoursLeft) > 0 ? formatHours(m.hoursLeft) : null
-                    }
-                  />
-                </div>
-              ))}
-              <Link
-                to="/admin/production/line"
-                className="text-sm underline underline-offset-4"
-              >
-                Open the production line
-              </Link>
-            </div>
-          </Panel>
-        )}
-        {printed && (
-          <Panel
-            title="Prints it is made in"
-            fold={{
-              open: isNew || prints.length > 0,
-              holds:
-                prints.length > 1 ? count(prints.length, 'print') : 'one print',
-            }}
-          >
-            <PartsEditor
-              value={prints}
-              onChange={setPrints}
-              files={printFiles}
-              modelKey={modelKey}
-              materialId={materialId}
-              onUseTotals={(g, h) => {
-                setHours(h);
-                // One colour keeps its row in step with the total.
-                if (colours.length === 1)
-                  setColours([{ ...colours[0]!, grams: g }]);
-                else setGrams(g);
+              label="Name"
+              name="name"
+              required
+              value={name}
+              onChange={(e) => {
+                const v = e.currentTarget.value;
+                setName(v);
+                if (!slugEdited) setSlug(slugify(v));
               }}
+              error={errors['name']}
+            />
+            <Field
+              label="Web address"
+              name="slug"
+              required
+              value={slug}
+              onChange={(e) => {
+                setSlug(e.currentTarget.value);
+                setSlugEdited(true);
+              }}
+              error={errors['slug']}
+              hint={`/products/${slug || '…'}`}
+            />
+            <TextAreaField
+              label="Description"
+              name="description"
+              required
+              defaultValue={product?.description}
+              error={errors['description']}
+            />
+            <Field
+              label="Designed by (optional)"
+              name="designer"
+              defaultValue={product?.designer ?? undefined}
+              error={errors['designer']}
+              hint="Shown on the product page, e.g. Forgea Lab or a guest designer"
+            />
+            <SelectField
+              label="Category"
+              name="categoryId"
+              defaultValue={product?.categoryId ?? ''}
+              error={errors['categoryId']}
+            >
+              <option value="">No category</option>
+              {categories.map((c) => (
+                <option key={c.id} value={c.id}>
+                  {c.name}
+                  {!c.active && ' (hidden)'}
+                </option>
+              ))}
+            </SelectField>
+            <CheckboxField
+              label="Visible in the shop"
+              name="active"
+              checked={visible && !studioOnly}
+              disabled={studioOnly}
+              onChange={(e) => setVisible(e.currentTarget.checked)}
+              hint="Off: only the studio sees it, and it can still be sold on a quotation"
+            />
+            <CheckboxField
+              label="Studio only (never sold)"
+              name="studioOnly"
+              checked={studioOnly}
+              onChange={(e) => setStudioOnly(e.currentTarget.checked)}
+              hint="For private pieces and tests: printed and costed, never in the shop, a quotation or an order"
+            />
+            <CheckboxField
+              label="Made to order"
+              name="isCustom"
+              defaultChecked={product?.isCustom ?? false}
+              hint="Checkout asks for a deposit"
+            />
+            {categories.length === 0 && (
+              <p className="text-sm text-text-muted">
+                <Link to="/admin/categories" className="underline">
+                  Create categories
+                </Link>{' '}
+                to group products in the shop.
+              </p>
+            )}
+          </Panel>
+        </NotebookPage>
+
+        <NotebookPage notebook={nb} name="printing" first={false}>
+          <Panel title="Printing" anchor="product-printing">
+            <CheckboxField
+              label="Printed here"
+              name="printed"
+              checked={printed}
+              onChange={(e) => setPrinted(e.currentTarget.checked)}
+              hint="Off: something you buy, or put together from the parts below"
+            />
+            <SelectField
+              label="Material"
+              name="materialId"
+              value={materialId}
+              onChange={(e) => setMaterialId(e.currentTarget.value)}
+              error={errors['materialId']}
+              hint="The default; a Material option can switch it"
+            >
+              {materials.map((m) => (
+                <option key={m.id} value={m.id}>
+                  {m.name} ({m.code})
+                </option>
+              ))}
+            </SelectField>
+            <div className={printed ? 'grid grid-cols-2 gap-4' : 'hidden'}>
+              <Field
+                label="Material (g)"
+                name="grams"
+                inputMode="decimal"
+                required={printed}
+                value={grams}
+                onChange={(e) => setGrams(e.currentTarget.value)}
+                error={errors['grams']}
+              />
+              <Field
+                label="Print time (h)"
+                name="printHours"
+                inputMode="decimal"
+                required={printed}
+                value={hours}
+                onChange={(e) => setHours(e.currentTarget.value)}
+                error={errors['printHours']}
+              />
+            </div>
+            {printed && (
+              <ColoursEditor
+                value={colours}
+                onChange={setColours}
+                partGroupId={partGroupId}
+                onPartGroupId={setPartGroupId}
+                filaments={filaments}
+                groups={groups}
+                errors={errors}
+              />
+            )}
+          </Panel>
+          {product && making.length > 0 && (
+            <Panel title="Being made now">
+              <div className="grid grid-cols-1 gap-4">
+                {making.map((m) => (
+                  <div key={m.key} className="grid grid-cols-1 gap-2 text-sm">
+                    <Link to={m.href} className="underline underline-offset-4">
+                      {m.orderNumber ?? 'For the studio'} {m.customer ?? ''}
+                    </Link>
+                    <PrintsProgress
+                      done={m.done}
+                      total={m.parts.length}
+                      hoursLeft={
+                        Number(m.hoursLeft) > 0
+                          ? formatHours(m.hoursLeft)
+                          : null
+                      }
+                    />
+                  </div>
+                ))}
+                <Link
+                  to="/admin/production/line"
+                  className="text-sm underline underline-offset-4"
+                >
+                  Open the production line
+                </Link>
+              </div>
+            </Panel>
+          )}
+          {printed && (
+            <Panel
+              title="Prints it is made in"
+              fold={{
+                open: isNew || prints.length > 0,
+                holds:
+                  prints.length > 1
+                    ? count(prints.length, 'print')
+                    : 'one print',
+              }}
+            >
+              <PartsEditor
+                value={prints}
+                onChange={setPrints}
+                files={printFiles}
+                modelKey={modelKey}
+                materialId={materialId}
+                onUseTotals={(g, h) => {
+                  setHours(h);
+                  // One colour keeps its row in step with the total.
+                  if (colours.length === 1)
+                    setColours([{ ...colours[0]!, grams: g }]);
+                  else setGrams(g);
+                }}
+                error={
+                  Object.entries(errors).find(([k]) =>
+                    k.startsWith('printParts'),
+                  )?.[1]
+                }
+              />
+            </Panel>
+          )}
+        </NotebookPage>
+        <NotebookPage notebook={nb} name="price">
+          <Panel
+            title="Made of"
+            fold={{
+              open: isNew || made.length > 0 || !printed,
+              holds: count(made.length, 'part'),
+            }}
+          >
+            <p className="text-sm text-text-muted">
+              Screws, magnets, cables, a box, or another of your products. They
+              count in its cost, come off the shelf with each order, and show on
+              the invoice.
+            </p>
+            <ComponentsEditor
+              value={made}
+              onChange={setMade}
+              choices={choices}
+              mayPrice={shopProfit !== null}
               error={
                 Object.entries(errors).find(([k]) =>
-                  k.startsWith('printParts'),
+                  k.startsWith('components'),
                 )?.[1]
               }
             />
           </Panel>
-        )}
-        <Panel
-          title="Made of"
-          fold={{
-            open: isNew || made.length > 0 || !printed,
-            holds: count(made.length, 'part'),
-          }}
-        >
-          <p className="text-sm text-text-muted">
-            Screws, magnets, cables, a box, or another of your products. They
-            count in its cost, come off the shelf with each order, and show on
-            the invoice.
-          </p>
-          <ComponentsEditor
-            value={made}
-            onChange={setMade}
-            choices={choices}
-            mayPrice={shopProfit !== null}
-            error={
-              Object.entries(errors).find(([k]) =>
-                k.startsWith('components'),
-              )?.[1]
-            }
-          />
-        </Panel>
-        <Panel title="Price" anchor="product-price">
-          <PricePanel
-            materialId={materialId}
-            grams={grams}
-            printHours={hours}
-            modelFileKey={modelKey}
-            printFileKeys={printFiles.map((p) => p.key)}
-            colours={colours}
-            profit={profit}
-            onProfit={setProfit}
-            priceOverride={priceOverride}
-            onPriceOverride={setPriceOverride}
-            extraCosts={extraCosts}
-            printed={printed}
-            components={componentValues(made)}
-            onExtraCosts={setExtraCosts}
-            priceLinesOff={priceLinesOff}
-            onPriceLinesOff={setPriceLinesOff}
-            shopProfit={shopProfit}
-            errors={errors}
-            onPricing={setPricing}
-          />
-        </Panel>
-        {realCost && product && (
-          <Panel title="Real cost">
-            <RealCostPanel
-              cost={realCost}
-              grams={product.grams}
-              hours={product.printHours}
+          <Panel title="Price" anchor="product-price">
+            <PricePanel
+              materialId={materialId}
+              grams={grams}
+              printHours={hours}
+              modelFileKey={modelKey}
+              printFileKeys={printFiles.map((p) => p.key)}
+              colours={colours}
+              profit={profit}
+              onProfit={setProfit}
+              priceOverride={priceOverride}
+              onPriceOverride={setPriceOverride}
+              extraCosts={extraCosts}
+              printed={printed}
+              components={componentValues(made)}
+              onExtraCosts={setExtraCosts}
+              priceLinesOff={priceLinesOff}
+              onPriceLinesOff={setPriceLinesOff}
+              shopProfit={shopProfit}
+              errors={errors}
+              onPricing={setPricing}
             />
           </Panel>
-        )}
-
-        <Panel
-          title="Personalised text"
-          fold={{ open: isNew || text !== null, holds: text ? 'on' : 'off' }}
-        >
-          <TextSettingsPanel
-            value={text}
-            onChange={setText}
-            groups={groups}
-            logos={logos}
-            errors={errors}
-          />
-          {text && (
-            <input type="hidden" name="text" value={JSON.stringify(text)} />
+          {realCost && product && (
+            <Panel title="Real cost">
+              <RealCostPanel
+                cost={realCost}
+                grams={product.grams}
+                hours={product.printHours}
+              />
+            </Panel>
           )}
-        </Panel>
+        </NotebookPage>
 
-        <Panel
-          title="Sizes and variants"
-          fold={{
-            open: isNew || sizes.length > 0,
-            holds:
-              sizes.length > 0
-                ? count(sizes.length, 'size')
-                : measured.x && measured.y && measured.z
-                  ? `${formatSizeCm(measured)}, one size`
-                  : 'not measured',
-          }}
-        >
-          <SizesEditor
-            measured={measured}
-            onMeasured={setMeasured}
-            sizes={sizes}
-            onSizes={setSizes}
-            grams={grams}
-            printHours={hours}
-            errors={errors}
-            materials={materials}
-            productMaterialId={materialId}
-          />
-        </Panel>
+        <NotebookPage notebook={nb} name="text" first={false}>
+          <Panel
+            title="Personalised text"
+            fold={{ open: isNew || text !== null, holds: text ? 'on' : 'off' }}
+          >
+            <TextSettingsPanel
+              value={text}
+              onChange={setText}
+              groups={groups}
+              logos={logos}
+              errors={errors}
+            />
+            {text && (
+              <input type="hidden" name="text" value={JSON.stringify(text)} />
+            )}
+          </Panel>
+        </NotebookPage>
+        <NotebookPage notebook={nb} name="options">
+          <Panel
+            title="Sizes and variants"
+            fold={{
+              open: isNew || sizes.length > 0,
+              holds:
+                sizes.length > 0
+                  ? count(sizes.length, 'size')
+                  : measured.x && measured.y && measured.z
+                    ? `${formatSizeCm(measured)}, one size`
+                    : 'not measured',
+            }}
+          >
+            <SizesEditor
+              measured={measured}
+              onMeasured={setMeasured}
+              sizes={sizes}
+              onSizes={setSizes}
+              grams={grams}
+              printHours={hours}
+              errors={errors}
+              materials={materials}
+              productMaterialId={materialId}
+            />
+          </Panel>
 
-        <Panel
-          title="Options customers choose"
-          fold={{ open: true, holds: count(options.length, 'option') }}
-        >
-          <CopyOptions others={others} onCopy={setOptions} />
-          <OptionsConfig
-            groups={groups}
-            value={options}
-            onChange={setOptions}
-          />
-          {optionErrors.length > 0 && (
-            <p className="text-sm text-danger">{optionErrors[0]}</p>
-          )}
-        </Panel>
+          <Panel
+            title="Options customers choose"
+            fold={{ open: true, holds: count(options.length, 'option') }}
+          >
+            <CopyOptions others={others} onCopy={setOptions} />
+            <OptionsConfig
+              groups={groups}
+              value={options}
+              onChange={setOptions}
+            />
+            {optionErrors.length > 0 && (
+              <p className="text-sm text-danger">{optionErrors[0]}</p>
+            )}
+          </Panel>
+        </NotebookPage>
 
         <div className="sticky bottom-0 z-10 -mx-1 flex flex-wrap items-center gap-3 border-t border-border bg-background/95 px-1 py-3 backdrop-blur">
           <Button

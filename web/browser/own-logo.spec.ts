@@ -1,6 +1,6 @@
 import { crc32, deflateSync } from 'node:zlib';
 import { signInAsAdmin } from './admin-session';
-import { expect, newVisitor, test } from './fixtures';
+import { expect, formPage, newVisitor, test } from './fixtures';
 
 /** A PNG picture (RGBA): dark where `ink` holds, white elsewhere, as a logo file would be. */
 function png(
@@ -54,6 +54,7 @@ test('a customer drops their own logo picture on a keychain: traced, shown in 3D
   const admin = await studio.newPage();
   await admin.goto('/admin/products?q=Name%20keychain');
   await admin.getByRole('link', { name: 'Name keychain' }).first().click();
+  await formPage(admin, 'Text & logos');
   const own = admin.getByLabel('Customers may bring their own logo');
   if (!(await own.isChecked())) {
     await own.check();

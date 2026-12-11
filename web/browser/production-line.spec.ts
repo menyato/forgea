@@ -1,5 +1,5 @@
 import { signInAsAdmin } from './admin-session';
-import { expect, test } from './fixtures';
+import { expect, formPage, test } from './fixtures';
 
 test.skip(({ isMobile }) => isMobile, 'One run is enough');
 
@@ -15,6 +15,7 @@ test('a piece made in two prints goes along the production line, part by part', 
   await page.goto('/admin/products/new');
   await page.getByLabel('Name', { exact: true }).fill(name);
   await page.getByLabel('Description').fill('A lamp: its base and its shade.');
+  await formPage(page, 'Printing');
   await page.getByLabel('Material (g)').fill('1');
   await page.getByLabel('Print time (h)').fill('1');
   const prints = page.getByRole('region', { name: 'Prints it is made in' });
@@ -29,6 +30,7 @@ test('a piece made in two prints goes along the production line, part by part', 
   }
   await prints.getByRole('button', { name: /^Use their total/ }).click();
   await expect(page.getByLabel('Material (g)')).toHaveValue('100.0');
+  await formPage(page, 'Sizes & options');
   await page.getByLabel('Offer Colour', { exact: true }).check();
   await page.getByRole('button', { name: 'Create product' }).click();
   await expect(page).toHaveURL(/\/admin\/products\/[0-9a-f-]{36}$/);

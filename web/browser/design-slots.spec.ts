@@ -1,6 +1,6 @@
 import { cube } from '../../api/prisma/example-models';
 import { signInAsAdmin } from './admin-session';
-import { expect, test } from './fixtures';
+import { expect, formPage, test } from './fixtures';
 
 /** A badge: a square with a square hole. */
 const BADGE =
@@ -47,6 +47,7 @@ test('the owner puts a name and a logo on any product; a customer writes their o
   await expect(page.getByLabel('Material (g)')).not.toHaveValue('');
 
   // The section starts folded on a new product.
+  await formPage(page, 'Text & logos');
   await page.getByText('Text and logos', { exact: true }).click();
   await page
     .getByLabel('Colours they print in')
@@ -66,6 +67,7 @@ test('the owner puts a name and a logo on any product; a customer writes their o
   await page.getByRole('button', { name: 'Top', exact: true }).last().click();
   await page.getByRole('button', { name: 'Create product' }).click();
   await expect(page).toHaveURL(/\/admin\/products\/[0-9a-f-]{36}$/);
+  await formPage(page, 'Text & logos');
   await expect(page.getByText(/2 places/)).toBeVisible();
 
   // In the shop: the customer types their name, and the cart keeps it.
@@ -122,6 +124,7 @@ test('a customer drags and sizes a logo on the model: it never leaves its face, 
     .first()
     .click();
   await page.getByRole('button', { name: 'Use these numbers' }).click();
+  await formPage(page, 'Text & logos');
   await page.getByText('Text and logos', { exact: true }).click();
   await page
     .getByLabel('Colours they print in')

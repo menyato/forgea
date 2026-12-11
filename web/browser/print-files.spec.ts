@@ -1,7 +1,7 @@
 import { cube } from '../../api/prisma/example-models';
 import { bambuThreeMf } from '../../api/test/three-mf-file';
 import { signInAsAdmin } from './admin-session';
-import { expect, test } from './fixtures';
+import { expect, formPage, test } from './fixtures';
 
 test('a product shown assembled and printed from sliced files: their totals price it, and the dashboard shows its model', async ({
   page,
@@ -31,6 +31,7 @@ test('a product shown assembled and printed from sliced files: their totals pric
   ).toBeVisible({ timeout: 15_000 });
 
   // The sliced files it is printed from, one after the other.
+  await formPage(page, 'Printing');
   const files = page.getByRole('list', { name: 'Print files' });
   for (const [i, file] of [
     'lamp_1_base_sliced.gcode.3mf',
@@ -75,12 +76,14 @@ test('a product shown assembled and printed from sliced files: their totals pric
     page.getByLabel(/Colour 2 \(file colour #b87333\)/),
   ).not.toHaveValue('');
   // The price is the slicer's: no purge waste added on top.
+  await formPage(page, 'Price');
   await expect(
-    page.getByText(/purge, tower and supports are in the sliced grams/),
+    page.getByText(/its purge, prime tower and supports are in them/),
   ).toBeVisible();
 
   await page.getByRole('button', { name: 'Create product' }).click();
   await expect(page).toHaveURL(/\/admin\/products\/[0-9a-f-]{36}$/);
+  await formPage(page, 'Printing');
   await expect(page.getByLabel('Name of print file 2')).toHaveValue(
     'lamp 2 shade',
   );

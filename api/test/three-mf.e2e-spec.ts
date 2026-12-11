@@ -204,12 +204,24 @@ describe('3MF products and own prices (e2e)', () => {
     );
   });
 
-  it('reads only 3MF files, only for whoever manages the catalog', async () => {
+  it('reads 3MF and STL files (an STL as one unsliced part), only for whoever manages the catalog', async () => {
     const stl = (await upload(admin.cookie, cubeStl(10), 'c.stl').expect(201))
       .body.key as string;
+    const read = (
+      await as(admin.cookie)
+        .post('/products/model-info', {
+          key: stl,
+          materialId: studio.material.id,
+        })
+        .expect(200)
+    ).body as { sliced: boolean; grams: string; colours: unknown[] };
+    expect(read.sliced).toBe(false);
+    expect(Number(read.grams)).toBeGreaterThan(0);
+    expect(read.colours).toHaveLength(1);
+    // Its compressed copy is no file to measure.
     await as(admin.cookie)
       .post('/products/model-info', {
-        key: stl,
+        key: stl.replace(/\.stl$/, '.lite.glb'),
         materialId: studio.material.id,
       })
       .expect(400);

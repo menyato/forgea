@@ -333,9 +333,9 @@ function ThreeMfInfo({
               role="alert"
               className="rounded-md bg-warning/15 px-3 py-2 text-text"
             >
-              This 3MF isn&apos;t sliced, so it can&apos;t price the product:
-              its purge, prime tower and supports aren&apos;t known. In Bambu
-              Studio, slice the plate, then choose{' '}
+              This 3MF isn&apos;t sliced, so these numbers are a guess from its
+              volume: its purge, prime tower and supports aren&apos;t known. For
+              the exact ones, slice the plate in Bambu Studio, then choose{' '}
               <strong>File → Export → Export plate sliced file</strong> and
               upload that <strong>.gcode.3mf</strong> here.
             </p>
@@ -352,13 +352,11 @@ function ThreeMfInfo({
               </li>
             ))}
           </ul>
-          {info.sliced && (
-            <p>
-              <Button variant="secondary" onClick={() => onUse(info)}>
-                Use these numbers
-              </Button>
-            </p>
-          )}
+          <p>
+            <Button variant="secondary" onClick={() => onUse(info)}>
+              Use these numbers
+            </Button>
+          </p>
         </>
       )}
     </div>

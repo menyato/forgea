@@ -1,5 +1,5 @@
 import { signInAsAdmin } from './admin-session';
-import { expect, test } from './fixtures';
+import { expect, formPage, test } from './fixtures';
 
 test('a vendor bill shelves its reels at their real cost, and a record history uses cannot be deleted', async ({
   page,
@@ -75,6 +75,7 @@ test('a vendor bill shelves its reels at their real cost, and a record history u
   await page.getByLabel('Name', { exact: true }).fill(`Piece ${tag}`);
   await page.getByLabel('Category').selectOption({ label: `Used ${tag}` });
   await page.getByLabel('Description').fill('A test piece.');
+  await formPage(page, 'Printing');
   await page.getByLabel('Material (g)').fill('10');
   await page.getByLabel('Print time (h)').fill('1');
   await page.getByRole('button', { name: 'Create product' }).click();

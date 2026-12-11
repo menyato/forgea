@@ -1,6 +1,6 @@
 import type { Page } from '@playwright/test';
 import { signInAsAdmin } from './admin-session';
-import { expect, newVisitor, test } from './fixtures';
+import { expect, formPage, newVisitor, test } from './fixtures';
 
 /**
  * A piece designed freely: the studio makes a standing initial; a customer starts from a look,
@@ -39,8 +39,10 @@ test('a customer designs a standing initial freely: drags, adds, sees it in 3D, 
     .fill(
       'A baby initial: put the name, the date and the weight where you like.',
     );
+  await formPage(admin, 'Printing');
   await admin.getByLabel('Material (g)').fill('100');
   await admin.getByLabel('Print time (h)').fill('5');
+  await formPage(admin, 'Text & logos');
   await admin.getByLabel('Customers design their own text').check();
   await admin
     .getByLabel('What it is')

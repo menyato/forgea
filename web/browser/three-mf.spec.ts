@@ -1,6 +1,6 @@
 import { bambuThreeMf } from '../../api/test/three-mf-file';
 import { signInAsAdmin } from './admin-session';
-import { expect, test } from './fixtures';
+import { expect, formPage, test } from './fixtures';
 
 test('a product from a sliced Bambu Studio 3MF: its colours, grams and time, and the owner’s own price', async ({
   page,
@@ -53,10 +53,12 @@ test('a product from a sliced Bambu Studio 3MF: its colours, grams and time, and
   await expect(page.getByLabel('Material (g)')).toHaveValue('12.5');
 
   // Each file colour gets the shop's name for it: that is the stock it comes from.
+  await formPage(page, 'Printing');
   await page.getByLabel(/Colour 1 \(file colour #aa2222\)/).fill('Red');
   await page.getByLabel(/Colour 2 \(file colour #b87333\)/).fill('Copper');
 
   // The calculated price stays in view beside the owner's own.
+  await formPage(page, 'Price');
   await page.getByLabel('Use my own price').check();
   await page.getByLabel('My price for one piece (USD)').fill('30');
   await expect(
@@ -103,6 +105,7 @@ test('customers recolour the parts of a 3MF product: each colour priced by its o
   await page.getByRole('button', { name: 'Use these numbers' }).click();
 
   // The owner names the parts customers recolour; the colour beside each is where it starts.
+  await formPage(page, 'Printing');
   await page.getByLabel(/Colour 1 \(file colour #aa2222\)/).fill('Black');
   await page.getByLabel(/Colour 2 \(file colour #b87333\)/).fill('Copper silk');
   // One box lets customers choose every colour; each starts named after its own colour.
@@ -150,7 +153,7 @@ test('customers recolour the parts of a 3MF product: each colour priced by its o
   await expect(line).toContainText('Ears: Black');
 });
 
-test('a 3MF never sliced shows in 3D but asks for the sliced file before it prices anything', async ({
+test('a 3MF never sliced is estimated from its volume, and asks for the sliced file for exact numbers', async ({
   page,
   context,
   baseURL,
@@ -173,7 +176,10 @@ test('a 3MF never sliced shows in 3D but asks for the sliced file before it pric
   await expect(
     page.getByRole('alert').getByText('Export plate sliced file'),
   ).toBeVisible();
+  // Its guess fills the new product in, as an STL's does.
+  await expect(page.getByText('(a guess from the volume)')).toBeVisible();
+  await expect(page.getByLabel('Material (g)')).not.toHaveValue('');
   await expect(
     page.getByRole('button', { name: 'Use these numbers' }),
-  ).toHaveCount(0);
+  ).toBeVisible();
 });
