@@ -3,7 +3,7 @@ import { finishSignUp } from './mail';
 import { cube } from '../../api/prisma/example-models';
 import { signInAsAdmin } from './admin-session';
 
-test('the owner adds a product with a 3D model and options, and a shopper buys it in a colour', async ({
+test('the owner adds a product with a 3D model, options and a photo, and a shopper buys it in a colour', async ({
   page,
   context,
   baseURL,
@@ -45,6 +45,24 @@ test('the owner adds a product with a 3D model and options, and a shopper buys i
   // Offer the colours (the seeded Colour option), Black by default.
   await formPage(page, 'Sizes & options');
   await page.getByLabel('Offer Colour', { exact: true }).check();
+  // And a photo of it.
+  await formPage(page, 'Photos');
+  const photos = page.getByRole('region', { name: 'Photos', exact: true });
+  const png = await page.evaluate(() => {
+    const canvas = document.createElement('canvas');
+    canvas.width = canvas.height = 300;
+    const ctx = canvas.getContext('2d')!;
+    ctx.fillStyle = '#c87533';
+    ctx.fillRect(0, 0, 300, 300);
+    return canvas.toDataURL('image/png').split(',')[1]!;
+  });
+  await photos.getByLabel(/Add a photo/).setInputFiles({
+    name: 'cube.png',
+    mimeType: 'image/png',
+    buffer: Buffer.from(png, 'base64'),
+  });
+  await photos.getByRole('button', { name: 'Upload' }).click();
+  await expect(photos.getByRole('img', { name: 'Photo 1' })).toBeVisible();
   await page.getByRole('button', { name: 'Create product' }).click();
   await expect(page).toHaveURL(/\/admin\/products\/[0-9a-f-]{36}$/);
   // The API prices it as it is edited.
@@ -55,7 +73,18 @@ test('the owner adds a product with a 3D model and options, and a shopper buys i
   await page.goto(`/products/test-cube-${tag}`);
   await expect(page.getByRole('heading', { name })).toBeVisible();
   await expect(page.locator('canvas')).toBeVisible();
+  // The photo takes the model's place; a colour chosen brings the model back to show it.
+  const photo = page.getByRole('img', { name: `${name}, photo 1 of 1` });
+  await page.getByRole('button', { name: 'Photo 1' }).click();
+  await expect(photo).toBeVisible();
+  await expect(page.locator('canvas')).toBeHidden();
   await page.getByText('Forest green').click();
+  await expect(page.locator('canvas')).toBeVisible();
+  await expect(photo).toBeHidden();
+  await expect(page.getByRole('button', { name: '3D view' })).toHaveAttribute(
+    'aria-pressed',
+    'true',
+  );
   await page.getByRole('button', { name: 'Add to cart' }).click();
   await expect(page.getByText('In your cart.')).toBeVisible();
   await page.goto('/cart');

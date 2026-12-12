@@ -74,7 +74,9 @@ at the bottom of the screen on every tab and saves all of them.
    slicer's own grams, time, size, colours, the material it prints in and each colour's
    **Printed from** set to the closest reel on your shelf (check them); an unsliced 3MF, an
    STL or a GLB with grams and time estimated from its volume (**Use these numbers** fills them
-   in again after you change how solid it prints).
+   in again after you change how solid it prints). **Photos** (up to 8, PNG, JPEG or WebP) show
+   on its shop page in a strip under the 3D model: a click shows one large, and the model comes
+   back when the customer picks an option. Without a model, the first photo is the large view.
 3. **Print files:** add each sliced file (Bambu Studio: slice, then File → Export → **Export
    plate sliced file**, a `.gcode.3mf`). The panel shows each file's grams per colour, time
    and set-up. A product with no grams yet takes their totals by itself; **Use the totals** does it

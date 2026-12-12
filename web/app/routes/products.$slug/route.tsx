@@ -33,6 +33,7 @@ import {
 import { useSlotExtras } from '~/features/design-slots/use-slot-extras';
 import { depositRule } from '~/features/orders/deposit-rule';
 import { AddToCartForm, ProductHeading } from './product-parts';
+import { ProductMedia, viewSize } from './product-media';
 
 export function meta({ loaderData: d, matches }: Route.MetaArgs) {
   if (!d) return [{ title: 'Product not found — Forgea' }];
@@ -244,6 +245,7 @@ function CatalogProduct({
     () => partColours(product, choices),
     [product, choices],
   );
+  const { modelKey } = product;
 
   return (
     <main
@@ -251,23 +253,34 @@ function CatalogProduct({
     >
       {/* Edge to edge on phones; beside the details, and sticky, on wider screens. */}
       <div className="-mx-4 sm:mx-0 lg:sticky lg:top-24 lg:self-start">
-        {product.modelKey ? (
-          <ModelViewer
-            modelKey={product.modelKey}
-            label={product.name}
-            color={color ?? undefined}
-            recolour={recolour}
-            extras={extras}
-            movable={movable}
-            onMove={moveSlot}
-            // A logo to place: it must not turn away from whoever is placing it.
-            still={movable.length > 0}
-            className="sm:rounded-lg lg:aspect-auto lg:h-[min(78dvh,52rem)]"
+        {modelKey || product.imageKeys.length > 0 ? (
+          <ProductMedia
+            name={product.name}
+            photos={product.imageKeys}
+            focus={optionsJson + slotsJson}
+            model={
+              modelKey
+                ? (className) => (
+                    <ModelViewer
+                      modelKey={modelKey}
+                      label={product.name}
+                      color={color ?? undefined}
+                      recolour={recolour}
+                      extras={extras}
+                      movable={movable}
+                      onMove={moveSlot}
+                      // A logo to place: it must not turn away from whoever is placing it.
+                      still={movable.length > 0}
+                      className={className}
+                    />
+                  )
+                : null
+            }
           />
         ) : (
           <div
             aria-hidden="true"
-            className="grid aspect-square place-items-center bg-surface font-display text-5xl font-bold text-text-muted sm:rounded-lg lg:aspect-auto lg:h-[min(78dvh,52rem)]"
+            className={`grid aspect-square place-items-center bg-surface font-display text-5xl font-bold text-text-muted ${viewSize(false)}`}
           >
             {product.material.code}
           </div>
