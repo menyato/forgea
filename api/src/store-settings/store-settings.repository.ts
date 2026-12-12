@@ -42,6 +42,8 @@ export class StoreSettingsRepository {
       | 'estimateSolidityPercent'
       | 'estimateSpreadPercent'
       | 'autoQuoteSlicedFiles'
+      | 'clientFilamentExtraPercent'
+      | 'clientFilamentExtraGrams'
     >,
     updatedByUserId: string,
   ): Promise<StoreSettings> {

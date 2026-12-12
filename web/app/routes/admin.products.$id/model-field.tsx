@@ -14,7 +14,7 @@ import {
   ModelViewer,
 } from '~/features/model-viewer/model-viewer';
 import { isThreeMf } from '~/features/model-viewer/model-source';
-import { Swatch } from '~/features/stock/stock-ui';
+import { Swatch } from '~/components/ui/swatch';
 import type { ModelInfoResult, UploadResult } from './route';
 import { formatHours } from '~/lib/duration';
 

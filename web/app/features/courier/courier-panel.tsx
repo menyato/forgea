@@ -4,6 +4,7 @@ import { useFetcher } from 'react-router';
 import { Money } from '~/components/money';
 import { Button } from '~/components/ui/button';
 import { Field, SelectField } from '~/components/ui/field';
+import { useCan } from '~/features/admin/access';
 import { Panel, SaveStatus } from '~/features/admin/admin-ui';
 import type { SaveResult } from '~/features/admin/staff.server';
 
@@ -139,4 +140,16 @@ export function CourierPanel({
       )}
     </Panel>
   );
+}
+
+/** The courier panel beside an order's delivery papers; nothing when the order can't be read. */
+export function PapersCourier({ order }: { order: StaffOrder | null }) {
+  const can = useCan();
+  return order ? (
+    <CourierPanel
+      key={JSON.stringify(order.courier)}
+      order={order}
+      mayChange={can('orders.manage')}
+    />
+  ) : null;
 }

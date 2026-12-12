@@ -12,8 +12,8 @@ import {
   grams,
   RecordPage,
   SignedGrams,
-  Swatch,
 } from '~/features/stock/stock-ui';
+import { Swatch } from '~/components/ui/swatch';
 import { apiContext } from '~/lib/request.server';
 import type { Route } from './+types/route';
 

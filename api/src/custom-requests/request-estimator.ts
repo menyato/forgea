@@ -6,7 +6,11 @@ import {
   type QuoteBreakdown,
   type UnitCostInput,
 } from '@forgea/pricing';
-import { type PrintFile, type RequestEstimate } from '@forgea/types';
+import {
+  type PrintFile,
+  type RequestEstimate,
+  type SizeCm,
+} from '@forgea/types';
 import { ModelFileInfoService } from '../products/model-file-info.js';
 import { PricingService } from '../pricing/pricing.service.js';
 import { PrintFilePricing } from '../stock/print-file-price.js';
@@ -17,6 +21,7 @@ import {
 } from '../uploads/model-optimizer.js';
 import { UploadsService } from '../uploads/uploads.service.js';
 import { CustomRequestsRepository } from './custom-requests.repository.js';
+import { clientColoursOn } from '../stock/client-colours.js';
 
 /**
  * The instant price for a customer's 3D model. The server measures the stored file itself
@@ -73,21 +78,27 @@ export class RequestEstimator {
     file: { key: string; mimeType: string },
     materialId: string | null,
     quantity: number,
+    clientColours: readonly string[] = [],
   ): Promise<RequestEstimate | null> {
-    return (await this.assess(file, materialId, quantity)).estimate;
+    return (await this.assess(file, materialId, quantity, clientColours))
+      .estimate;
   }
 
-  /** The estimate, and for a 3MF what one piece takes (kept with the request, for stock). */
+  /**
+   * The estimate, and for a 3MF what one piece takes (kept with the request, for stock), with
+   * the colours the customer sends themselves (`clientColours`) marked and not charged.
+   */
   async assess(
     file: { key: string; mimeType: string },
     materialId: string | null,
     quantity: number,
+    clientColours: readonly string[] = [],
   ): Promise<{
     estimate: RequestEstimate | null;
     printFile: PrintFile | null;
   }> {
     if (file.mimeType === 'model/3mf') {
-      return this.threeMf(file.key, materialId, quantity);
+      return this.threeMf(file.key, materialId, quantity, clientColours);
     }
     return {
       estimate: await this.stl(file, materialId, quantity),
@@ -99,6 +110,7 @@ export class RequestEstimator {
     key: string,
     materialId: string | null,
     quantity: number,
+    clientColours: readonly string[],
   ): Promise<{
     estimate: RequestEstimate | null;
     printFile: PrintFile | null;
@@ -108,9 +120,9 @@ export class RequestEstimator {
       throw new BadRequestException('That material is not available');
     }
     const { requests: rules } = await this.settings.get();
-    let printFile: PrintFile;
+    let read: PrintFile;
     try {
-      printFile = await this.files.printFile(
+      read = await this.files.printFile(
         key,
         material.id,
         rules.estimateSolidityPercent,
@@ -122,6 +134,8 @@ export class RequestEstimator {
       }
       throw error;
     }
+    // Their own filament costs them nothing here: only the printing is charged.
+    const printFile = clientColoursOn(read, clientColours);
     const unitPrice = await this.pricing.shopPrice(
       await this.costInput(printFile, material),
     );
@@ -140,6 +154,12 @@ export class RequestEstimator {
         grams: printFile.grams,
         printHours: printFile.printHours,
         material: { code: material.code, name: material.name },
+        colours: printFile.colours,
+        size: await this.sizeOf(
+          key,
+          material.id,
+          rules.estimateSolidityPercent,
+        ),
       },
       printFile,
     };
@@ -266,6 +286,26 @@ export class RequestEstimator {
       grams: print.grams,
       printHours: print.printHours,
       material: { code: material.code, name: material.name },
+      colours: [],
+      size: await this.sizeOf(
+        file.key,
+        material.id,
+        rules.estimateSolidityPercent,
+      ),
     };
+  }
+
+  /** The model's measurements, for the customer to check (null: the file says none). */
+  private async sizeOf(
+    key: string,
+    materialId: string,
+    solidityPercent: number,
+  ): Promise<SizeCm | null> {
+    try {
+      return (await this.files.measure(key, materialId, solidityPercent)).size;
+    } catch (error) {
+      if (error instanceof BadRequestException) return null;
+      throw error;
+    }
   }
 }

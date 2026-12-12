@@ -6,6 +6,7 @@ import type {
 import { type ReactNode, useState } from 'react';
 import { Link, type useFetcher } from 'react-router';
 import { Button, buttonClass } from '~/components/ui/button';
+import { Swatch } from '~/components/ui/swatch';
 import { Field } from '~/components/ui/field';
 import { useCan } from '~/features/admin/access';
 import {
@@ -136,30 +137,6 @@ export function SignedGrams({ value }: { value: number }) {
       {value > 0 ? '+' : '−'}
       {grams(Math.abs(value))}
     </span>
-  );
-}
-
-export function Swatch({
-  hex,
-  large = false,
-}: {
-  hex: string | null;
-  large?: boolean;
-}) {
-  const size = large ? 'h-8 w-8' : 'h-4 w-4';
-  return (
-    <span
-      aria-hidden
-      className={`${size} inline-block shrink-0 rounded-full border border-border`}
-      style={
-        hex
-          ? { backgroundColor: hex }
-          : {
-              backgroundImage:
-                'repeating-linear-gradient(45deg, var(--color-border) 0 3px, transparent 3px 6px)',
-            }
-      }
-    />
   );
 }
 

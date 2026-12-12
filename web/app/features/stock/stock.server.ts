@@ -12,6 +12,7 @@ import {
   StudioPrintDto,
 } from '@forgea/validation';
 import { checked, save, text } from '~/features/admin/staff.server';
+import { filamentChoices } from '~/features/production/choices.server';
 import type { ApiClient } from '~/lib/api-client.server';
 import { coloursFrom } from './stock-ui';
 
@@ -118,6 +119,8 @@ export async function studioPrint(
       productId: text(form, 'productId'),
       size: text(form, 'size'),
       colour: text(form, 'colour'),
+      // A product with no colours of its own: the reel it was printed from.
+      stockItemId: text(form, 'stockItemId'),
       // A recoloured piece: each part with the colour it was printed in.
       parts: form.getAll('part').map((part, i) => ({
         part: String(part),
@@ -155,7 +158,10 @@ export async function weighSpools(api: ApiClient, form: FormData) {
 
 /** What the studio-print and failed-print pages choose from. */
 export async function printChoices(api: ApiClient, url: URL) {
-  const printables = await api.get<StockPrintable[]>('/stock/printables');
+  const [printables, filaments] = await Promise.all([
+    api.get<StockPrintable[]>('/stock/printables'),
+    filamentChoices(api),
+  ]);
   const list = printables.ok ? printables.data : [];
   const line = url.searchParams.has('line')
     ? lineOf((await stockOverview(api)).items, url)
@@ -163,6 +169,7 @@ export async function printChoices(api: ApiClient, url: URL) {
   return {
     requestKey: randomUUID(),
     printables: list,
+    filaments,
     line,
   };
 }

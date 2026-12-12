@@ -1,4 +1,5 @@
 import {
+  clientColourNames,
   type QuotableProduct,
   type CheckoutResult,
   type KeptRequestPrice,
@@ -274,10 +275,13 @@ async function printFile(api: ApiClient, form: FormData) {
     return data<PrintFileResult>({ error: 'Choose a file' }, { status: 400 });
   const materialId = text(form, 'materialId');
   const customRequestId = text(form, 'customRequestId');
+  // Given when the team ticks a colour: else the API starts from the request's kept price.
+  const clientColours = jsonField(form, 'clientColours');
   const r = await api.post<QuotationPrintFileView>('/quotations/print-file', {
     key,
     ...(materialId ? { materialId } : {}),
     ...(customRequestId ? { customRequestId } : {}),
+    ...(Array.isArray(clientColours) ? { clientColours } : {}),
   });
   return r.ok
     ? data<PrintFileResult>({ file: r.data })
@@ -493,6 +497,7 @@ export default function QuotationPage({ loaderData }: Route.ComponentProps) {
                 ? {
                     printFileKey: l.printFile.fileKey,
                     printMaterialId: l.printFile.materialId,
+                    clientColours: clientColourNames(l.printFile),
                   }
                 : {}),
             })),

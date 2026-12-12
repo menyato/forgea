@@ -281,7 +281,11 @@ export async function pickReels(
     res.body as {
       lines: {
         orderItemId: string;
-        colours: { colour: string; suggestedId: string | null }[];
+        colours: {
+          colour: string;
+          suggestedId: string | null;
+          client?: true;
+        }[];
       }[];
     }
   ).lines;
@@ -292,10 +296,13 @@ export async function pickReels(
     .send({
       lines: lines.map((l) => ({
         orderItemId: l.orderItemId,
-        colours: l.colours.map((c) => ({
-          colour: c.colour,
-          stockItemId: c.suggestedId,
-        })),
+        // The colours the client sends have no reel of ours.
+        colours: l.colours
+          .filter((c) => !c.client)
+          .map((c) => ({
+            colour: c.colour,
+            stockItemId: c.suggestedId,
+          })),
       })),
     })
     .expect(200);

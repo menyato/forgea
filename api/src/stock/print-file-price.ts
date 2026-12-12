@@ -10,7 +10,8 @@ import { StockService } from './stock.service.js';
  * printed from the reel the product editor links it to (`reelForColour` over the same list,
  * `StockService.filaments`), at that reel's price as a product reads it (its spools' price, else
  * its material's: `ProductsRepository.filaments`), averaged by grams (`averagePricePerGram`); a
- * colour no reel fits at the chosen material's price.
+ * colour no reel fits at the chosen material's price. A colour the client sends themselves
+ * (`client`, `clientColoursOn`) costs nothing: only the machine's time and the rest are charged.
  *
  * Used by a custom request's instant estimate and its design's quote and by a quotation line made
  * from a 3MF, so one file gives one price on every screen.
@@ -28,7 +29,7 @@ export class PrintFilePricing {
   ): Promise<string> {
     const shelf = await this.stock.filaments(studioDay());
     const picked = file.colours.map((c) =>
-      reelForColour(c, shelf, material.code),
+      c.client ? undefined : reelForColour(c, shelf, material.code),
     );
     const ids = [...new Set(picked.flatMap((r) => (r ? [r.id] : [])))];
     const rows = ids.length
@@ -53,7 +54,11 @@ export class PrintFilePricing {
         const reel = picked[i];
         return {
           grams: c.grams,
-          pricePerGram: reel ? (price.get(reel.id) ?? null) : null,
+          pricePerGram: c.client
+            ? '0'
+            : reel
+              ? (price.get(reel.id) ?? null)
+              : null,
         };
       }),
     );

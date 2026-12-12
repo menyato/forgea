@@ -182,6 +182,12 @@ product's model (also for products not in the shop); never the file itself.
 **Getting paid:** the order's **Invoices** panel: post the invoice, then **Record the payment**
 (cash or transfer). The Business page and the books follow.
 
+**What customers see on the request form:** their model's size as the file says (they check it
+is the size they meant), and **Colours we have**: every reel on your shelf with filament left, by
+material, one click to fill the colour. Nothing about how much is left or what it cost. A reel
+you receive shows there at once and one you use up leaves it, so keeping the shelf right keeps
+the form right.
+
 **Custom requests** (customers send a file or an idea): Orders → **Custom requests**. A file is
 priced as the shop prices a product (the same costs, profit and reels: each of its colours at
 the reel of that colour), and customers see a range around that price (your spread, Payment,
@@ -209,6 +215,29 @@ out again. The same file gives the same price wherever it is priced
 (the product calculator, **Price by the shop's rules**, or a quotation line made from the 3MF):
 each colour at the spool that prints it, PLA colours from PLA spools and PETG from PETG, whatever
 material the request asked for. A product made from the file links its colours to those spools.
+
+**The client sends their own filament** (their colours, your gold): in **Price by the shop's
+rules**, tick those colours under **Filament the client sends us (not charged)**; on a quotation
+line made from a 3MF, tick **they send it** beside each. Those colours cost nothing (the printer
+time is still charged), and **Keep this price for the quotation** keeps the ticks, so **Write a
+quotation** starts with them. The quotation the customer gets (page and email) lists **Filament
+to send us**: for each colour, what the pieces use and how much to send, with extra for a
+restart (Settings → **Payment, requests & emails** → Custom requests: 25 % and at least 10 g by
+default, rounded up to 5 g). On the order those colours need no reel on the **Filaments** panel
+and nothing comes off your shelf for them; a print run's Done grams count only your share.
+
+Customers can say it themselves: when their 3MF has colours, the request form asks **Sending us
+your own filament?** with a tick per colour. Their price range leaves those colours out, a sliced
+file is then not quoted at once (you check what they send first), and their request page says how
+much to send. On your request page **What it takes** names what they send, and the price starts
+with those colours ticked (on your own design too, for colours with the same name), as does
+**Write a quotation**: untick one to charge it.
+
+An order placed before you knew (Youssof's, say): on its page, **Filaments** panel, tick **The
+client sends this filament** under each of their colours and **Save the reels**. That works until
+the order is closed, in production too: what stock gave for those colours goes back to the shelf,
+the order's cost and profit drop to your share, and its print run keeps only your reels. Untick it
+to take it from your shelf again.
 
 **Variants** (a piece in two versions, e.g. "Colours" and "All silver", or a cane in 1.00 m and
 1.30 m): in the product's **Sizes and variants**, type the name under **New variant** and press
@@ -269,6 +298,10 @@ if they choose it, is paid as usual.
   Tick **A test print** for a print made to try something (a fit, a colour, a setting): it goes
   to **Tests** on Where it is, apart from what you sell, and never on the shelf. A test still
   on the printer goes there when you mark it done.
+  A product with no colours of its own (a fit test, a one-colour piece) asks **Printed from**:
+  choose the filament it really came off (the gold PETG for a PLA product's test) and its grams
+  come off that reel at that reel's price; leave **Its material** to take them from the
+  material's plain line.
   The same from Ready pieces → **Printed to sell**: the product shows with its model and the
   colours it starts in; choose each part's colour and the filament comes off those reels.
   Pieces made before (or elsewhere): Ready pieces → **Add pieces by hand** (no filament taken),

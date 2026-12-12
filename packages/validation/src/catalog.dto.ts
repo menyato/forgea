@@ -53,6 +53,7 @@ import {
   SlotChoiceDto,
   TextDesignDto,
 } from './text-studio.dto.js';
+import { OptionalText } from './rules.js';
 
 // Every rule for the catalog is configured in the dashboard; these DTOs only keep the data
 // well-formed. One "Save…" DTO serves both create (POST) and edit (PUT): the form always sends
@@ -84,10 +85,7 @@ export class SaveCategoryDto extends SortedActive {
   @MaxLength(80)
   name!: string;
 
-  @IsOptional()
-  @Trim()
-  @IsString()
-  @MaxLength(500)
+  @OptionalText(500)
   description?: string;
 }
 
@@ -286,19 +284,13 @@ export class ProductColourDto {
   stockItemId?: string;
 
   /** What customers call this part ("Body"), when they choose its colour; `colour` starts it. */
-  @IsOptional()
-  @Trim()
-  @IsString()
-  @MaxLength(PRODUCT_PART_NAME_MAX_LENGTH, {
+  @OptionalText(PRODUCT_PART_NAME_MAX_LENGTH, {
     message: `At most ${PRODUCT_PART_NAME_MAX_LENGTH} characters`,
   })
   part?: string;
 
   /** The part's starting choice on the product page (a label of the part colours); none = automatic. */
-  @IsOptional()
-  @Trim()
-  @IsString()
-  @MaxLength(PRODUCT_PART_NAME_MAX_LENGTH, {
+  @OptionalText(PRODUCT_PART_NAME_MAX_LENGTH, {
     message: `At most ${PRODUCT_PART_NAME_MAX_LENGTH} characters`,
   })
   startsAs?: string;
@@ -446,10 +438,7 @@ export class SaveProductDto {
   isCustom!: boolean;
 
   /** "Designed by …": a studio or guest designer's name. */
-  @IsOptional()
-  @Trim()
-  @IsString()
-  @MaxLength(100)
+  @OptionalText(100)
   designer?: string;
 
   @IsBoolean()

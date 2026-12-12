@@ -1,4 +1,6 @@
+import { formatSizeCm } from '@forgea/types';
 import { Money } from '~/components/money';
+import { Swatch } from '~/components/ui/swatch';
 import { Busy } from '~/components/brand/busy';
 import { useEffect, useRef, useState } from 'react';
 import { useFetcher } from 'react-router';
@@ -19,6 +21,8 @@ const PRICED = /\.(stl|3mf)$/;
 export function RequestFile({
   fileKey,
   onFileKey,
+  theirs,
+  onTheirs,
   materialId,
   quantity,
   maxMb,
@@ -26,6 +30,9 @@ export function RequestFile({
 }: {
   fileKey: string | null;
   onFileKey: (key: string | null) => void;
+  /** The colours of their 3MF they send themselves: left out of the price. */
+  theirs: readonly string[];
+  onTheirs: (colours: string[]) => void;
   materialId: string;
   quantity: string;
   maxMb: number | null;
@@ -42,20 +49,22 @@ export function RequestFile({
     if (uploaded) onFileKey(uploaded.key);
   }, [uploaded, onFileKey]);
 
-  // Re-estimate when the model, material or quantity changes (after a short pause).
+  // Re-estimate when the model, material, quantity or their own colours change (after a short
+  // pause).
   const { submit: requestEstimate } = estimate;
+  const clientColours = JSON.stringify(theirs);
   useEffect(() => {
     if (!fileKey || !PRICED.test(fileKey)) return;
     const timer = setTimeout(
       () =>
         void requestEstimate(
-          { intent: 'estimate', fileKey, materialId, quantity },
+          { intent: 'estimate', fileKey, materialId, quantity, clientColours },
           { method: 'post' },
         ),
       300,
     );
     return () => clearTimeout(timer);
-  }, [requestEstimate, fileKey, materialId, quantity]);
+  }, [requestEstimate, fileKey, materialId, quantity, clientColours]);
 
   const range = estimate.data?.estimate;
   const isModel = fileKey !== null && /\.(stl|glb|3mf)$/.test(fileKey);
@@ -130,7 +139,7 @@ export function RequestFile({
               <span className="text-text-muted">
                 for {quantity || 1}, in {range.material.name} (
                 {Number(range.grams)} g each, from your slicer).{' '}
-                {autoQuote ? (
+                {autoQuote && theirs.length === 0 ? (
                   <>
                     Send the request and your quote is{' '}
                     <Money amount={range.price} />: you can order straight away.
@@ -156,6 +165,52 @@ export function RequestFile({
             </span>
           ) : null}
         </p>
+      )}
+      {range?.size && (
+        <p className="text-sm">
+          <span className="font-medium">
+            Your model: {formatSizeCm(range.size)}
+          </span>{' '}
+          <span className="text-text-muted">
+            (as your file says). Should it be bigger or smaller? Say so in the
+            description.
+          </span>
+        </p>
+      )}
+      {range && range.colours.length > 0 && (
+        <fieldset className="grid gap-2 text-sm">
+          <legend className="font-medium">Sending us your own filament?</legend>
+          <p className="text-text-muted">
+            Tick the colours you send: we print them from your filament and
+            don't charge for it, only for the printing. We tell you how much to
+            send.
+          </p>
+          <ul className="flex flex-wrap gap-x-5 gap-y-2">
+            {range.colours.map((c, i) => (
+              <li key={c.colour}>
+                <label className="flex items-center gap-2">
+                  <input
+                    type="checkbox"
+                    id={`own-filament-${i}`}
+                    name={`own-filament-${i}`}
+                    autoComplete="off"
+                    checked={theirs.includes(c.colour)}
+                    onChange={(e) =>
+                      onTheirs(
+                        e.currentTarget.checked
+                          ? [...theirs, c.colour]
+                          : theirs.filter((t) => t !== c.colour),
+                      )
+                    }
+                  />
+                  <Swatch hex={c.hex} />
+                  {c.colour}
+                  {c.type ? ` (${c.type})` : ''} · {Number(c.grams)} g each
+                </label>
+              </li>
+            ))}
+          </ul>
+        </fieldset>
       )}
       {fileKey && (
         <button

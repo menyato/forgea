@@ -23,7 +23,6 @@ import type {
   ProductTextOffer,
   TextDesignInput,
 } from '@forgea/types';
-import { CART_QUANTITY_MAX } from '@forgea/validation/constants';
 import {
   lazy,
   Suspense,
@@ -32,11 +31,8 @@ import {
   useMemo,
   useState,
 } from 'react';
-import { Link, useFetcher } from 'react-router';
-import { Busy } from '~/components/brand/busy';
 import { PAGE_WIDTH } from '~/components/layout/page-width';
 import { Money } from '~/components/money';
-import { Button, buttonClass } from '~/components/ui/button';
 import { useHydrated } from '~/features/model-viewer/model-viewer';
 import { OwnLogoField } from '~/features/own-logo/own-logo-field';
 import {
@@ -53,6 +49,7 @@ import {
   Swatches,
   Loading,
 } from './text-designer-parts';
+import { AddToCartForm, ProductHeading } from './product-parts';
 
 // three.js and HarfBuzz are large: they load only here, and only in the browser.
 const TextPreview = lazy(
@@ -177,7 +174,6 @@ export function TextDesigner({
   const [couplePlaced, setCouplePlaced] = useState<CoupleLayout | null>(null);
   // Something to make: a text, or on a keychain a logo alone.
   const designed = typed !== '' || (keychain && logoId !== '');
-  const [quantity, setQuantity] = useState(1);
   const [problem, setProblem] = useState<string | null>(null);
   const onProblem = useCallback((p: string | null) => setProblem(p), []);
 
@@ -228,10 +224,6 @@ export function TextDesigner({
   const { onMeasured, measuredJson, stale, price } = live;
   const priceError = live.error;
 
-  const cart = useFetcher<{ ok?: boolean; error?: string }>();
-  const [addedFor, setAddedFor] = useState<string | null>(null);
-  const added =
-    cart.state === 'idle' && cart.data?.ok === true && addedFor === designJson;
   const blocked = !designed || !!problem || !!priceError || !font;
   const colourName = useMemo(
     () => new Map(offer.colours.map((c) => [c.id, c.label])),
@@ -268,30 +260,7 @@ export function TextDesigner({
       </div>
 
       <div className="grid content-start gap-6 lg:py-4">
-        <nav aria-label="Breadcrumb" className="text-sm text-text-muted">
-          <Link to="/shop" className="hover:underline">
-            Shop
-          </Link>
-          {product.category && (
-            <>
-              {' / '}
-              <Link
-                to={`/shop?category=${product.category.slug}`}
-                className="hover:underline"
-              >
-                {product.category.name}
-              </Link>
-            </>
-          )}
-        </nav>
-        <header className="grid gap-2">
-          <h1 className="font-display text-[clamp(2.25rem,4vw,3.5rem)] leading-none font-extrabold tracking-tight text-balance">
-            {product.name}
-          </h1>
-          <p className="max-w-[60ch] text-lg text-text-muted">
-            {product.description}
-          </p>
-        </header>
+        <ProductHeading product={product} />
 
         <div className="grid gap-1.5">
           {couple ? (
@@ -858,63 +827,23 @@ export function TextDesigner({
           )}
         </div>
 
-        <cart.Form
-          method="post"
-          action="/cart"
-          className="flex flex-wrap items-end gap-3"
-          onSubmit={() => setAddedFor(designJson)}
-        >
-          <input type="hidden" name="intent" value="add" />
-          <input type="hidden" name="productId" value={product.id} />
-          <input type="hidden" name="options" value="[]" />
-          <input type="hidden" name="design" value={designJson} />
-          {measuredJson && (
-            <input type="hidden" name="measured" value={measuredJson} />
-          )}
-          <label className="grid gap-1 text-sm">
-            <span>Quantity</span>
-            <input
-              type="number"
-              name="quantity"
-              autoComplete="off"
-              min={1}
-              max={CART_QUANTITY_MAX}
-              value={quantity}
-              onChange={(e) => setQuantity(Number(e.currentTarget.value) || 1)}
-              className="w-20 rounded-md border border-border bg-surface px-2 py-2"
-            />
-          </label>
-          <Button
-            type="submit"
-            disabled={blocked || cart.state !== 'idle'}
-            className="flex-1 py-2.5 text-base"
-          >
-            {!designed ? (
-              keychain && offer.ownLogo ? (
-                'Type your name or add your logo'
-              ) : (
-                'Type your text first'
-              )
-            ) : cart.state !== 'idle' ? (
-              <Busy label="Adding…" />
-            ) : added ? (
-              'Added — add another'
-            ) : (
-              'Add to cart'
-            )}
-          </Button>
-        </cart.Form>
-        {cart.data?.error && (
-          <p className="text-sm text-danger">{cart.data.error}</p>
-        )}
-        {added && (
-          <p className="text-sm">
-            In your cart.{' '}
-            <Link to="/cart" className={buttonClass('quiet')}>
-              View cart
-            </Link>
-          </p>
-        )}
+        <AddToCartForm
+          fields={{
+            productId: product.id,
+            options: '[]',
+            design: designJson,
+            measured: measuredJson,
+          }}
+          sameAs={designJson}
+          waiting={
+            designed
+              ? null
+              : keychain && offer.ownLogo
+                ? 'Type your name or add your logo'
+                : 'Type your text first'
+          }
+          blocked={blocked}
+        />
       </div>
     </main>
   );

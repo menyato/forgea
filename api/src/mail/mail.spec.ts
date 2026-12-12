@@ -131,6 +131,7 @@ describe('MailTemplates', () => {
           isCustom: true,
           size: { x: '30', y: '12.5', z: '18' },
           printFile: null,
+          clientFilament: [],
           model: null,
         },
       ],
@@ -155,6 +156,54 @@ describe('MailTemplates', () => {
     expect(email.html).not.toContain('<img');
     expect(email.html).not.toContain('Nour <b>');
     expect(email.html).toContain('Size 30 × 12.5 × 18 cm');
+  });
+
+  it('asks for the filament the client sends themselves, after the total', () => {
+    const email = templates.quotationSent({
+      to: 'j@example.com',
+      name: 'Jinan',
+      number: 'Q-2026-0002',
+      total: '60.00',
+      validUntil: new Date('2099-12-31'),
+      lines: [
+        {
+          id: 'l1',
+          productId: null,
+          productSizeId: null,
+          variant: null,
+          description: 'Puzzle heart',
+          quantity: 1,
+          unitPrice: '60.00',
+          discountPercent: '0',
+          lineTotal: '60.00',
+          isCustom: true,
+          size: null,
+          printFile: null,
+          clientFilament: [
+            {
+              colour: 'White',
+              hex: '#FFFFFF',
+              type: 'PETG',
+              grams: '61.0',
+              sendAtLeast: '80',
+            },
+          ],
+          model: null,
+        },
+      ],
+      note: null,
+      delivery: false,
+      token: 't',
+      wording: { subject: null, intro: null, closing: null },
+      whatsappPhone: '+961 70 000 000',
+    });
+    expect(email.text).toContain('Total: $60.00');
+    expect(email.text).toContain('Filament to send us.');
+    expect(email.text).toContain(
+      '- White (PETG): uses 61.0 g, please send at least 80 g',
+    );
+    expect(email.html).toContain('Filament to send us.');
+    expect(email.html).toContain('please send at least 80 g');
   });
 
   it('sends the invoice with the payment on it, and says what is still to pay', () => {

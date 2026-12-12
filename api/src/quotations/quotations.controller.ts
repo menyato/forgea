@@ -161,6 +161,7 @@ export class QuotationsController {
       dto.key,
       dto.materialId,
       dto.customRequestId ?? null,
+      dto.clientColours,
     );
   }
 

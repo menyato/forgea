@@ -23,6 +23,7 @@ import type {
   RequestPrice,
   StaffCustomRequest,
   UploadedFile as UploadedFileView,
+  ShelfColour,
 } from '@forgea/types';
 import {
   AcceptQuoteDto,
@@ -76,6 +77,13 @@ export class CustomRequestsController {
   @Get('materials')
   materials(): Promise<{ id: string; code: string; name: string }[]> {
     return this.requests.materials();
+  }
+
+  /** Public: the colours on the shelf, by material, for the request form to offer. */
+  @Public()
+  @Get('colours')
+  colours(): Promise<ShelfColour[]> {
+    return this.requests.shelfColours();
   }
 
   /** A 3D model (STL, GLB) or photo for a request, up to the owner's size limit. */

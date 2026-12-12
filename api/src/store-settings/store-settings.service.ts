@@ -141,6 +141,8 @@ function toView(row: StoreSettingsRow): StoreSettings {
       estimateSolidityPercent: row.estimateSolidityPercent,
       estimateSpreadPercent: row.estimateSpreadPercent,
       autoQuoteSlicedFiles: row.autoQuoteSlicedFiles,
+      clientFilamentExtraPercent: row.clientFilamentExtraPercent,
+      clientFilamentExtraGrams: row.clientFilamentExtraGrams,
     },
   };
 }

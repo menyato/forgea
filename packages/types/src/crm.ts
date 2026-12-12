@@ -7,6 +7,7 @@ import type {
   QuotationStatus,
 } from './generated/prisma/enums.js';
 import type { PrintFile } from './catalog.js';
+import type { ClientFilament } from './client-filament.js';
 import type { Money } from './lists.js';
 
 // CRM (Phase 11) ------------------------------------------------------------
@@ -141,6 +142,8 @@ export interface QuotationLineView {
   size: { x: string; y: string; z: string } | null;
   /** Made from a 3MF (team views only; customers never get it). */
   printFile: PrintFile | null;
+  /** The filament the client sends us for this line, colour by colour (none: we give it all). */
+  clientFilament: ClientFilament[];
   /**
    * The line's 3D model: its uploaded file, else its product's model (null: neither). Browsers
    * load only its compressed copy (`ModelViewer`), never the file itself.

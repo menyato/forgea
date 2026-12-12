@@ -16,16 +16,15 @@ import {
 import { MONEY_PATTERN, STATUS_NOTE_MAX_LENGTH } from './constants.js';
 import { Trim } from './email.js';
 import { CursorPageQuery } from './pagination.dto.js';
+import { OptionalText } from './rules.js';
+import { ClientColours } from './client-colours.js';
 
 /** Staff move an order to its next status; the note is shown to the customer. */
 export class ChangeOrderStatusDto {
   @IsIn(Object.values(OrderStatus))
   status!: OrderStatus;
 
-  @IsOptional()
-  @Trim()
-  @IsString()
-  @MaxLength(STATUS_NOTE_MAX_LENGTH)
+  @OptionalText(STATUS_NOTE_MAX_LENGTH)
   note?: string;
 
   /** The status the page showed: the change is refused if someone changed it since. */
@@ -85,6 +84,13 @@ export class OrderLineFilamentsDto {
   @ValidateNested({ each: true })
   @Type(() => OrderFilamentDto)
   colours!: OrderFilamentDto[];
+
+  /**
+   * The colours of the line's file the client sends themselves, exactly these (given: the line
+   * is marked again). They need no reel, and stock gives none of them.
+   */
+  @ClientColours()
+  clientColours?: string[];
 }
 
 /** PUT /orders/:id/filaments: the reels each 3MF line's colours print from. */

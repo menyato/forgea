@@ -9,7 +9,7 @@ import {
 } from '../generated/prisma/enums.js';
 import { ProductionEstimator } from '../stock/production-estimator.js';
 import { InsightsRepository } from './insights.repository.js';
-import { overPicks } from '../orders/order-filaments.service.js';
+import { overPicks, studioShare } from '../orders/order-filaments.service.js';
 
 const D = (v: Prisma.Decimal | string | number) => new Prisma.Decimal(v);
 
@@ -140,12 +140,26 @@ export class OrderProductionService {
           quantity: item.quantity,
           grams: lineGrams.toFixed(1),
           printHours: lineHours.toFixed(2),
-          colours: (
-            e.colours ?? [{ colour: e.colour, gramsPerUnit: e.gramsPerUnit }]
-          ).map((c) => ({
-            colour: c.colour,
-            grams: D(c.gramsPerUnit).times(item.quantity).toFixed(1),
-          })),
+          colours: [
+            ...(
+              e.colours ?? [{ colour: e.colour, gramsPerUnit: e.gramsPerUnit }]
+            ).map((c) => ({
+              colour: c.colour,
+              grams: D(c.gramsPerUnit).times(item.quantity).toFixed(1),
+            })),
+            // Shown, never taken: the client sends these.
+            ...((item.printFile as PrintFile | null)?.colours ?? []).flatMap(
+              (c) =>
+                c.client
+                  ? [
+                      {
+                        colour: `${c.colour} (sent by the client)`,
+                        grams: D(c.grams).times(item.quantity).toFixed(1),
+                      },
+                    ]
+                  : [],
+            ),
+          ],
           cost: withMoney ? lineCost.toFixed(2) : null,
           measured: false,
         };
@@ -187,14 +201,18 @@ export class OrderProductionService {
       cost = cost?.plus(lineCost) ?? null;
       // A 3MF line printed from reels picked per colour: its grams by those reels, as the
       // file shares them (in tenths of a gram), not all under the run's one reel.
+      // The client's own filament weighed with it: theirs, on none of our reels.
+      const file = item.printFile as PrintFile | null;
+      const ours = studioShare(file);
+      const theirs = lineGrams.times(1 - ours);
       const tenths = overPicks(
-        item.printFile as PrintFile | null,
+        file,
         item.filaments.map((f) => ({
           colour: f.colour,
           id: f.stockItem.id,
           reel: f.stockItem.colour,
         })),
-        lineGrams.times(10).round().toNumber(),
+        lineGrams.times(10).times(ours).round().toNumber(),
       );
       return {
         itemId: item.id,
@@ -204,10 +222,20 @@ export class OrderProductionService {
         printHours: lineHours.toFixed(2),
         colours:
           tenths.length > 0
-            ? tenths.map((t) => ({
-                colour: t.reel,
-                grams: D(t.grams).div(10).toFixed(1),
-              }))
+            ? [
+                ...tenths.map((t) => ({
+                  colour: t.reel,
+                  grams: D(t.grams).div(10).toFixed(1),
+                })),
+                ...(theirs.gte('0.05')
+                  ? [
+                      {
+                        colour: 'Sent by the client',
+                        grams: theirs.toFixed(1),
+                      },
+                    ]
+                  : []),
+              ]
             : [...byReel].map(([colour, g]) => ({
                 colour,
                 grams: g.toFixed(1),

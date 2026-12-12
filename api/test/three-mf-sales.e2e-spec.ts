@@ -4,11 +4,13 @@ import type {
   PrintJobListItem,
   CustomRequestView,
   OrderFilaments,
+  OrderProduction,
   PrintFile,
   RequestPrice,
   StaffCustomRequest,
   QuotationDetail,
   QuotationPrintFileView,
+  RequestEstimate,
   StaffOrder,
 } from '@forgea/types';
 import type { NestExpressApplication } from '@nestjs/platform-express';
@@ -299,6 +301,355 @@ describe('3MF quotations and custom requests (e2e)', () => {
     expect(Buffer.compare(file.body as Buffer, bytes)).toBe(0);
   });
 
+  it('a colour the client sends is not charged, needs no reel, comes off no shelf, and the quotation asks them for it', async () => {
+    const staff = await signedInAs(app, Role.STAFF);
+    const customer = await signedInCustomer(app);
+    const s = as(staff.cookie);
+    const key = (
+      await s
+        .upload(
+          '/uploads/quotation-file',
+          bambuThreeMf({ sliced: true }),
+          'theirs.gcode.3mf',
+        )
+        .expect(201)
+    ).body.key as string;
+    const ours = (await s.post('/quotations/print-file', { key }).expect(200))
+      .body as QuotationPrintFileView;
+    const [red, copper] = ours.printFile.colours;
+    // They send the red (10.25 g a piece): marked on the file, and not paid for.
+    const read = (
+      await s
+        .post('/quotations/print-file', { key, clientColours: [red!.colour] })
+        .expect(200)
+    ).body as QuotationPrintFileView;
+    expect(read.printFile.colours.map((c) => c.client === true)).toEqual([
+      true,
+      false,
+    ]);
+    expect(Number(read.unitPrice)).toBeLessThan(Number(ours.unitPrice));
+    await s
+      .post('/quotations/print-file', { key, clientColours: ['Teal'] })
+      .expect(400);
+
+    const created = (
+      await s
+        .post('/quotations', {
+          customerEmail: customer.user.email,
+          validUntil: '2099-12-31',
+          customerName: 'Jinan Rayan',
+          phone: '70 111 333',
+          paymentMethod: 'TRANSFER',
+          delivery: false,
+          lines: [
+            {
+              description: 'Puzzle heart',
+              quantity: 2,
+              unitPrice: read.unitPrice,
+              isCustom: true,
+              printFileKey: key,
+              printMaterialId: read.printFile.materialId,
+              clientColours: [red!.colour],
+            },
+          ],
+        })
+        .expect(201)
+    ).body as QuotationDetail;
+    expect(created.lines[0]!.printFile).toEqual(read.printFile);
+    // They read how much to send: 2 × 10.25 g, and 25 % more (at least 10 g), in whole 5 g.
+    await s.post(`/quotations/${created.id}/send`).expect(200);
+    const mine = (
+      await as(customer.cookie)
+        .get(`/quotations/mine/${created.number}`)
+        .expect(200)
+    ).body as QuotationDetail;
+    expect(mine.lines[0]!.printFile).toBeNull();
+    expect(mine.lines[0]!.clientFilament).toEqual([
+      {
+        colour: red!.colour,
+        hex: red!.hex,
+        type: red!.type ?? null,
+        grams: '20.5',
+        sendAtLeast: '35',
+      },
+    ]);
+
+    await s.post(`/quotations/${created.id}/confirm`).expect(200);
+    const order = await prisma.order.findFirstOrThrow({
+      where: { quotation: { id: created.id } },
+      include: { items: true },
+    });
+    const item = order.items[0]!;
+    // Their colour has no reel to pick, and none may be picked for it.
+    const picks = (await s.get(`/orders/${order.id}/filaments`).expect(200))
+      .body as OrderFilaments;
+    expect(
+      picks.lines[0]!.colours.map((c) => [c.colour, c.client === true]),
+    ).toEqual([
+      [red!.colour, true],
+      [copper!.colour, false],
+    ]);
+    const copperReel = picks.lines[0]!.colours[1]!.suggestedId!;
+    await s
+      .put(`/orders/${order.id}/filaments`, {
+        lines: [
+          {
+            orderItemId: item.id,
+            colours: [{ colour: red!.colour, stockItemId: copperReel }],
+          },
+        ],
+      })
+      .expect(400);
+    await moveOrder(app, staff.cookie, order.id, ['CONFIRMED']);
+    await pickReels(app, staff.cookie, order.id);
+    expect(
+      (
+        (await s.get(`/orders/${order.id}/filaments`).expect(200))
+          .body as OrderFilaments
+      ).complete,
+    ).toBe(true);
+    await moveOrder(app, staff.cookie, order.id, ['IN_PRODUCTION']);
+    // Production takes only ours: 2 × 2.25 g of copper, none of their red.
+    expect(await taken(item.id)).toEqual({ [copper!.colour]: -5 });
+
+    // The run prints from our reel. It weighs 36 g with their filament: our share is
+    // 36 × 4.5 / 25 = 6.48 → 7 g, 2 g more than taken (not 31).
+    const run = await prisma.printJob.findFirstOrThrow({
+      where: { orderItemId: item.id },
+    });
+    expect(run.stockItemId).toBe(copperReel);
+    const printerId = (
+      await s
+        .post('/printers', {
+          name: `Client ${randomUUID().slice(0, 8)}`,
+          watts: 200,
+          active: true,
+        })
+        .expect(201)
+    ).body.id as string;
+    const patchRun = (body: object) =>
+      http()
+        .patch(`/print-jobs/${run.id}`)
+        .set(CSRF)
+        .set('Cookie', staff.cookie)
+        .send(body)
+        .expect(200);
+    await patchRun({ printerId, status: 'PRINTING' });
+    await patchRun({ status: 'DONE', actualGrams: '36', actualHours: '3' });
+    const printed = await prisma.stockMovement.findMany({
+      where: { printJobId: run.id, kind: 'PRINTED' },
+      include: { stockItem: true },
+    });
+    expect(printed.map((m) => [m.stockItem.colour, m.grams])).toEqual([
+      [copper!.colour, -2],
+    ]);
+  });
+
+  it('an order placed before is told which colours the client sends: stock gives theirs back, and its cost and profit follow', async () => {
+    const staff = await signedInAs(app, Role.STAFF);
+    const owner = await signedInAs(app, Role.ADMIN);
+    const customer = await signedInCustomer(app);
+    const s = as(staff.cookie);
+    const key = (
+      await s
+        .upload(
+          '/uploads/quotation-file',
+          bambuThreeMf({ sliced: true }),
+          'placed.gcode.3mf',
+        )
+        .expect(201)
+    ).body.key as string;
+    const read = (await s.post('/quotations/print-file', { key }).expect(200))
+      .body as QuotationPrintFileView;
+    const [red, copper] = read.printFile.colours;
+    const created = (
+      await s
+        .post('/quotations', {
+          customerEmail: customer.user.email,
+          validUntil: '2099-12-31',
+          customerName: 'Youssof Placed',
+          phone: '70 111 444',
+          paymentMethod: 'TRANSFER',
+          delivery: false,
+          lines: [
+            {
+              description: 'Name plate',
+              quantity: 1,
+              unitPrice: '8.00',
+              isCustom: true,
+              printFileKey: key,
+              printMaterialId: read.printFile.materialId,
+            },
+          ],
+        })
+        .expect(201)
+    ).body as QuotationDetail;
+    await s.post(`/quotations/${created.id}/send`).expect(200);
+    await s.post(`/quotations/${created.id}/confirm`).expect(200);
+    const order = await prisma.order.findFirstOrThrow({
+      where: { quotation: { id: created.id } },
+      include: { items: true },
+    });
+    const item = order.items[0]!;
+    await moveOrder(app, staff.cookie, order.id, ['CONFIRMED']);
+    await pickReels(app, staff.cookie, order.id);
+    await moveOrder(app, staff.cookie, order.id, ['IN_PRODUCTION']);
+    // Placed before anyone knew: both colours came off our shelf.
+    expect(await taken(item.id)).toEqual({
+      [red!.colour]: -11,
+      [copper!.colour]: -3,
+    });
+    const figures = async () =>
+      (await as(owner.cookie).get(`/orders/${order.id}/production`).expect(200))
+        .body as OrderProduction;
+    const before = await figures();
+
+    // The client sends the red: marked on the order, its grams go back on our reel.
+    const picks = (await s.get(`/orders/${order.id}/filaments`).expect(200))
+      .body as OrderFilaments;
+    const reelOf = (colour: string) =>
+      picks.lines[0]!.colours.find((c) => c.colour === colour)!.stockItemId!;
+    const copperReel = reelOf(copper!.colour);
+    const redReel = reelOf(red!.colour);
+    await s
+      .put(`/orders/${order.id}/filaments`, {
+        lines: [{ orderItemId: item.id, colours: [], clientColours: ['Teal'] }],
+      })
+      .expect(400);
+    const marked = (
+      await s
+        .put(`/orders/${order.id}/filaments`, {
+          lines: [
+            {
+              orderItemId: item.id,
+              colours: [{ colour: copper!.colour, stockItemId: copperReel }],
+              clientColours: [red!.colour],
+            },
+          ],
+        })
+        .expect(200)
+    ).body as OrderFilaments;
+    expect(marked.complete).toBe(true);
+    expect(
+      marked.lines[0]!.colours.map((c) => [c.colour, c.client === true]),
+    ).toEqual([
+      [red!.colour, true],
+      [copper!.colour, false],
+    ]);
+    expect(await taken(item.id)).toEqual({ [copper!.colour]: -3 });
+    const after = await figures();
+    expect(Number(after.lines[0]!.cost)).toBeLessThan(
+      Number(before.lines[0]!.cost),
+    );
+    expect(Number(after.money!.profit)).toBeGreaterThan(
+      Number(before.money!.profit),
+    );
+    expect(after.lines[0]!.colours.map((c) => c.colour)).toContain(
+      `${red!.colour} (sent by the client)`,
+    );
+    // Its print run prints from our reel.
+    const run = await prisma.printJob.findFirstOrThrow({
+      where: { orderItemId: item.id },
+    });
+    expect(run.stockItemId).toBe(copperReel);
+
+    // Not theirs after all: the red comes off our shelf again.
+    await s
+      .put(`/orders/${order.id}/filaments`, {
+        lines: [
+          {
+            orderItemId: item.id,
+            colours: [
+              { colour: red!.colour, stockItemId: redReel },
+              { colour: copper!.colour, stockItemId: copperReel },
+            ],
+            clientColours: [],
+          },
+        ],
+      })
+      .expect(200);
+    expect(await taken(item.id)).toEqual({
+      [red!.colour]: -11,
+      [copper!.colour]: -3,
+    });
+    expect((await figures()).lines[0]!.cost).toBe(before.lines[0]!.cost);
+  });
+
+  it('a request priced with the client’s own colours keeps them for its quotation line', async () => {
+    const customer = await signedInCustomer(app);
+    const me = as(customer.cookie);
+    const theirs = (
+      await me
+        .upload(
+          '/custom-requests/files',
+          bambuThreeMf({ sliced: false }),
+          'mine.3mf',
+        )
+        .expect(201)
+    ).body.key as string;
+    const created = (
+      await me
+        .post('/custom-requests', {
+          title: 'Puzzle heart',
+          description: 'Two halves that lock, in my own colours.',
+          quantity: 1,
+          fileKey: theirs,
+        })
+        .expect(201)
+    ).body as CustomRequestView;
+    const row = await prisma.customRequest.findUniqueOrThrow({
+      where: { requestNumber: created.requestNumber },
+    });
+    const owner = as((await signedInAs(app, Role.ADMIN)).cookie);
+    const design = (
+      await owner
+        .upload(
+          `/custom-requests/${row.id}/design`,
+          bambuThreeMf({ sliced: true }),
+          'ours.gcode.3mf',
+        )
+        .expect(201)
+    ).body as StaffCustomRequest;
+    const red = design.printFigures!.colours[0]!;
+    const line = (p: RequestPrice, key: string) =>
+      Number(p.lines.find((l) => l.key === key)!.amount);
+    const shop = (
+      await owner.post(`/custom-requests/${row.id}/price`, {}).expect(200)
+    ).body as RequestPrice;
+    const sent = (
+      await owner
+        .post(`/custom-requests/${row.id}/price`, {
+          clientColours: [red.colour],
+        })
+        .expect(200)
+    ).body as RequestPrice;
+    // Their filament is not charged; the printer's time still is.
+    expect(line(sent, 'material')).toBeLessThan(line(shop, 'material'));
+    expect(line(sent, 'machine')).toBe(line(shop, 'machine'));
+    await owner
+      .post(`/custom-requests/${row.id}/price`, { clientColours: ['Teal'] })
+      .expect(400);
+    await owner
+      .put(`/custom-requests/${row.id}/pricing`, {
+        clientColours: [red.colour],
+      })
+      .expect(200);
+    // Write a quotation: its line starts from the design with their colour ticked, at that price.
+    const read = (
+      await owner
+        .post('/quotations/print-file', {
+          key: design.design!.key,
+          customRequestId: row.id,
+        })
+        .expect(200)
+    ).body as QuotationPrintFileView;
+    expect(read.printFile.colours.map((c) => c.client === true)).toEqual([
+      true,
+      false,
+    ]);
+    expect(read.unitPrice).toBe(sent.unitPrice);
+  });
+
   it('a custom request costs what the shop charges for the same file printed from the same reels', async () => {
     const admin = await signedInAs(app, Role.ADMIN);
     const staff = as(admin.cookie);
@@ -434,6 +785,105 @@ describe('3MF quotations and custom requests (e2e)', () => {
     await pickReels(app, staff.cookie, order.id);
     await moveOrder(app, staff.cookie, order.id, ['IN_PRODUCTION']);
     expect(Object.values(await taken(item.id)).sort()).toEqual([-21, -5]);
+  });
+
+  it('a customer who sends their own filament: the range leaves it out, the studio checks before quoting, and the quotation starts ticked', async () => {
+    const customer = await signedInCustomer(app);
+    const me = as(customer.cookie);
+    const key = (
+      await me
+        .upload(
+          '/custom-requests/files',
+          bambuThreeMf({ sliced: true }),
+          'mine.gcode.3mf',
+        )
+        .expect(201)
+    ).body.key as string;
+    const estimate = async (clientColours?: string[]) =>
+      (
+        await me
+          .post('/custom-requests/estimate', {
+            fileKey: key,
+            quantity: 2,
+            ...(clientColours ? { clientColours } : {}),
+          })
+          .expect(200)
+      ).body.estimate as RequestEstimate;
+    const full = await estimate();
+    expect(full.size).toMatchObject({
+      x: expect.stringMatching(/^\d+\.\d$/),
+    });
+    const red = full.colours[0]!.colour;
+    const theirs = await estimate([red]);
+    // Their filament costs them nothing: only the printing is charged.
+    expect(Number(theirs.price)).toBeLessThan(Number(full.price));
+    expect(theirs.colours.map((c) => c.client === true)).toEqual([true, false]);
+    await me
+      .post('/custom-requests/estimate', {
+        fileKey: key,
+        quantity: 2,
+        clientColours: ['Teal'],
+      })
+      .expect(400);
+
+    const created = (
+      await me
+        .post('/custom-requests', {
+          title: 'Two-colour piece, my red',
+          description: 'I bring the red reel myself.',
+          quantity: 2,
+          fileKey: key,
+          clientColours: [red],
+        })
+        .expect(201)
+    ).body as CustomRequestView;
+    // Not quoted at once: the studio checks what they send first.
+    expect(created.status).toBe('SUBMITTED');
+    expect(created.quote).toBeNull();
+    expect(created.clientFilament).toHaveLength(1);
+    const ask = created.clientFilament[0]!;
+    expect(ask.colour).toBe(red);
+    expect(Number(ask.grams)).toBe(Number(full.colours[0]!.grams) * 2);
+    expect(Number(ask.sendAtLeast)).toBeGreaterThan(Number(ask.grams));
+    expect(
+      (
+        (
+          await me
+            .get(`/custom-requests/mine/${created.requestNumber}`)
+            .expect(200)
+        ).body as CustomRequestView
+      ).clientFilament,
+    ).toEqual(created.clientFilament);
+
+    const row = await prisma.customRequest.findUniqueOrThrow({
+      where: { requestNumber: created.requestNumber },
+    });
+    const owner = as((await signedInAs(app, Role.ADMIN)).cookie);
+    const staff = (await owner.get(`/custom-requests/${row.id}`).expect(200))
+      .body as StaffCustomRequest;
+    expect(staff.printFigures!.colours.map((c) => c.client === true)).toEqual([
+      true,
+      false,
+    ]);
+    // Write a quotation: its line starts with their colour ticked; the owner may untick it.
+    const line = async (clientColours?: string[]) =>
+      (
+        await owner
+          .post('/quotations/print-file', {
+            key,
+            customRequestId: row.id,
+            ...(clientColours ? { clientColours } : {}),
+          })
+          .expect(200)
+      ).body as QuotationPrintFileView;
+    const ticked = await line();
+    expect(ticked.printFile.colours.map((c) => c.client === true)).toEqual([
+      true,
+      false,
+    ]);
+    const charged = await line([]);
+    expect(charged.printFile.colours.some((c) => c.client)).toBe(false);
+    expect(Number(ticked.unitPrice)).toBeLessThan(Number(charged.unitPrice));
   });
 
   it('the studio’s own 3MF prices the quote by the shop’s rules (lines off, costs added) and the order prints it', async () => {

@@ -13,8 +13,10 @@ import {
 } from './commerce-helpers.js';
 import { UnusedFilesCleaner } from '../src/custom-requests/unused-files-cleaner.js';
 import { createApp } from './create-app.js';
+import { createStudio } from './studio-helpers.js';
 import { CustomRequestsService } from '../src/custom-requests/custom-requests.service.js';
 import type { AcceptQuoteDto } from '@forgea/validation';
+import type { ShelfColour } from '@forgea/types';
 
 const checkoutForm = () => ({
   idempotencyKey: randomUUID(),
@@ -73,6 +75,12 @@ describe('Custom requests (e2e)', () => {
     expect(Number(estimate.body.estimate.high)).toBeGreaterThan(
       Number(estimate.body.estimate.low),
     );
+    // Their model's size, so they can check it is the one they meant.
+    expect(estimate.body.estimate.size).toEqual({
+      x: '4.0',
+      y: '4.0',
+      z: '4.0',
+    });
 
     const created = await me
       .post('/custom-requests', {
@@ -399,5 +407,32 @@ describe('Custom requests (e2e)', () => {
     const res = await http().get('/custom-requests/materials').expect(200);
     expect(res.body.map((m: { code: string }) => m.code)).toContain('PLA');
     expect(Object.keys(res.body[0]).sort()).toEqual(['code', 'id', 'name']);
+  });
+
+  it('lists the colours on the shelf by material, never how much is left or its cost', async () => {
+    const studio = await createStudio(app);
+    const owner = await signedInAs(app, Role.ADMIN);
+    // Red came in; Copper silk has a line but nothing on it.
+    await http()
+      .post('/stock/receipts')
+      .set(CSRF)
+      .set('Cookie', owner.cookie)
+      .send({
+        materialId: studio.material.id,
+        colour: 'Red',
+        hex: '#aa2222',
+        spools: 1,
+        spoolGrams: 1000,
+        pricePerSpool: '20.00',
+        updateCost: false,
+      })
+      .expect(204);
+    const res = await http().get('/custom-requests/colours').expect(200);
+    const ours = (res.body as ShelfColour[]).filter(
+      (c) => c.material === studio.material.code,
+    );
+    expect(ours).toEqual([
+      { material: studio.material.code, colour: 'Red', hex: '#aa2222' },
+    ]);
   });
 });

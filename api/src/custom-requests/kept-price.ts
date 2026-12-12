@@ -12,6 +12,7 @@ export function adjustmentsOf(dto: RequestPriceDto): RequestPriceAdjustments {
         ? { kind: dto.profitKind, value: dto.profitValue }
         : null,
     ownUnitPrice: dto.ownUnitPrice ?? null,
+    clientColours: [...dto.clientColours],
   };
 }
 

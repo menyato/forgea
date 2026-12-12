@@ -24,6 +24,7 @@ import {
   STORAGE_KEY_PATTERN,
 } from './constants.js';
 import { Trim } from './email.js';
+import { OptionalText } from './rules.js';
 
 /** One of the order's models, copied for the page (POST /showcase/:id/model). */
 export class ShowcaseModelDto {
@@ -53,10 +54,7 @@ export class SaveShowcaseItemDto {
   story!: string;
 
   /** Who it was made for; visitors see it only with `clientNameShown`. */
-  @IsOptional()
-  @Trim()
-  @IsString()
-  @MaxLength(SHOWCASE_CLIENT_MAX_LENGTH)
+  @OptionalText(SHOWCASE_CLIENT_MAX_LENGTH)
   clientName?: string;
 
   /** The client agreed to be named. */

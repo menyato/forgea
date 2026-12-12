@@ -31,6 +31,7 @@ export default function StudioPrint({ loaderData }: Route.ComponentProps) {
         requestKey={loaderData.requestKey}
         failed={false}
         printables={printables}
+        filaments={loaderData.filaments}
         start={
           asked
             ? { productId: asked.id, colour: asked.colours[0]?.label ?? '' }

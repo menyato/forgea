@@ -1,0 +1,184 @@
+import { CART_QUANTITY_MAX } from '@forgea/validation/constants';
+import { type ReactNode, useState } from 'react';
+import { Link, useFetcher } from 'react-router';
+import { Busy } from '~/components/brand/busy';
+import { Button, buttonClass } from '~/components/ui/button';
+
+/**
+ * What every product page shares, whatever the piece (a catalog product, a text design, a board
+ * designed freely): its breadcrumb and title, and the cart form's quantity, button and answer.
+ */
+
+/** The breadcrumb, the product's name and description; `children` add to the header. */
+export function ProductHeading({
+  product,
+  children,
+}: {
+  product: {
+    name: string;
+    description: string;
+    category: { slug: string; name: string } | null;
+  };
+  children?: ReactNode;
+}) {
+  return (
+    <>
+      <nav aria-label="Breadcrumb" className="text-sm text-text-muted">
+        <Link to="/shop" className="hover:underline">
+          Shop
+        </Link>
+        {product.category && (
+          <>
+            {' / '}
+            <Link
+              to={`/shop?category=${product.category.slug}`}
+              className="hover:underline"
+            >
+              {product.category.name}
+            </Link>
+          </>
+        )}
+      </nav>
+      <header className="grid gap-2">
+        <h1 className="font-display text-[clamp(2.25rem,4vw,3.5rem)] leading-none font-extrabold tracking-tight text-balance">
+          {product.name}
+        </h1>
+        <p className="max-w-[60ch] text-lg text-text-muted">
+          {product.description}
+        </p>
+        {children}
+      </header>
+    </>
+  );
+}
+
+/**
+ * The product put in the cart: `fields` are what the cart is told (the product, its options,
+ * design, slots; empty ones are left out), with how many. "Added" shows while `sameAs` (the
+ * design, or the choices) is what went in: another size or colour is a new line. `waiting`
+ * says what is still missing; `blocked` keeps the button off.
+ */
+export function AddToCartForm({
+  fields,
+  sameAs,
+  waiting,
+  blocked,
+}: {
+  fields: Record<string, string | null | undefined>;
+  sameAs: string;
+  waiting: string | null;
+  blocked: boolean;
+}) {
+  const [quantity, setQuantity] = useState(1);
+  const cart = useFetcher<{ ok?: boolean; error?: string }>();
+  const [addedFor, setAddedFor] = useState<string | null>(null);
+  const added =
+    cart.state === 'idle' && cart.data?.ok === true && addedFor === sameAs;
+  return (
+    <>
+      <cart.Form
+        method="post"
+        action="/cart"
+        className="flex flex-wrap items-end gap-3"
+        onSubmit={() => setAddedFor(sameAs)}
+      >
+        <input type="hidden" name="intent" value="add" />
+        {Object.entries(fields).map(
+          ([name, value]) =>
+            value && (
+              <input key={name} type="hidden" name={name} value={value} />
+            ),
+        )}
+        <QuantityField value={quantity} onChange={setQuantity} />
+        <AddToCartButton
+          waiting={waiting}
+          disabled={blocked}
+          busy={cart.state !== 'idle'}
+          added={added}
+        />
+      </cart.Form>
+      <CartAnswer error={cart.data?.error} added={added} />
+    </>
+  );
+}
+
+/** How many to add (the cart form's `quantity`). */
+function QuantityField({
+  value,
+  onChange,
+}: {
+  value: number;
+  onChange: (quantity: number) => void;
+}) {
+  return (
+    <label className="grid gap-1 text-sm">
+      <span>Quantity</span>
+      <input
+        type="number"
+        name="quantity"
+        autoComplete="off"
+        min={1}
+        max={CART_QUANTITY_MAX}
+        value={value}
+        onChange={(e) => onChange(Number(e.currentTarget.value) || 1)}
+        className="w-20 rounded-md border border-border bg-surface px-2 py-2"
+      />
+    </label>
+  );
+}
+
+/**
+ * The cart form's button: what is still missing (`waiting`, e.g. "Type your text first"), else
+ * adding, added, or "Add to cart".
+ */
+function AddToCartButton({
+  waiting,
+  disabled,
+  busy,
+  added,
+}: {
+  waiting: string | null;
+  disabled: boolean;
+  busy: boolean;
+  added: boolean;
+}) {
+  return (
+    <Button
+      type="submit"
+      disabled={disabled || busy}
+      className="flex-1 py-2.5 text-base"
+    >
+      {waiting ??
+        (busy ? (
+          <Busy label="Adding…" />
+        ) : added ? (
+          'Added — add another'
+        ) : (
+          'Add to cart'
+        ))}
+    </Button>
+  );
+}
+
+/** What the cart said: its refusal, or that the piece is in it. */
+function CartAnswer({
+  error,
+  added,
+}: {
+  error: string | undefined;
+  added: boolean;
+}) {
+  return (
+    <>
+      {error && <p className="text-sm text-danger">{error}</p>}
+      {added && (
+        <p className="text-sm">
+          In your cart.{' '}
+          <Link to="/cart" className={buttonClass('quiet')}>
+            View cart
+          </Link>
+        </p>
+      )}
+    </>
+  );
+}

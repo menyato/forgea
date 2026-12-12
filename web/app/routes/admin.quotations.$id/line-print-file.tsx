@@ -1,9 +1,13 @@
-import type { PrintFile, QuotationPrintFileView } from '@forgea/types';
-import { useEffect } from 'react';
+import {
+  clientColourNames,
+  type PrintFile,
+  type QuotationPrintFileView,
+} from '@forgea/types';
+import { useEffect, useState } from 'react';
 import { useFetcher } from 'react-router';
 import { Busy } from '~/components/brand/busy';
 import { Button } from '~/components/ui/button';
-import { Swatch } from '~/features/stock/stock-ui';
+import { Swatch } from '~/components/ui/swatch';
 import { formatHours } from '~/lib/duration';
 
 export type PrintFileResult =
@@ -14,7 +18,9 @@ export type PrintFileResult =
  * A quotation line made from a 3D file (a Bambu Studio 3MF, sliced or not): upload it and the
  * API reads what one piece takes, its size and its price in the shop's pricing, which fill the
  * line (the price stays the team's to change). The order made from the line takes the file's
- * grams per colour from stock, and the studio downloads the file from the order.
+ * grams per colour from stock, and the studio downloads the file from the order. A colour the
+ * client sends themselves ("They send it") is read again without its filament's cost; the
+ * order takes none of it and the quotation tells them how much to send.
  */
 export function LinePrintFile({
   index,
@@ -32,11 +38,31 @@ export function LinePrintFile({
 }) {
   const reader = useFetcher<PrintFileResult>();
   const read = reader.data?.file;
+  /** The client's colours just ticked, shown at once while the file is read again with them. */
+  const [asked, setAsked] = useState<string[] | null>(null);
   useEffect(() => {
-    if (read) onRead(read);
+    if (reader.data?.file) onRead(reader.data.file);
+    // The answer (or its refusal) says what is ticked from now on.
+    setAsked(null);
     // Only when a new answer arrives.
-  }, [read]);
+  }, [reader.data]);
   const busy = reader.state !== 'idle';
+  const theirs = asked ?? (printFile ? clientColourNames(printFile) : []);
+  /** Reads the file again: in another material, or with other colours from the client. */
+  const reread = (change: { materialId?: string; clientColours?: string[] }) =>
+    printFile &&
+    void reader.submit(
+      {
+        intent: 'print-file',
+        key: printFile.fileKey,
+        materialId: change.materialId ?? printFile.materialId,
+        clientColours: JSON.stringify(
+          change.clientColours ?? clientColourNames(printFile),
+        ),
+        ...(customRequestId ? { customRequestId } : {}),
+      },
+      { method: 'post' },
+    );
 
   return (
     <div className="grid gap-2 sm:col-span-full">
@@ -60,15 +86,7 @@ export function LinePrintFile({
                   value={printFile.materialId}
                   disabled={busy}
                   onChange={(e) =>
-                    void reader.submit(
-                      {
-                        intent: 'print-file',
-                        key: printFile.fileKey,
-                        materialId: e.currentTarget.value,
-                        ...(customRequestId ? { customRequestId } : {}),
-                      },
-                      { method: 'post' },
-                    )
+                    reread({ materialId: e.currentTarget.value })
                   }
                   className="rounded-md border border-border bg-surface px-2 py-1"
                 >
@@ -85,13 +103,39 @@ export function LinePrintFile({
             </Button>
           </p>
           <ul className="flex flex-wrap gap-x-4 gap-y-1">
-            {printFile.colours.map((c) => (
+            {printFile.colours.map((c, j) => (
               <li key={c.hex} className="flex items-center gap-1.5">
                 <Swatch hex={c.hex} />
                 {c.colour} · {c.grams} g
+                <label className="ml-1 flex items-center gap-1 text-text-muted">
+                  <input
+                    type="checkbox"
+                    id={`line-${index}-client-${j}`}
+                    name={`line-${index}-client-${j}`}
+                    autoComplete="off"
+                    checked={theirs.includes(c.colour)}
+                    disabled={busy}
+                    onChange={(e) => {
+                      const now = theirs.filter((n) => n !== c.colour);
+                      const next = e.currentTarget.checked
+                        ? [...now, c.colour]
+                        : now;
+                      setAsked(next);
+                      reread({ clientColours: next });
+                    }}
+                  />
+                  they send it
+                </label>
               </li>
             ))}
           </ul>
+          {theirs.length > 0 && (
+            <p className="text-text-muted">
+              Ticked colours are the client&apos;s own filament: not charged
+              (the price above is read again without them), never taken from
+              stock, and the quotation tells them how much to send.
+            </p>
+          )}
         </div>
       ) : (
         // Inside the quotation's own form: the file goes up on its own, not as a nested form.

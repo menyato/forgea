@@ -7,7 +7,7 @@ import {
 import { PRODUCT_PART_NAME_MAX_LENGTH } from '@forgea/validation/constants';
 import { Button } from '~/components/ui/button';
 import { SelectField } from '~/components/ui/field';
-import { Swatch } from '~/features/stock/stock-ui';
+import { Swatch } from '~/components/ui/swatch';
 
 /** A filament on the shelf, as bought: its material, name, look and cost per gram. */
 export type Filament = FilamentChoice;

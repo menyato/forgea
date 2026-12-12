@@ -2,8 +2,6 @@ import { IsPhone } from './phone.js';
 import { PaymentMethod } from '@forgea/types';
 import { Type } from 'class-transformer';
 import {
-  ArrayMaxSize,
-  IsArray,
   IsBoolean,
   IsIn,
   IsInt,
@@ -16,19 +14,18 @@ import {
   Min,
   MinLength,
   ValidateIf,
-  ValidateNested,
 } from 'class-validator';
-import { OptionSelectionDto } from './catalog.dto.js';
+import { ProductPriceDto } from './catalog.dto.js';
 import { MONEY_PATTERN } from './constants.js';
 import { Trim } from './email.js';
 import { CART_QUANTITY_MAX } from './constants.js';
-import {
-  DesignMeasurementDto,
-  SlotChoiceDto,
-  TextDesignDto,
-} from './text-studio.dto.js';
+import { OptionalText } from './rules.js';
 
-export class AddCartItemDto {
+/**
+ * A cart line: the product as the customer made it (its options, design and slots, as priced:
+ * `ProductPriceDto`; the API checks them against the product), and how many.
+ */
+export class AddCartItemDto extends ProductPriceDto {
   @IsUUID()
   productId!: string;
 
@@ -38,32 +35,6 @@ export class AddCartItemDto {
   @Min(1)
   @Max(CART_QUANTITY_MAX)
   quantity: number = 1;
-
-  /** The product's options as chosen; the API checks them against the product. */
-  @IsArray()
-  @ArrayMaxSize(20)
-  @ValidateNested({ each: true })
-  @Type(() => OptionSelectionDto)
-  options: OptionSelectionDto[] = [];
-
-  /** A personalised product: the customer's design (the API checks it and makes it). */
-  @IsOptional()
-  @ValidateNested()
-  @Type(() => TextDesignDto)
-  design?: TextDesignDto;
-
-  /** The browser's measurement of that design (see DesignMeasurementDto). */
-  @IsOptional()
-  @ValidateNested()
-  @Type(() => DesignMeasurementDto)
-  measured?: DesignMeasurementDto;
-
-  /** What the customer chose for the product's text and logo slots. */
-  @IsArray()
-  @ArrayMaxSize(8)
-  @ValidateNested({ each: true })
-  @Type(() => SlotChoiceDto)
-  slots: SlotChoiceDto[] = [];
 
   /** Claiming the free offer running now for this product (the API checks it). */
   @IsOptional()
@@ -128,10 +99,7 @@ export class CheckoutDto {
   @MaxLength(300)
   addressLine?: string;
 
-  @IsOptional()
-  @Trim()
-  @IsString()
-  @MaxLength(500)
+  @OptionalText(500)
   deliveryNotes?: string;
 }
 

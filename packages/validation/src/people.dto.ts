@@ -15,6 +15,7 @@ import {
   ValidateIf,
 } from 'class-validator';
 import { Trim } from './email.js';
+import { OptionalText } from './rules.js';
 
 const MONEY = /^\d{1,8}(\.\d{1,2})?$/;
 const QUANTITY = /^\d{1,8}(\.\d{1,2})?$/;
@@ -36,10 +37,7 @@ export class SavePersonDto {
   @MaxLength(80)
   role: string = '';
 
-  @IsOptional()
-  @Trim()
-  @IsString()
-  @MaxLength(40)
+  @OptionalText(40)
   phone?: string;
 
   @IsOptional()
@@ -182,10 +180,7 @@ export class ReceiveMoneyDto {
   @IsIn(['DELIVERY', 'GOODS'])
   extraFor?: 'DELIVERY' | 'GOODS';
 
-  @IsOptional()
-  @Trim()
-  @IsString()
-  @MaxLength(80)
+  @OptionalText(80)
   extraLabel?: string;
 
   /** Email the customer their invoice, with this payment on it, once it is recorded. */

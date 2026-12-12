@@ -41,7 +41,7 @@ import { PiecesRepository } from '../pieces/pieces.repository.js';
 import { Purchases } from '../accounting/purchases.js';
 import { Prisma } from '../generated/prisma/client.js';
 import { StockMovementKind, PieceStage } from '../generated/prisma/enums.js';
-import { sizeLabel } from './production-estimate.js';
+import { type Filament, sizeLabel } from './production-estimate.js';
 import { ProductionEstimator } from './production-estimator.js';
 import {
   pieceDetails,
@@ -430,6 +430,11 @@ export class StockService {
     }
     if (!dto.colour && !dto.parts?.length && colours.length > 0)
       throw new BadRequestException('Choose the colour it was printed in');
+    // No colours of its own (no file read into colours, no colour option): the reel it was
+    // printed from, its grams at that reel's price.
+    const printedFrom = dto.stockItemId
+      ? await this.printedFrom(dto.stockItemId, colours.length > 0)
+      : undefined;
     const sizes = product.sizes.map(sizeLabel);
     if (dto.size && !sizes.includes(dto.size))
       throw new BadRequestException('Choose one of its sizes');
@@ -444,7 +449,11 @@ export class StockService {
           : []),
       ...(dto.size ? [{ group: 'Size', value: dto.size }] : []),
     ];
-    const line = { productId: product.id, options };
+    const line = {
+      productId: product.id,
+      options,
+      ...(printedFrom ? { printedFrom } : {}),
+    };
     const {
       estimate,
       catalog,
@@ -558,7 +567,10 @@ export class StockService {
             : StockMovementKind.USED,
           grams: -partGrams,
           cost: new Prisma.Decimal(cost).times(share).toFixed(2),
-          costPerGram: catalog.pricePerGram.get(materialId) ?? null,
+          costPerGram:
+            printedFrom?.pricePerGram ??
+            catalog.pricePerGram.get(materialId) ??
+            null,
           productId: product.id,
           quantity: dto.quantity,
           note,
@@ -619,6 +631,25 @@ export class StockService {
       );
     });
     return { grams, cost, pieceId };
+  }
+
+  /** The reel a product with no colours of its own was printed from, as the estimator takes it. */
+  private async printedFrom(
+    stockItemId: string,
+    hasColours: boolean,
+  ): Promise<Filament> {
+    if (hasColours)
+      throw new BadRequestException(
+        'Choose the colour it was printed in: its colour says which reel it comes from',
+      );
+    const reel = await this.stock.reel(stockItemId);
+    if (!reel)
+      throw new BadRequestException('That filament is not on the shelf');
+    return {
+      materialId: reel.materialId,
+      colour: reel.colour,
+      pricePerGram: reel.pricePerGram.toString(),
+    };
   }
 
   /**

@@ -10,6 +10,7 @@ import { PAGE_WIDTH } from '~/components/layout/page-width';
 import { Money } from '~/components/money';
 import { buttonClass } from '~/components/ui/button';
 import { WhatsAppLink } from '~/features/contact/whatsapp-link';
+import { FilamentToSend } from '~/features/quotations/filament-to-send';
 import { RequestFileView } from './request-file-view';
 import { RequestTimeline } from './request-timeline';
 
@@ -124,6 +125,14 @@ export function RequestForCustomer({
                 })}
               </p>
             </div>
+          )}
+          {/* Once a quotation answers it, the quotation says what to send. */}
+          {!r.quotationNumber && (
+            <FilamentToSend
+              lines={[
+                { description: r.title, clientFilament: r.clientFilament },
+              ]}
+            />
           )}
           {r.quotationNumber && r.status === CustomRequestStatus.QUOTED && (
             <Link

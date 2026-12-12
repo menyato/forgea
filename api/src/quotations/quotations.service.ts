@@ -4,18 +4,20 @@ import {
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
-import type {
-  CheckoutResult,
-  Page,
-  PrintFile,
-  LinkedQuotations,
-  Permission,
-  QuotationContact,
-  QuotationLinkChoice,
-  ProductQuotations,
-  QuotationDetail,
-  QuotationTally,
-  QuotationListItem,
+import {
+  type CheckoutResult,
+  type ClientFilamentMargin,
+  filamentToSend,
+  type Page,
+  type PrintFile,
+  type LinkedQuotations,
+  type Permission,
+  type QuotationContact,
+  type QuotationLinkChoice,
+  type ProductQuotations,
+  type QuotationDetail,
+  type QuotationTally,
+  type QuotationListItem,
 } from '@forgea/types';
 import type {
   LinkedQuotationsQuery,
@@ -170,7 +172,7 @@ export class QuotationsService {
 
   /** The team's view: with each line's 3MF. */
   async detail(id: string): Promise<QuotationDetail> {
-    return toDetail(await this.require(id), true);
+    return this.shown(await this.require(id), true);
   }
 
   async create(
@@ -178,7 +180,7 @@ export class QuotationsService {
     actorId: string,
   ): Promise<QuotationDetail> {
     const data = await this.prepare(dto);
-    return toDetail(await this.quotations.create(data, actorId), true);
+    return this.shown(await this.quotations.create(data, actorId), true);
   }
 
   async update(id: string, dto: SaveQuotationDto): Promise<QuotationDetail> {
@@ -358,7 +360,7 @@ export class QuotationsService {
       this.store.quotationEmail(),
       this.store.get(),
     ]);
-    const detail = toDetail(q);
+    const detail = toDetail(q, store.requests);
     this.notifications.send('quotationSent', {
       to: q.customerEmail,
       name: q.customerName,
@@ -461,12 +463,12 @@ export class QuotationsService {
     if (!q || q.status === QuotationStatus.DRAFT) {
       throw new NotFoundException(NOT_FOUND);
     }
-    return toDetail(q);
+    return this.shown(q);
   }
 
   /** The emailed link: the quotation, for anyone holding the link. */
   async byLink(token: string): Promise<QuotationDetail> {
-    return toDetail(await this.fromLink(token));
+    return this.shown(await this.fromLink(token));
   }
 
   /**
@@ -770,6 +772,7 @@ export class QuotationsService {
               l.printFileKey,
               l.printMaterialId,
               links.customRequestId,
+              l.clientColours,
             )
           : l.productSizeId
             ? ((variants.get(l.productSizeId)?.printFile ??
@@ -810,6 +813,11 @@ export class QuotationsService {
           : Prisma.DbNull,
       })),
     };
+  }
+
+  /** The quotation as shown, with what the client sends us (by the owner's margin). */
+  private async shown(q: QuotationRow, team = false): Promise<QuotationDetail> {
+    return toDetail(q, (await this.store.get()).requests, team);
   }
 
   private async require(id: string): Promise<QuotationRow> {
@@ -868,8 +876,15 @@ function refuseIfChanged(q: { updatedAt: Date }, seen: string | undefined) {
     );
 }
 
-/** `team`: the studio's view, with each line's 3MF; customers never get the file. */
-function toDetail(q: QuotationRow, team = false): QuotationDetail {
+/**
+ * `team`: the studio's view, with each line's 3MF; customers never get the file, only what of
+ * it they send us (`margin`: how much more they are asked for).
+ */
+function toDetail(
+  q: QuotationRow,
+  margin: ClientFilamentMargin,
+  team = false,
+): QuotationDetail {
   return {
     ...toListItem(q),
     version: q.updatedAt.toISOString(),
@@ -899,6 +914,11 @@ function toDetail(q: QuotationRow, team = false): QuotationDetail {
       isCustom: l.isCustom,
       size: sizeOf(l),
       printFile: team ? (l.printFile as PrintFile | null) : null,
+      clientFilament: filamentToSend(
+        l.printFile as PrintFile | null,
+        l.quantity,
+        margin,
+      ),
       // The line's own file, else its product's model: customers see its compressed copy.
       model:
         (l.printFile as PrintFile | null)?.fileKey ??

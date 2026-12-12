@@ -4,12 +4,12 @@ import {
   ArrayMinSize,
   ArrayUnique,
   IsArray,
-  IsOptional,
   IsString,
   MaxLength,
   MinLength,
 } from 'class-validator';
 import { Trim } from './email.js';
+import { OptionalText } from './rules.js';
 
 /** Admin edits the shop's contact and payment settings. */
 export class UpdateStoreSettingsDto {
@@ -19,10 +19,7 @@ export class UpdateStoreSettingsDto {
   transferPhone!: string;
 
   /** Optional, e.g. "Whish or OMT — put your order number in the note". */
-  @IsOptional()
-  @Trim()
-  @IsString()
-  @MaxLength(300)
+  @OptionalText(300)
   transferInstructions?: string;
 
   @Trim()

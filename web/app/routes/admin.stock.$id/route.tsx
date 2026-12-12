@@ -36,8 +36,8 @@ import {
   STOCK_TIME,
   StockBadge,
   StockMeter,
-  Swatch,
 } from '~/features/stock/stock-ui';
+import { Swatch } from '~/components/ui/swatch';
 import { apiContext } from '~/lib/request.server';
 import { DeleteRecord } from '~/features/admin/delete-record';
 import type { Route } from './+types/route';

@@ -27,6 +27,7 @@ export default function FailedPrint({ loaderData }: Route.ComponentProps) {
         requestKey={loaderData.requestKey}
         failed={true}
         printables={printables}
+        filaments={loaderData.filaments}
         start={startingPrintable(printables, line)}
       />
     </RecordPage>

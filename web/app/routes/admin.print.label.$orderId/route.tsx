@@ -1,26 +1,13 @@
-import type { Printable, PrintDelivery, StaffOrder } from '@forgea/types';
-import { useCan } from '~/features/admin/access';
-import { CourierPanel } from '~/features/courier/courier-panel';
-import { saveCourier } from '~/features/courier/courier.server';
+import { PapersCourier } from '~/features/courier/courier-panel';
+import { deliveryPapers, saveCourier } from '~/features/courier/courier.server';
 import { PrintPage } from '~/features/documents/print-page';
 import { LabelSheet } from '~/features/documents/sheets';
 import { apiContext } from '~/lib/request.server';
 import type { Route } from './+types/route';
 
 /** An order's parcel label, ready to print. */
-export async function loader({ params, context }: Route.LoaderArgs) {
-  const api = context.get(apiContext);
-  const id = encodeURIComponent(params.orderId);
-  const [r, order] = await Promise.all([
-    api.get<Printable<PrintDelivery>>(`/documents/deliveries/${id}`),
-    api.get<StaffOrder>(`/orders/${id}`),
-  ]);
-  if (!r.ok) throw new Response(r.message, { status: r.status });
-  return {
-    p: r.data,
-    orderId: params.orderId,
-    order: order.ok ? order.data : null,
-  };
+export function loader({ params, context }: Route.LoaderArgs) {
+  return deliveryPapers(context.get(apiContext), params.orderId);
 }
 
 /** What is collected and who delivers, decided on the paper itself. */
@@ -41,7 +28,6 @@ export function meta({ loaderData: d }: Route.MetaArgs) {
 
 export default function PrintLabelPage({ loaderData }: Route.ComponentProps) {
   const { p, orderId, order } = loaderData;
-  const can = useCan();
   return (
     <PrintPage
       title={`Print the parcel label of ${p.document.orderNumber}`}
@@ -50,15 +36,7 @@ export default function PrintLabelPage({ loaderData }: Route.ComponentProps) {
       also={[
         { to: `/admin/print/delivery/${orderId}`, label: 'Delivery note' },
       ]}
-      controls={
-        order && (
-          <CourierPanel
-            key={JSON.stringify(order.courier)}
-            order={order}
-            mayChange={can('orders.manage')}
-          />
-        )
-      }
+      controls={<PapersCourier order={order} />}
     >
       {(paper) => <LabelSheet p={p} paper={paper} />}
     </PrintPage>

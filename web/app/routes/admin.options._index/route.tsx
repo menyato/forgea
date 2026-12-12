@@ -11,7 +11,7 @@ import {
   ListView,
 } from '~/features/admin/views';
 import { kindLabel } from '~/features/admin-options/group-form';
-import { Swatch } from '~/features/stock/stock-ui';
+import { Swatch } from '~/components/ui/swatch';
 import { apiContext } from '~/lib/request.server';
 import type { Route } from './+types/route';
 

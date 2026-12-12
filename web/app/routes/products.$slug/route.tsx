@@ -7,14 +7,12 @@ import {
   type OptionSelection,
   type ProductDetail,
 } from '@forgea/types';
-import { CART_QUANTITY_MAX } from '@forgea/validation/constants';
 import { ProductPriceDto } from '@forgea/validation';
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { data, Link, useFetcher, useRouteLoaderData } from 'react-router';
-import { Busy } from '~/components/brand/busy';
+import { data, useFetcher, useRouteLoaderData } from 'react-router';
 import { PAGE_WIDTH } from '~/components/layout/page-width';
 import { Money } from '~/components/money';
-import { Button, buttonClass } from '~/components/ui/button';
+import { buttonClass } from '~/components/ui/button';
 import { WhatsAppLink } from '~/features/contact/whatsapp-link';
 import { ModelViewer } from '~/features/model-viewer/model-viewer';
 import { productJsonLd, seoMeta, siteOrigin } from '~/features/seo/seo';
@@ -34,6 +32,7 @@ import {
 } from '~/features/design-slots/slot-inputs';
 import { useSlotExtras } from '~/features/design-slots/use-slot-extras';
 import { depositRule } from '~/features/orders/deposit-rule';
+import { AddToCartForm, ProductHeading } from './product-parts';
 
 export function meta({ loaderData: d, matches }: Route.MetaArgs) {
   if (!d) return [{ title: 'Product not found — Forgea' }];
@@ -156,9 +155,7 @@ function CatalogProduct({
   const [choices, setChoices] = useState<Choices>(() =>
     initialChoices(product),
   );
-  const [quantity, setQuantity] = useState(1);
   const pricing = useFetcher<typeof action>();
-  const cart = useFetcher<{ ok?: boolean; error?: string }>();
 
   const selections = useMemo(
     () => toSelections(product, choices),
@@ -247,13 +244,6 @@ function CatalogProduct({
     () => partColours(product, choices),
     [product, choices],
   );
-  // "Added" only while the choices are the ones that went in: another size or colour is a new line.
-  const [addedFor, setAddedFor] = useState<string | null>(null);
-  const added =
-    cart.state === 'idle' &&
-    cart.data !== undefined &&
-    !cart.data.error &&
-    addedFor === optionsJson + slotsJson;
 
   return (
     <main
@@ -285,29 +275,7 @@ function CatalogProduct({
       </div>
 
       <div className="grid content-start gap-6 lg:py-4">
-        <nav aria-label="Breadcrumb" className="text-sm text-text-muted">
-          <Link to="/shop" className="hover:underline">
-            Shop
-          </Link>
-          {product.category && (
-            <>
-              {' / '}
-              <Link
-                to={`/shop?category=${product.category.slug}`}
-                className="hover:underline"
-              >
-                {product.category.name}
-              </Link>
-            </>
-          )}
-        </nav>
-        <header className="grid gap-2">
-          <h1 className="font-display text-[clamp(2.25rem,4vw,3.5rem)] leading-none font-extrabold tracking-tight text-balance">
-            {product.name}
-          </h1>
-          <p className="max-w-[60ch] text-lg text-text-muted">
-            {product.description}
-          </p>
+        <ProductHeading product={product}>
           {product.size && (
             <p className="text-sm">
               Size: {formatSizeCm(product.size)}{' '}
@@ -317,7 +285,7 @@ function CatalogProduct({
           {product.designer && (
             <p className="text-sm">Designed by {product.designer}</p>
           )}
-        </header>
+        </ProductHeading>
 
         {product.options.map((o) => (
           <OptionPicker
@@ -368,56 +336,20 @@ function CatalogProduct({
           />
         )}
 
-        <cart.Form
-          method="post"
-          action="/cart"
-          className="flex flex-wrap items-end gap-3"
-          onSubmit={() => setAddedFor(optionsJson + slotsJson)}
-        >
-          <input type="hidden" name="intent" value="add" />
-          <input type="hidden" name="productId" value={product.id} />
-          <input type="hidden" name="options" value={optionsJson} />
-          <input type="hidden" name="slots" value={slotsJson} />
-          <label className="grid gap-1 text-sm">
-            <span>Quantity</span>
-            <input
-              type="number"
-              name="quantity"
-              autoComplete="off"
-              min={1}
-              max={CART_QUANTITY_MAX}
-              value={quantity}
-              onChange={(e) => setQuantity(Number(e.currentTarget.value) || 1)}
-              className="w-20 rounded-md border border-border bg-surface px-2 py-2"
-            />
-          </label>
-          <Button
-            type="submit"
-            disabled={missing.length > 0 || cart.state !== 'idle'}
-            className="flex-1 py-2.5 text-base"
-          >
-            {missing.length > 0 ? (
-              `Choose ${missing.map((o) => o.name).join(' and ')}`
-            ) : cart.state !== 'idle' ? (
-              <Busy label="Adding…" />
-            ) : added ? (
-              'Added — add another'
-            ) : (
-              'Add to cart'
-            )}
-          </Button>
-        </cart.Form>
-        {cart.data?.error && (
-          <p className="text-sm text-danger">{cart.data.error}</p>
-        )}
-        {added && (
-          <p className="text-sm">
-            In your cart.{' '}
-            <Link to="/cart" className={buttonClass('quiet')}>
-              View cart
-            </Link>
-          </p>
-        )}
+        <AddToCartForm
+          fields={{
+            productId: product.id,
+            options: optionsJson,
+            slots: slotsJson,
+          }}
+          sameAs={optionsJson + slotsJson}
+          waiting={
+            missing.length > 0
+              ? `Choose ${missing.map((o) => o.name).join(' and ')}`
+              : null
+          }
+          blocked={missing.length > 0}
+        />
         {store && (
           <WhatsAppLink
             phone={store.whatsappPhone}

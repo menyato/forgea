@@ -99,6 +99,7 @@ export async function action({ request, params, context }: Route.ActionArgs) {
     const parsed = validateForm(RequestPriceDto, {
       off: jsonField(form, 'priceLinesOff') ?? [],
       added: jsonField(form, 'extraCosts') ?? [],
+      clientColours: jsonField(form, 'clientColours') ?? [],
       ...(profitKind
         ? { profitKind, profitValue: text(form, 'profitValue') ?? '' }
         : {}),
@@ -224,6 +225,18 @@ export default function RequestAdmin({ loaderData }: Route.ComponentProps) {
           {r.printFigures && (
             <Panel title="What it takes">
               <PrintFigures figures={r.printFigures} />
+              {r.clientFilament.length > 0 && (
+                <p className="text-sm">
+                  The customer sends their own filament:{' '}
+                  {r.clientFilament
+                    .map(
+                      (f) =>
+                        `${f.colour}${f.type ? ` (${f.type})` : ''}, at least ${f.sendAtLeast} g`,
+                    )
+                    .join('; ')}
+                  .
+                </p>
+              )}
             </Panel>
           )}
         </div>
@@ -292,6 +305,7 @@ export default function RequestAdmin({ loaderData }: Route.ComponentProps) {
             <PricePanel
               key={`${JSON.stringify(r.printFigures)}${r.pricing?.keptAt ?? ''}`}
               kept={r.pricing}
+              colours={r.printFigures?.colours ?? []}
               shopProfit={shopProfit}
               // Kept while the request is open; its quotation is priced there afterwards.
               editable={open}

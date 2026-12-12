@@ -20,6 +20,9 @@ const RULES = {
   estimateSolidityPercent: 40,
   estimateSpreadPercent: 20,
   autoQuoteSlicedFiles: true,
+  // 2026-12-12: a client sending their own filament is asked for 25 % more, at least 10 g.
+  clientFilamentExtraPercent: 25,
+  clientFilamentExtraGrams: 10,
 };
 
 describe('Store settings (e2e)', () => {
@@ -116,6 +119,8 @@ describe('Store settings (e2e)', () => {
       { estimateSolidityPercent: 4 },
       { estimateSpreadPercent: -1 },
       { depositRefundable: 'yes' },
+      { clientFilamentExtraPercent: 201 },
+      { clientFilamentExtraGrams: -1 },
     ]) {
       await send(admin.cookie, { ...RULES, ...bad }).expect(400);
     }
@@ -123,6 +128,8 @@ describe('Store settings (e2e)', () => {
       ...RULES,
       quoteValidityDays: 14,
       depositRefundable: false,
+      clientFilamentExtraPercent: 30,
+      clientFilamentExtraGrams: 15,
     };
     const res = await send(admin.cookie, changed).expect(200);
     expect(res.body.requests).toEqual(changed);

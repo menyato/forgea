@@ -384,3 +384,41 @@ quoted at once from those numbers only when the shapes in the file bear them out
 at least half of what the model's volume would be estimated at (`RequestEstimator.borneOut`).
 A file that fails, or holds no shapes to measure, waits for the studio's own quote. Files the
 team uploads (products, quotation lines) are trusted as before.
+
+## Review of 2026-12-12
+
+What was checked, besides the API's own tests (every route's permission, 299 end-to-end tests):
+
+- **Every public route** (sign-in, cart, catalog, media, quotation links, showcase, the idea form,
+  customers' own logos): each is rate limited, validated and either reads only or writes what a
+  visitor may write. Customer routes (`/orders/mine`, `/custom-requests/mine`,
+  `/quotations/mine`) look records up by their owner.
+- **Injection:** no SQL is built from input (the one `$executeRawUnsafe` names fixed tables);
+  no page writes HTML from data (only the brand's own SVGs, Cloudflare's marks and the checked
+  palette); regular expressions are built only from fixed or sanitised values; every email
+  escapes what customers and staff type, and headers drop line breaks.
+- **Files:** media keys and backup names match strict patterns before anything is opened.
+- **The live sites** (read-only requests): the headers above are served; `.env`, `.git` and the
+  API's own paths answer 404; a cross-site form post is refused.
+- **The client's own filament** (this release): a customer's claim is only a claim — it leaves
+  their filament out of the instant range, but a sliced file is then not quoted at once, and the
+  studio's price and quotation start from the ticks and may untick them. Colour names are
+  checked against the file (`clientColoursOn`).
+- **Secrets:** none in the repository; dependencies: two moderate advisories, both in
+  `minimatch` inside build tools (`@nestjs/cli`, `@react-router/fs-routes`), which never see
+  visitors' input.
+
+Fixed: **customers' own logos piled up.** Anyone may bring a logo (visitors design before
+signing in), and each keeps its whole outline (up to 200,000 points), but nothing ever removed
+them: a script could fill the database through many addresses. `UnusedLogosCleaner` now deletes
+those no cart line or order line uses, a day after they were brought.
+
+For the owner (outside the code):
+
+1. **Staging is open to anyone.** It should sit behind Cloudflare Access (deploy/README.md):
+   it runs on the same server as production, so it should not be a second door.
+2. **Scripts' CSP is report-only, with nowhere to report.** Enforce the `script-src` line in
+   `deploy/edge/Caddyfile` (move it into `Content-Security-Policy`), check the shop and the
+   dashboard, then run `deploy/sync-config.sh`.
+3. Registration still says an address already has an account (above, "Known gap"); closing it
+   touches the sign-up code flow and is left for its own change.

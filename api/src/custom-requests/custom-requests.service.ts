@@ -6,16 +6,21 @@ import {
 } from '@nestjs/common';
 import {
   type CheckoutResult,
+  clientColourNames,
+  type ClientFilamentMargin,
   type CustomRequestListItem,
   type CustomRequestView,
   CUSTOM_REQUEST_STATUS_LABELS,
+  filamentToSend,
   isRequestExpired,
   type KeptRequestPrice,
   type Page,
   type PrintFile,
   type RequestEstimate,
   type RequestPrice,
+  type ShelfColour,
   type StaffCustomRequest,
+  withClientColours,
 } from '@forgea/types';
 import type {
   AcceptQuoteDto,
@@ -27,6 +32,7 @@ import type {
   RequestPriceDto,
 } from '@forgea/validation';
 import { toPage } from '../common/pagination/keyset.js';
+import { studioDay } from '../common/studio-day.js';
 import {
   CustomRequestStatus,
   UploadPurpose,
@@ -34,6 +40,8 @@ import {
 import { LeadsService } from '../leads/leads.service.js';
 import { Notifications } from '../mail/notifications.service.js';
 import { CheckoutService } from '../orders/checkout.service.js';
+import { clientColoursOn } from '../stock/client-colours.js';
+import { StockService } from '../stock/stock.service.js';
 import { StoreSettingsService } from '../store-settings/store-settings.service.js';
 import { UploadsService } from '../uploads/uploads.service.js';
 import {
@@ -62,10 +70,37 @@ export class CustomRequestsService {
     private readonly checkout: CheckoutService,
     private readonly notifications: Notifications,
     private readonly leads: LeadsService,
+    private readonly stock: StockService,
   ) {}
 
   materials(): Promise<{ id: string; code: string; name: string }[]> {
     return this.requests.activeMaterials();
+  }
+
+  /**
+   * The colours on the shelf (reels with filament left), one per material and name, for the
+   * request form: what a customer can ask for today (never how much is left or its cost).
+   */
+  async shelfColours(): Promise<ShelfColour[]> {
+    const seen = new Set<string>();
+    return (await this.stock.filaments(studioDay()))
+      .filter((f) => f.stockGrams > 0 && f.colour !== '')
+      .filter((f) => {
+        const key = `${f.material}\n${f.colour.toLowerCase()}`;
+        if (seen.has(key)) return false;
+        seen.add(key);
+        return true;
+      })
+      .map((f) => ({
+        material: f.material,
+        colour: f.colour,
+        hex: f.swatchHex,
+      }))
+      .sort(
+        (a, b) =>
+          a.material.localeCompare(b.material) ||
+          a.colour.localeCompare(b.colour),
+      );
   }
 
   async estimate(
@@ -78,6 +113,7 @@ export class CustomRequestsService {
         file,
         dto.materialId ?? null,
         dto.quantity,
+        dto.clientColours ?? [],
       ),
     };
   }
@@ -92,7 +128,12 @@ export class CustomRequestsService {
     }
     const file = dto.fileKey ? await this.ownFile(dto.fileKey, userId) : null;
     const { estimate, printFile } = file
-      ? await this.estimator.assess(file, materialId, dto.quantity)
+      ? await this.estimator.assess(
+          file,
+          materialId,
+          dto.quantity,
+          dto.clientColours ?? [],
+        )
       : { estimate: null, printFile: null };
     const created = await this.requests.create({
       userId,
@@ -122,9 +163,11 @@ export class CustomRequestsService {
       `/admin/requests/${created.id}`,
     );
     // A sliced 3MF has its exact price: quoted at once, if the owner wants it so, and the
-    // customer can order straight away (the quote email tells them).
+    // customer can order straight away (the quote email tells them). Not when they send some
+    // of the filament: the studio checks that first.
     if (
       estimate?.exact &&
+      (dto.clientColours ?? []).length === 0 &&
       (await this.settings.get()).requests.autoQuoteSlicedFiles
     ) {
       await this.quote(
@@ -135,18 +178,21 @@ export class CustomRequestsService {
       return this.mineOne(userId, created.requestNumber);
     }
     this.tellCustomer(created, CustomRequestStatus.SUBMITTED, null);
-    return toView(created);
+    return toView(created, await this.margin());
   }
 
   async mine(
     userId: string,
     query: CursorPageQuery,
   ): Promise<Page<CustomRequestView>> {
-    return toPage(await this.requests.listMine(userId, query), toView);
+    const margin = await this.margin();
+    return toPage(await this.requests.listMine(userId, query), (r) =>
+      toView(r, margin),
+    );
   }
 
   async mineOne(userId: string, number: string): Promise<CustomRequestView> {
-    return toView(await this.findMine(userId, number));
+    return toView(await this.findMine(userId, number), await this.margin());
   }
 
   /** The customer turns the quote down. */
@@ -279,7 +325,12 @@ export class CustomRequestsService {
   async detail(id: string, withPricing = false): Promise<StaffCustomRequest> {
     const r = await this.requests.findById(id);
     if (!r) throw new NotFoundException('Request not found');
-    return toStaffView(r, withPricing);
+    return toStaffView(r, withPricing, await this.margin());
+  }
+
+  /** How much more of their own filament to ask for (the owner's margin for a restart). */
+  private async margin(): Promise<ClientFilamentMargin> {
+    return (await this.settings.get()).requests;
   }
 
   /** Sends or replaces the quote; it stays open for the owner's number of days. */
@@ -386,8 +437,9 @@ export class CustomRequestsService {
         'This request has no 3D file to price from: add your design (3MF, STL or GLB), or quote by hand',
       );
     }
+    // The colours the client sends themselves cost nothing.
     const q = await this.estimator.price(
-      figures.file,
+      clientColoursOn(figures.file, dto.clientColours),
       r.quantity,
       quoteAdjustments(adjustmentsOf(dto)),
     );
@@ -447,7 +499,7 @@ export class CustomRequestsService {
     }
     const r = await this.requests.findById(id);
     if (!r) throw new NotFoundException('Request not found');
-    return toView(r);
+    return toView(r, await this.margin());
   }
 
   /** The customer's copy of a step: what it means for them, with the note if any. */
@@ -543,7 +595,10 @@ const answerThere = (q: { number: string }) =>
 const fileView = (key: string | null): CustomRequestView['file'] =>
   key ? { key, kind: MODEL_FILE.test(key) ? 'model' : 'image' } : null;
 
-function toView(r: RequestRow): CustomRequestView {
+function toView(
+  r: RequestRow,
+  margin: ClientFilamentMargin,
+): CustomRequestView {
   return {
     requestNumber: r.requestNumber,
     status: r.status,
@@ -570,6 +625,10 @@ function toView(r: RequestRow): CustomRequestView {
         : null,
     quotationNumber: r.quotation?.number ?? null,
     orderNumber: r.order?.orderNumber ?? null,
+    // What they said they send of their own 3MF's colours (the quotation says it for its lines).
+    clientFilament: r.printFile
+      ? filamentToSend(r.printFile as unknown as PrintFile, r.quantity, margin)
+      : [],
     history: r.statusHistory.map((h) => ({
       status: h.status,
       changedAt: h.changedAt.toISOString(),
@@ -579,10 +638,14 @@ function toView(r: RequestRow): CustomRequestView {
   };
 }
 
-function toStaffView(r: RequestRow, withPricing: boolean): StaffCustomRequest {
+function toStaffView(
+  r: RequestRow,
+  withPricing: boolean,
+  margin: ClientFilamentMargin,
+): StaffCustomRequest {
   const figures = printFigures(r);
   return {
-    ...toView(r),
+    ...toView(r, margin),
     id: r.id,
     customer: r.user,
     printFigures: figures && {
@@ -590,11 +653,16 @@ function toStaffView(r: RequestRow, withPricing: boolean): StaffCustomRequest {
       sliced: figures.file.sliced,
       grams: figures.file.grams,
       printHours: figures.file.printHours,
-      colours: figures.file.colours,
+      // The colours the customer said they send, on our design too (by name).
+      colours: withClientColours(figures.file, claimedColours(r)).colours,
     },
     pricing: withPricing ? keptPrice(r.pricing) : null,
   };
 }
+
+/** The colours of their own 3MF the customer said they send themselves. */
+const claimedColours = (r: Pick<RequestRow, 'printFile'>): string[] =>
+  r.printFile ? clientColourNames(r.printFile as unknown as PrintFile) : [];
 
 /** The 3MF that prices a request and that its order prints: the studio's design, else the customer's. */
 function printFigures(

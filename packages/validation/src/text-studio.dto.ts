@@ -36,6 +36,7 @@ import {
   SUBTITLE_MAX_CHARS,
 } from '@forgea/text3d/design';
 import { Trim } from './email.js';
+import { OptionalText } from './rules.js';
 
 /** The most characters any personalised text may have (a product may allow fewer). */
 export const TEXT_MAX_CHARS = 24;
@@ -64,10 +65,7 @@ export class BoardItemDto {
   @IsIn(BOARD_ITEM_KINDS)
   kind!: BoardItemKind;
 
-  @IsOptional()
-  @Trim()
-  @IsString()
-  @MaxLength(BOARD_LIMITS.maxTextChars * 2)
+  @OptionalText(BOARD_LIMITS.maxTextChars * 2)
   text?: string;
 
   @IsOptional()
@@ -228,10 +226,7 @@ export class TextDesignDto {
   decorColour?: string;
 
   /** Big initial and couple: a smaller line under the name (weight, birth date, a date). */
-  @IsOptional()
-  @Trim()
-  @IsString()
-  @MaxLength(SUBTITLE_MAX_CHARS * 2)
+  @OptionalText(SUBTITLE_MAX_CHARS * 2)
   subtitle?: string;
 
   /** The size: a letter height the product offers (mm). */
@@ -404,10 +399,7 @@ export class ProductTextDto {
   ownLogo?: boolean;
 
   /** The example name the shop shows (the sample, its looks, its 3D card); none: the shop's. */
-  @IsOptional()
-  @Trim()
-  @IsString()
-  @MaxLength(40)
+  @OptionalText(40)
   sample?: string;
 }
 
@@ -417,10 +409,7 @@ export class SaveFontDto {
   fileKey!: string;
 
   /** As customers see it; empty = the font's own name. */
-  @IsOptional()
-  @Trim()
-  @IsString()
-  @MaxLength(60)
+  @OptionalText(60)
   name?: string;
 }
 
@@ -528,10 +517,7 @@ export class DesignSlotDto {
   @IsUUID('all', { message: 'Choose its colour' })
   colour!: string;
 
-  @IsOptional()
-  @Trim()
-  @IsString()
-  @MaxLength(40)
+  @OptionalText(40)
   defaultText?: string;
 
   @IsOptional()

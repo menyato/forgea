@@ -323,4 +323,68 @@ describe('Filament reels: own price, assigned to colours (e2e)', () => {
     });
     expect(await start()).toBe(value('Pink'));
   });
+
+  it('a piece with no colours of its own is printed for the studio from the reel chosen, at its price', async () => {
+    // A fit test: no file read into colours, no colour to choose (the tenon test of 2026-12-03).
+    const test = await prisma.product.create({
+      data: {
+        slug: `fit-test-${studio.tag}`,
+        name: `Fit test ${studio.tag}`,
+        description: 'A tenon and its pins.',
+        grams: 32,
+        printHours: 1.3,
+        materialId: studio.material.id,
+        categoryId: studio.category.id,
+      },
+    });
+    const before = await shelf();
+    const grams = (id: string) => before.find((i) => i.id === id)!.stockGrams;
+    // Printed in the PETG reel, though the product's material is the PLA.
+    const done = (
+      await as(admin.cookie)
+        .post('/stock/studio-prints', {
+          productId: test.id,
+          stockItemId: support.id,
+          quantity: 1,
+          test: true,
+        })
+        .expect(200)
+    ).body as { grams: number; cost: string };
+    expect(done.grams).toBe(32);
+    const after = await shelf();
+    expect(after.find((i) => i.id === support.id)!.stockGrams).toBe(
+      grams(support.id) - 32,
+    );
+    // Nothing off the product's own material.
+    expect(
+      after
+        .filter((i) => i.material.id === studio.material.id)
+        .map((i) => [i.id, i.stockGrams]),
+    ).toEqual(
+      before
+        .filter((i) => i.material.id === studio.material.id)
+        .map((i) => [i.id, i.stockGrams]),
+    );
+    const taken = await prisma.stockMovement.findFirstOrThrow({
+      where: { productId: test.id, stockItemId: support.id },
+    });
+    // At the reel's own price: $20 a 1000 g spool.
+    expect(taken.costPerGram?.toString()).toBe('0.02');
+    // A product whose colour is chosen says its reel by its colour.
+    await as(admin.cookie)
+      .post('/stock/studio-prints', {
+        productId: studio.product.id,
+        colour: 'Red',
+        stockItemId: support.id,
+        quantity: 1,
+      })
+      .expect(400);
+    await as(admin.cookie)
+      .post('/stock/studio-prints', {
+        productId: test.id,
+        stockItemId: test.id,
+        quantity: 1,
+      })
+      .expect(400);
+  });
 });

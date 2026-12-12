@@ -219,9 +219,16 @@ export interface PrintFile {
   /**
    * Each colour as the shop names it (its stock line), the file's #rrggbb and its grams, and
    * the filament it was sliced for (PLA, PETG…) when the file says (files read since
-   * 2026-11-27).
+   * 2026-11-27). `client`: the client sends this filament themselves (the owner's choice on a
+   * quotation line or a request's price): it isn't charged and stock gives none of it.
    */
-  colours: { colour: string; hex: string; grams: string; type?: string }[];
+  colours: {
+    colour: string;
+    hex: string;
+    grams: string;
+    type?: string;
+    client?: true;
+  }[];
 }
 
 /**
@@ -245,6 +252,8 @@ export interface OrderFilaments {
       grams: string;
       /** The filament the file was sliced for, when it says. */
       type: string | null;
+      /** The client sends it themselves: nothing to pick, and stock gives none of it. */
+      client?: true;
       stockItemId: string | null;
       /** A reel that matches by material and name, offered first. */
       suggestedId: string | null;

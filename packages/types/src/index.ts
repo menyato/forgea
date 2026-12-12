@@ -89,6 +89,18 @@ export { PRODUCT_SIZE_GROUP_ID } from './catalog.js';
 export { scaledSize } from './sizes.js';
 export { shownColours, startingChoice } from './parts.js';
 export { reelForColour, sameFilament } from './filaments.js';
+export {
+  CLIENT_FILAMENT_WORDS,
+  clientColourNames,
+  clientFilamentList,
+  filamentToSend,
+  unknownColours,
+  withClientColours,
+} from './client-filament.js';
+export type {
+  ClientFilament,
+  ClientFilamentMargin,
+} from './client-filament.js';
 export type { PartChoice, PartRow, ShownColour } from './parts.js';
 export type {
   BusinessInsights,

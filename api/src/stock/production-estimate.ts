@@ -78,7 +78,7 @@ interface CatalogValue {
 }
 
 /** A filament on the shelf: its material, its name there and what a gram of it costs. */
-interface Filament {
+export interface Filament {
   materialId: string;
   colour: string;
   pricePerGram: string;
@@ -139,14 +139,17 @@ export const sizeLabel = (s: {
  * name) and the catalog as it is today: the chosen size's grams and hours (or the product's),
  * each option's multipliers and material, then the pricing engine's cost before markup. Null
  * when the line can't be estimated (no catalog product, or a product that can't be priced).
+ * `printedFrom`: the reel a product with no colours of its own was printed from (a studio
+ * print), its grams at that reel's price.
  */
 export function estimateItem(
   catalog: Catalog,
   calculator: UnitCostCalculator,
   productId: string | null,
   options: readonly ChosenOption[],
+  printedFrom?: Filament,
 ): ItemEstimate | null {
-  const own = estimateOwn(catalog, calculator, productId, options);
+  const own = estimateOwn(catalog, calculator, productId, options, printedFrom);
   const components =
     (productId && catalog.products.get(productId)?.components) || [];
   return own && components.length > 0
@@ -312,6 +315,7 @@ function estimateOwn(
   calculator: UnitCostCalculator,
   productId: string | null,
   options: readonly ChosenOption[],
+  printedFrom?: Filament,
 ): ItemEstimate | null {
   const product = productId ? catalog.products.get(productId) : undefined;
   if (!product) return null;
@@ -321,9 +325,10 @@ function estimateOwn(
     product.sizes[0];
   const effects: OptionEffect[] = [];
   let materialId = product.materialId;
-  let colour = '';
+  // The reel it was printed from (no colours of its own), else the colour chosen below.
+  let colour = printedFrom?.colour ?? '';
   // The one colour chosen for a one-colour product, when it is printed from a filament.
-  let colourFilament: Filament | null = null;
+  let colourFilament: Filament | null = printedFrom ?? null;
   // Parts recoloured by the customer: their choice is the part's filament, not an option.
   const parts = new Set(
     product.colours.flatMap((c) => (c.part ? [c.part] : [])),

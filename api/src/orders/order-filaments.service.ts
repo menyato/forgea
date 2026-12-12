@@ -8,6 +8,7 @@ import {
   type OrderFilaments,
   type PrintFile,
   sameFilament,
+  clientColourNames,
 } from '@forgea/types';
 import type { SaveOrderFilamentsDto } from '@forgea/validation';
 import { PrismaService } from '../database/prisma.service.js';
@@ -21,6 +22,7 @@ import {
   type ReelMovement,
   StockRepository,
 } from '../stock/stock.repository.js';
+import { clientColoursOn } from '../stock/client-colours.js';
 
 /** Reels may be picked or changed until the order is printed (it goes to Ready). */
 const EDITABLE: readonly OrderStatus[] = [
@@ -37,9 +39,25 @@ const plain = (s: string) => s.toUpperCase().replace(/[^A-Z0-9]/g, '');
 export { sameFilament };
 
 /**
+ * The share of a 3MF line's grams that is the shop's own filament (0 to 1): all of it, less the
+ * colours the client sends themselves, as the file splits them. A run weighed on the printer
+ * weighs theirs too; only this share of it is ours to take.
+ */
+export function studioShare(file: PrintFile | null | undefined): number {
+  const all = (file?.colours ?? []).reduce((n, c) => n + Number(c.grams), 0);
+  if (!file || all <= 0) return 1;
+  const ours = file.colours.reduce(
+    (n, c) => (c.client ? n : n + Number(c.grams)),
+    0,
+  );
+  return ours / all;
+}
+
+/**
  * Grams of a whole 3MF line (a run that printed all its colours) shared over the reels picked
  * for its colours, as the file splits them; whole grams that add up to `grams` (largest
- * remainders), one entry per reel. Empty when the line has no file or no picks.
+ * remainders), one entry per reel. Empty when the line has no file or no picks. The colours the
+ * client sends have no reel: pass only the shop's grams (`studioShare`).
  */
 export function overPicks<R>(
   file: PrintFile | null | undefined,
@@ -49,7 +67,9 @@ export function overPicks<R>(
   if (!file || picks.length === 0 || grams === 0) return [];
   const byReel = new Map<string, { reel: R; weight: number }>();
   for (const c of file.colours) {
-    const pick = picks.find((p) => p.colour === c.colour);
+    const pick = c.client
+      ? undefined
+      : picks.find((p) => p.colour === c.colour);
     if (!pick) continue;
     const entry = byReel.get(pick.id) ?? { reel: pick.reel, weight: 0 };
     entry.weight += Number(c.grams);
@@ -77,7 +97,8 @@ export function overPicks<R>(
 
 /**
  * The reels an order's 3MF lines print from: each colour of the file, picked by the team from
- * the shelf before the order goes into production (it can't without one per colour). Picked
+ * the shelf before the order goes into production (it can't without one per colour), but the
+ * colours the client sends themselves (`client` on the line's file: none of ours). Picked
  * after the stock was taken, the difference moves to the new reels as stock movements (what
  * the line took from each reel then matches the picks), and the line's unfinished print runs
  * follow.
@@ -108,6 +129,19 @@ export class OrderFilamentsService {
         quantity: item.quantity,
         colours: file.colours.map((c) => {
           const type = c.type ?? null;
+          // Their own filament: printed from what they send, nothing to pick.
+          if (c.client)
+            return {
+              colour: c.colour,
+              hex: c.hex,
+              grams: new Prisma.Decimal(c.grams)
+                .times(item.quantity)
+                .toFixed(2),
+              type,
+              client: true as const,
+              stockItemId: null,
+              suggestedId: null,
+            };
           const fits = reels.filter((r) => sameFilament(type, r.material));
           const same = (r: (typeof reels)[number]) =>
             plain(r.colour) === plain(c.colour);
@@ -130,7 +164,9 @@ export class OrderFilamentsService {
     });
     return {
       editable: EDITABLE.includes(order.status),
-      complete: lines.every((l) => l.colours.every((c) => c.stockItemId)),
+      complete: lines.every((l) =>
+        l.colours.every((c) => c.client || c.stockItemId),
+      ),
       lines,
     };
   }
@@ -139,7 +175,7 @@ export class OrderFilamentsService {
   async requireComplete(orderId: string): Promise<void> {
     const { lines } = await this.get(orderId);
     for (const line of lines) {
-      const missing = line.colours.filter((c) => !c.stockItemId);
+      const missing = line.colours.filter((c) => !c.client && !c.stockItemId);
       if (missing.length)
         throw new BadRequestException(
           `Pick the reel for ${missing.map((c) => c.colour).join(', ')} of "${line.name}" first (Filaments, on the order)`,
@@ -166,12 +202,36 @@ export class OrderFilamentsService {
           throw new BadRequestException(
             'That line is not one of this order’s 3MF lines',
           );
-        const file = item.printFile as unknown as PrintFile;
+        let file = item.printFile as unknown as PrintFile;
+        // The colours the client sends themselves, when the form says: marked on the line's
+        // file (what costs and production read), and their reels let go.
+        if (line.clientColours) {
+          const marked = clientColoursOn(file, line.clientColours);
+          if (
+            clientColourNames(marked).join('\n') !==
+            clientColourNames(file).join('\n')
+          ) {
+            await tx.orderItem.update({
+              where: { id: item.id },
+              data: { printFile: marked as unknown as Prisma.InputJsonValue },
+            });
+            file = marked;
+          }
+          const theirs = clientColourNames(file);
+          if (theirs.length > 0)
+            await tx.orderItemFilament.deleteMany({
+              where: { orderItemId: item.id, colour: { in: theirs } },
+            });
+        }
         for (const picked of line.colours) {
           const colour = file.colours.find((c) => c.colour === picked.colour);
           if (!colour)
             throw new BadRequestException(
               `"${item.name}" has no colour ${picked.colour}`,
+            );
+          if (colour.client)
+            throw new BadRequestException(
+              `The client sends the ${picked.colour} of "${item.name}": it prints from their filament`,
             );
           const reel = await tx.stockItem.findFirst({
             where: { id: picked.stockItemId, active: true },
@@ -245,11 +305,13 @@ export class OrderFilamentsService {
     });
     const file = item.printFile as unknown as PrintFile;
     const picks = new Map(item.filaments.map((f) => [f.colour, f]));
-    if (!file.colours.every((c) => picks.has(c.colour))) return;
+    // The client's colours print from what they send: only ours have reels.
+    const ours = file.colours.filter((c) => !c.client);
+    if (!ours.every((c) => picks.has(c.colour))) return;
     // What the picks take from each reel, in whole grams as production takes them.
     const wanted = new Map<string, number>();
     let main: { id: string; grams: number } | null = null;
-    for (const c of file.colours) {
+    for (const c of ours) {
       const grams = new Prisma.Decimal(c.grams)
         .times(item.quantity)
         .ceil()
@@ -258,8 +320,9 @@ export class OrderFilamentsService {
       wanted.set(reel, (wanted.get(reel) ?? 0) + grams);
       if (!main || grams > main.grams) main = { id: reel, grams };
     }
-    // Print runs not finished print from the reel that gives most.
-    if (main)
+    // Print runs not finished print from the reel that gives most (none of ours when the
+    // client sends every colour).
+    if (main || ours.length === 0)
       await tx.printJob.updateMany({
         where: {
           orderItemId,
@@ -271,7 +334,7 @@ export class OrderFilamentsService {
             ],
           },
         },
-        data: { stockItemId: main.id },
+        data: { stockItemId: main?.id ?? null },
       });
     if (item.stockMovements.length === 0) return; // not taken yet: production takes it
     // Taken already: the line's takes are made again from the picks (the database lets this

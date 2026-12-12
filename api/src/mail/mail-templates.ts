@@ -2,6 +2,8 @@ import { Injectable } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { tokens } from '@forgea/brand';
 import {
+  CLIENT_FILAMENT_WORDS,
+  clientFilamentList,
   CUSTOM_REQUEST_STATUS_LABELS,
   fillQuotationText,
   formatSizeCm,
@@ -183,6 +185,8 @@ export class MailTemplates {
       );
     const paragraphs = (text: string) => text.split(/\n{2,}/);
     const url = `${this.site}/q/${encodeURIComponent(q.token)}`;
+    // The colours the client sends us themselves, and how much of each.
+    const toSend = clientFilamentList(q.lines);
 
     const text = [
       ...paragraphs(words('intro')),
@@ -192,6 +196,12 @@ export class MailTemplates {
           `- ${l.description}${l.size ? `, ${formatSizeCm(l.size)}` : ''}: ${l.quantity} × $${l.unitPrice}${Number(l.discountPercent) > 0 ? ` less ${l.discountPercent}%` : ''} = $${l.lineTotal}`,
       ),
       `Total: $${q.total}${q.delivery ? ' (delivery included)' : ''}`,
+      ...(toSend.length > 0
+        ? [
+            `${CLIENT_FILAMENT_WORDS.title}. ${CLIENT_FILAMENT_WORDS.intro}`,
+            toSend.map((t) => `- ${t}`).join('\n'),
+          ]
+        : []),
       ...(q.note ? [q.note] : []),
       `See and accept it online: ${url}`,
       ...paragraphs(words('closing')),
@@ -229,6 +239,14 @@ export class MailTemplates {
           },
         ]),
         `<p style="margin:0 0 18px;font-size:13px;color:${c.textMuted}">Valid until <strong style="color:${c.text}">${escape(until)}</strong>.</p>`,
+        toSend.length > 0
+          ? noteBlock(
+              [
+                `${CLIENT_FILAMENT_WORDS.title}. ${CLIENT_FILAMENT_WORDS.intro}`,
+                ...toSend.map((t) => `• ${t}`),
+              ].join('\n'),
+            )
+          : '',
         q.note ? noteBlock(q.note) : '',
         button('See and accept the quotation', url),
         ...paragraphs(words('closing')).map(para),

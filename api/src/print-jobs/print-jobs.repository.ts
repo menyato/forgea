@@ -17,7 +17,7 @@ import {
 } from '../stock/ready-pieces.repository.js';
 import { StockRepository } from '../stock/stock.repository.js';
 import { onceForKey } from '../common/request-key.js';
-import { overPicks } from '../orders/order-filaments.service.js';
+import { overPicks, studioShare } from '../orders/order-filaments.service.js';
 
 const withRefs = {
   order: { select: { orderNumber: true, status: true } },
@@ -296,7 +296,11 @@ export class PrintJobsRepository {
               reel.id,
             )
           : 0;
-        const used = Math.ceil(Number(job.actualGrams));
+        // Of what it weighed, the client's own filament is none of ours.
+        const ours = studioShare(
+          job.orderItem?.printFile as PrintFile | null | undefined,
+        );
+        const used = Math.ceil(Number(job.actualGrams) * ours);
         // Several jobs for one line share its estimate: each counts its own share.
         const share = job.orderItemId ? await this.shareOf(tx, job, taken) : 0;
         const difference = used - share;
@@ -335,10 +339,15 @@ export class PrintJobsRepository {
       if (data.status === PrintJobStatus.DONE)
         await this.toShelf(tx, job, actorId);
       if (reel && data.status === PrintJobStatus.FAILED) {
-        // Rounded up (a started gram is a used gram).
+        // Rounded up (a started gram is a used gram); the client's own filament is theirs.
         const lost = Math.max(
           1,
-          Math.ceil(Number(job.actualGrams ?? job.grams)),
+          Math.ceil(
+            Number(job.actualGrams ?? job.grams) *
+              studioShare(
+                job.orderItem?.printFile as PrintFile | null | undefined,
+              ),
+          ),
         );
         const note = `Failed print on ${job.printer?.name ?? 'a printer'} (order ${job.order.orderNumber})`;
         const onPicks = spread(lost);

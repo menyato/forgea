@@ -1,4 +1,5 @@
 import type {
+  FilamentChoice,
   MaterialView,
   StockItemView,
   StockPrintable,
@@ -277,6 +278,7 @@ export function startingPrintable(
 export function StudioPrintForm({
   failed,
   printables,
+  filaments = [],
   start,
   requestKey,
   shelf = false,
@@ -284,6 +286,8 @@ export function StudioPrintForm({
   requestKey: string;
   failed: boolean;
   printables: readonly StockPrintable[];
+  /** The reels on the shelf, for a product with no colours of its own ("Printed from"). */
+  filaments?: readonly FilamentChoice[];
   start: { productId: string; colour: string } | null;
   /** Printed to sell (the ready pieces page): always kept on the shelf, no reason asked. */
   shelf?: boolean;
@@ -391,6 +395,26 @@ export function StudioPrintForm({
           />
         </div>
       ))}
+      {product &&
+        product.colours.length === 0 &&
+        parts.length === 0 &&
+        filaments.length > 0 && (
+          <SelectField
+            key={product.id}
+            label="Printed from"
+            name="stockItemId"
+            defaultValue=""
+            error={errors['stockItemId']}
+            hint="It has no colours of its own: the reel its grams come off, at that reel's price"
+          >
+            <option value="">Its material ({product.materialCode})</option>
+            {filaments.map((f) => (
+              <option key={f.id} value={f.id}>
+                {f.material} · {f.colour || 'no colour'}
+              </option>
+            ))}
+          </SelectField>
+        )}
       {product && product.colours.length > 0 && parts.length === 0 && (
         <div className="sm:col-span-2 lg:col-span-3">
           <ColourChoice

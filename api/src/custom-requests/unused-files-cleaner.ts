@@ -1,9 +1,5 @@
-import {
-  Injectable,
-  Logger,
-  type OnApplicationBootstrap,
-  type OnApplicationShutdown,
-} from '@nestjs/common';
+import { Injectable } from '@nestjs/common';
+import { PeriodicCleaner } from '../common/periodic-cleaner.js';
 import { PrismaService } from '../database/prisma.service.js';
 import { UploadsService } from '../uploads/uploads.service.js';
 
@@ -17,28 +13,14 @@ const BATCH = 200;
  * design preview) within a day: otherwise anyone could fill the disk with files nobody uses.
  */
 @Injectable()
-export class UnusedFilesCleaner
-  implements OnApplicationBootstrap, OnApplicationShutdown
-{
-  private readonly logger = new Logger(UnusedFilesCleaner.name);
-  private timer: NodeJS.Timeout | undefined;
+export class UnusedFilesCleaner extends PeriodicCleaner {
+  protected readonly everyMs = EVERY_MS;
 
   constructor(
     private readonly prisma: PrismaService,
     private readonly uploads: UploadsService,
-  ) {}
-
-  onApplicationBootstrap(): void {
-    this.timer = setInterval(() => {
-      this.run().catch((error: unknown) =>
-        this.logger.error(`Clean-up failed: ${(error as Error).message}`),
-      );
-    }, EVERY_MS);
-    this.timer.unref();
-  }
-
-  onApplicationShutdown(): void {
-    clearInterval(this.timer);
+  ) {
+    super();
   }
 
   /** One pass; returns how many files were deleted. */

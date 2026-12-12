@@ -1,4 +1,5 @@
-import type { ChosenOption } from './catalog.js';
+import type { ChosenOption, PrintFile, SizeCm } from './catalog.js';
+import type { ClientFilament } from './client-filament.js';
 import type {
   CustomRequestStatus,
   OrderStatus,
@@ -145,6 +146,8 @@ export interface CustomRequestView {
   quotationNumber: string | null;
   /** The order made by accepting the quote. */
   orderNumber: string | null;
+  /** The colours of their 3MF they said they send themselves, and how much of each to send. */
+  clientFilament: ClientFilament[];
   history: {
     status: CustomRequestStatus;
     changedAt: string;
@@ -167,7 +170,8 @@ export interface StaffCustomRequest extends CustomRequestView {
     sliced: boolean;
     grams: string;
     printHours: string;
-    colours: { colour: string; hex: string; grams: string }[];
+    /** `client`: the customer said they send it themselves. */
+    colours: { colour: string; hex: string; grams: string; client?: true }[];
   } | null;
   /** The price the owner kept for its quotation; only to `pricing.manage` (it shows costs). */
   pricing: KeptRequestPrice | null;
@@ -216,6 +220,11 @@ export interface RequestPriceAdjustments {
   profit: { kind: 'PERCENT' | 'FIXED'; value: string } | null;
   /** The owner's own price for one piece; null: the one worked out. */
   ownUnitPrice: Money | null;
+  /**
+   * The file's colours the client sends themselves (not charged); kept before 2026-12-12:
+   * absent, none.
+   */
+  clientColours?: string[];
 }
 
 /**
@@ -259,6 +268,20 @@ export interface RequestEstimate {
   grams: string;
   printHours: string;
   material: { code: string; name: string };
+  /** A 3MF's colours (none for an STL), those the customer sends themselves marked `client`. */
+  colours: PrintFile['colours'];
+  /** The model's measurements as its file says (cm); null when they can't be read. */
+  size: SizeCm | null;
+}
+
+/**
+ * A filament colour on the shop's shelf (GET /custom-requests/colours), for the request form:
+ * its material's code, the reel's name and look; never how much is left or what it cost.
+ */
+export interface ShelfColour {
+  material: string;
+  colour: string;
+  hex: string | null;
 }
 
 /**

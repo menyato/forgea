@@ -39,8 +39,37 @@ import {
 } from './constants.js';
 import { CommaList, Trim } from './email.js';
 import { CursorPageQuery } from './pagination.dto.js';
+import { OptionalText, ProgressPercent, rules } from './rules.js';
 
 const grams = { message: 'Enter whole grams, e.g. 1000' };
+const spoolCount = { message: 'Enter how many spools' };
+
+/** Spools as bought (received, or a line of a vendor's bill): how many, one's weight, one's price. */
+const SpoolCount = () =>
+  rules(
+    Type(() => Number),
+    IsInt(spoolCount),
+    Min(1, spoolCount),
+    Max(200),
+  );
+const SpoolGrams = () =>
+  rules(
+    Type(() => Number),
+    IsInt(grams),
+    Min(50, grams),
+    Max(20_000, grams),
+  );
+const SpoolPrice = () =>
+  Matches(MONEY_PATTERN, {
+    message: 'Enter the price of one spool, e.g. 19.50',
+  });
+
+/** How a new (or special) colour looks: #rrggbb. */
+const ColourLook = () =>
+  rules(
+    IsOptional(),
+    Matches(HEX_COLOR_PATTERN, { message: 'Pick the colour' }),
+  );
 
 /** A delivery or a use is a number of grams (the API takes a use out); a correction is signed. */
 @ValidatorConstraint({ name: 'gramsForKind' })
@@ -83,10 +112,7 @@ export class RecordStockMovementDto {
   @Validate(GramsForKind)
   grams!: number;
 
-  @IsOptional()
-  @Trim()
-  @IsString()
-  @MaxLength(200)
+  @OptionalText(200)
   note?: string;
 }
 
@@ -120,8 +146,7 @@ export class SaveStockItemDto {
   active!: boolean;
 
   /** How a new (or special) colour looks: #rrggbb, picked when it is entered. */
-  @IsOptional()
-  @Matches(HEX_COLOR_PATTERN, { message: 'Pick the colour' })
+  @ColourLook()
   hex?: string;
 }
 
@@ -174,25 +199,16 @@ export class ReceiveSpoolsDto {
   colour: string = '';
 
   /** How a new (or special) colour looks: #rrggbb, picked when it is entered. */
-  @IsOptional()
-  @Matches(HEX_COLOR_PATTERN, { message: 'Pick the colour' })
+  @ColourLook()
   hex?: string;
 
-  @Type(() => Number)
-  @IsInt({ message: 'Enter how many spools' })
-  @Min(1, { message: 'Enter how many spools' })
-  @Max(200)
+  @SpoolCount()
   spools!: number;
 
-  @Type(() => Number)
-  @IsInt(grams)
-  @Min(50, grams)
-  @Max(20_000, grams)
+  @SpoolGrams()
   spoolGrams!: number;
 
-  @Matches(MONEY_PATTERN, {
-    message: 'Enter the price of one spool, e.g. 19.50',
-  })
+  @SpoolPrice()
   pricePerSpool!: string;
 
   @IsOptional()
@@ -203,10 +219,7 @@ export class ReceiveSpoolsDto {
   @IsBoolean()
   updateCost: boolean = true;
 
-  @IsOptional()
-  @Trim()
-  @IsString()
-  @MaxLength(200, note)
+  @OptionalText(200, note)
   note?: string;
 }
 
@@ -222,25 +235,16 @@ export class VendorPurchaseLineDto {
   @MaxLength(STOCK_COLOUR_MAX_LENGTH)
   colour!: string;
 
-  @IsOptional()
-  @Matches(HEX_COLOR_PATTERN, { message: 'Pick the colour' })
+  @ColourLook()
   hex?: string;
 
-  @Type(() => Number)
-  @IsInt({ message: 'Enter how many spools' })
-  @Min(1, { message: 'Enter how many spools' })
-  @Max(200)
+  @SpoolCount()
   spools!: number;
 
-  @Type(() => Number)
-  @IsInt(grams)
-  @Min(50, grams)
-  @Max(20_000, grams)
+  @SpoolGrams()
   spoolGrams!: number;
 
-  @Matches(MONEY_PATTERN, {
-    message: 'Enter the price of one spool, e.g. 19.50',
-  })
+  @SpoolPrice()
   pricePerSpool!: string;
 }
 
@@ -262,10 +266,7 @@ export class VendorPurchaseDto {
   vendor!: string;
 
   /** Their invoice or order number. */
-  @IsOptional()
-  @Trim()
-  @IsString()
-  @MaxLength(60)
+  @OptionalText(60)
   reference?: string;
 
   @IsArray()
@@ -313,16 +314,10 @@ export class StudioPrintDto {
   productId!: string;
 
   /** One of the product's sizes, by measurements; none = its own size. */
-  @IsOptional()
-  @Trim()
-  @IsString()
-  @MaxLength(60)
+  @OptionalText(60)
   size?: string;
 
-  @IsOptional()
-  @Trim()
-  @IsString()
-  @MaxLength(STOCK_COLOUR_MAX_LENGTH)
+  @OptionalText(STOCK_COLOUR_MAX_LENGTH)
   colour?: string;
 
   /** A piece whose parts customers recolour: the colour each part was printed in. */
@@ -332,6 +327,14 @@ export class StudioPrintDto {
   @ValidateNested({ each: true })
   @Type(() => PartColourDto)
   parts?: PartColourDto[];
+
+  /**
+   * The reel it was printed from, for a product with no colours of its own to choose (no file
+   * read into colours, no colour option): its grams come off that reel, at its price.
+   */
+  @IsOptional()
+  @IsUUID('all', { message: 'Choose the filament it was printed from' })
+  stockItemId?: string;
 
   @Type(() => Number)
   @IsInt({ message: 'Enter how many' })
@@ -360,17 +363,10 @@ export class StudioPrintDto {
   printedOn?: string;
 
   /** A failure: how far it printed before it failed. */
-  @IsOptional()
-  @Type(() => Number)
-  @IsInt({ message: 'Enter a percentage, e.g. 40' })
-  @Min(1, { message: 'Enter a percentage, e.g. 40' })
-  @Max(100, { message: 'Enter a percentage, e.g. 40' })
+  @ProgressPercent()
   progressPercent?: number;
 
-  @IsOptional()
-  @Trim()
-  @IsString()
-  @MaxLength(200, note)
+  @OptionalText(200, note)
   note?: string;
 }
 
@@ -386,8 +382,7 @@ export class StockCountDto {
   colour: string = '';
 
   /** How a new (or special) colour looks: #rrggbb, picked when it is entered. */
-  @IsOptional()
-  @Matches(HEX_COLOR_PATTERN, { message: 'Pick the colour' })
+  @ColourLook()
   hex?: string;
 
   @Type(() => Number)
@@ -396,10 +391,7 @@ export class StockCountDto {
   @Max(STOCK_GRAMS_MAX, grams)
   gramsOnShelf!: number;
 
-  @IsOptional()
-  @Trim()
-  @IsString()
-  @MaxLength(200, note)
+  @OptionalText(200, note)
   note?: string;
 }
 
@@ -422,10 +414,7 @@ export class StockMovementListQuery extends CursorPageQuery {
   kinds?: StockMovementKind[];
 
   /** Material, colour, note, order number, product or who recorded it. */
-  @IsOptional()
-  @Trim()
-  @IsString()
-  @MaxLength(100)
+  @OptionalText(100)
   q?: string;
 }
 
@@ -441,16 +430,10 @@ export class AddReadyPiecesDto {
   productId?: string;
 
   /** Required without a product (a custom design's name). */
-  @IsOptional()
-  @Trim()
-  @IsString()
-  @MaxLength(200)
+  @OptionalText(200)
   name?: string;
 
-  @IsOptional()
-  @Trim()
-  @IsString()
-  @MaxLength(300)
+  @OptionalText(300)
   details?: string;
 
   @Type(() => Number)
@@ -462,10 +445,7 @@ export class AddReadyPiecesDto {
   @Matches(MONEY_PATTERN, { message: 'What one cost to make, e.g. 3.20' })
   unitCost!: string;
 
-  @IsOptional()
-  @Trim()
-  @IsString()
-  @MaxLength(500)
+  @OptionalText(500)
   note?: string;
 }
 
@@ -488,10 +468,7 @@ export class TakeReadyPiecesDto {
   })
   orderNumber?: string;
 
-  @IsOptional()
-  @Trim()
-  @IsString()
-  @MaxLength(500)
+  @OptionalText(500)
   note?: string;
 }
 
@@ -503,10 +480,7 @@ export class CountReadyPiecesDto {
   @Max(100000)
   counted!: number;
 
-  @IsOptional()
-  @Trim()
-  @IsString()
-  @MaxLength(500)
+  @OptionalText(500)
   note?: string;
 }
 
@@ -537,9 +511,6 @@ export class StockSweepDto {
   @Type(() => StockSweepLineDto)
   lines!: StockSweepLineDto[];
 
-  @IsOptional()
-  @Trim()
-  @IsString()
-  @MaxLength(200, note)
+  @OptionalText(200, note)
   note?: string;
 }

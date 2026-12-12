@@ -12,6 +12,7 @@ import {
   MinLength,
 } from 'class-validator';
 import { Trim } from './email.js';
+import { OptionalText } from './rules.js';
 
 /** A free offer as the dashboard saves it (the API checks the dates and the product). */
 export class SaveFreeOfferDto {
@@ -24,10 +25,7 @@ export class SaveFreeOfferDto {
   @MaxLength(80)
   title!: string;
 
-  @IsOptional()
-  @Trim()
-  @IsString()
-  @MaxLength(300)
+  @OptionalText(300)
   description?: string;
 
   @Type(() => Date)

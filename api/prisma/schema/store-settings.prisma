@@ -22,6 +22,11 @@ model StoreSettings {
   /// A customer's sliced 3MF (the slicer's own grams and time) is quoted at once at its exact
   /// price, so they can order straight away; off: the studio quotes every request.
   autoQuoteSlicedFiles    Boolean  @default(true)
+  /// A client who sends their own filament for a colour is asked for what the print uses plus
+  /// a restart's margin: this percentage of it, and at least the grams below (`filamentToSend`
+  /// in @forgea/types, rounded up to 5 g).
+  clientFilamentExtraPercent Int    @default(25)
+  clientFilamentExtraGrams   Int    @default(10)
   // Orders.
   /// Orders follow their print runs: in production when the first starts printing, ready when
   /// all of it is printed (the customer hears of it, as when the team marks it).

@@ -14,6 +14,7 @@ import { WhatsAppLink } from '~/features/contact/whatsapp-link';
 import { OrderConfirmation } from '~/features/orders/order-confirmation';
 import { ModelViewer } from '~/features/model-viewer/model-viewer';
 import type { loader as rootLoader } from '~/root';
+import { FilamentToSend } from './filament-to-send';
 
 /**
  * A quotation as the customer reads it — on their account page or from the emailed link:
@@ -169,6 +170,7 @@ export function QuotationDocument({
           </tfoot>
         </table>
       </div>
+      <FilamentToSend lines={q.lines} />
       {q.note && <p className="max-w-[65ch] whitespace-pre-line">{q.note}</p>}
       <p className="text-sm text-text-muted">
         {q.delivery

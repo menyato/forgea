@@ -1,7 +1,8 @@
+import type { ClientFilamentMargin } from './client-filament.js';
 import { PaymentMethod } from './generated/prisma/enums.js';
 
 /** The owner's rules for custom requests (docs/CUSTOM_REQUESTS.md), edited in the dashboard. */
-export interface RequestSettings {
+export interface RequestSettings extends ClientFilamentMargin {
   /** A quote nobody answers within this many days expires. */
   quoteValidityDays: number;
   /** Refunded when the customer cancels before printing starts. */

@@ -11,6 +11,7 @@ import { Money } from '~/components/money';
 import { Button } from '~/components/ui/button';
 import { FormAlert } from '~/components/ui/field';
 import { Panel } from '~/features/admin/admin-ui';
+import { Swatch } from '~/components/ui/swatch';
 import { describeProfit } from '~/features/admin/profit-rule-field';
 import {
   type PriceControls,
@@ -48,7 +49,12 @@ export function PrintFigures({ figures }: { figures: Figures }) {
       <p className="text-text-muted">
         One piece: {figures.grams} g · {Number(figures.printHours).toFixed(2)} h
         {figures.colours.length > 0 &&
-          ` · ${figures.colours.map((c) => `${c.colour} ${c.grams} g`).join(', ')}`}
+          ` · ${figures.colours
+            .map(
+              (c) =>
+                `${c.colour} ${c.grams} g${c.client ? ' (the customer sends it)' : ''}`,
+            )
+            .join(', ')}`}
       </p>
     </div>
   );
@@ -74,22 +80,35 @@ function startFrom(kept: KeptRequestPrice | null): PriceControls {
  * The request priced as a product is (the same engine and the same controls): every shop line
  * with its switch, the studio's own costs, this quote's profit or its own price, worked out
  * again a moment after each change. Kept, the quotation written for the request starts at that
- * price and shows its cost and profit.
+ * price and shows its cost and profit. A colour the client sends themselves is ticked here:
+ * not charged, and the quotation line starts with it ticked too.
  */
 export function PricePanel({
   kept,
+  colours,
   editable,
   shopProfit,
 }: {
   /** The price kept for the quotation, if any: the panel starts from how it was worked out. */
   kept: KeptRequestPrice | null;
+  /** The colours of the file that prices it. */
+  colours: Figures['colours'];
   editable: boolean;
   shopProfit: { kind: ProfitKind; value: string } | null;
 }) {
   const preview = useFetcher<PriceResult>();
   const keep = useFetcher<PriceResult>();
   const [controls, setControls] = useState(() => startFrom(kept));
-  const ask = JSON.stringify(priceAsk(controls));
+  // The kept price's ticks, else the colours the customer said they send.
+  const [theirs, setTheirs] = useState<string[]>(
+    () =>
+      kept?.adjustments.clientColours ??
+      colours.filter((c) => c.client).map((c) => c.colour),
+  );
+  const ask = JSON.stringify({
+    ...priceAsk(controls),
+    ...(theirs.length > 0 ? { clientColours: JSON.stringify(theirs) } : {}),
+  });
   const { submit } = preview;
   useEffect(() => {
     if (!editable) return;
@@ -117,6 +136,36 @@ export function PricePanel({
               Estimated from the model&apos;s volume. Add the design as a sliced
               .gcode.3mf for the slicer&apos;s exact grams and time.
             </p>
+          )}
+          {colours.length > 0 && (
+            <fieldset className="grid gap-1 text-sm">
+              <legend className="mb-1 font-medium">
+                Filament the client sends us (not charged)
+              </legend>
+              <div className="flex flex-wrap gap-x-4 gap-y-1">
+                {colours.map((c, i) => (
+                  <label key={c.colour} className="flex items-center gap-1.5">
+                    <input
+                      type="checkbox"
+                      id={`client-colour-${i}`}
+                      name={`client-colour-${i}`}
+                      autoComplete="off"
+                      checked={theirs.includes(c.colour)}
+                      onChange={(e) => {
+                        const checked = e.currentTarget.checked;
+                        setTheirs((now) =>
+                          checked
+                            ? [...now, c.colour]
+                            : now.filter((n) => n !== c.colour),
+                        );
+                      }}
+                    />
+                    <Swatch hex={c.hex} />
+                    {c.colour} · {c.grams} g
+                  </label>
+                ))}
+              </div>
+            </fieldset>
           )}
           <PriceBuilder
             value={controls}
@@ -183,6 +232,12 @@ function KeptSummary({ kept }: { kept: KeptRequestPrice }) {
               {a.label} <Money amount={a.amount} />
             </span>
           ))}
+        </p>
+      )}
+      {(kept.adjustments.clientColours ?? []).length > 0 && (
+        <p>
+          The client sends: {kept.adjustments.clientColours?.join(', ')} (not
+          charged)
         </p>
       )}
       {kept.adjustments.off.length > 0 && (

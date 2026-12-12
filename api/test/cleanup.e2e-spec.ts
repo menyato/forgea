@@ -4,8 +4,10 @@ import { ExpiredSessionsCleaner } from '../src/auth/expired-sessions-cleaner.js'
 import { AbandonedCartsCleaner } from '../src/cart/abandoned-carts-cleaner.js';
 import { PrismaService } from '../src/database/prisma.service.js';
 import { Role } from '../src/generated/prisma/enums.js';
-import { signedInAs } from './commerce-helpers.js';
+import { UnusedLogosCleaner } from '../src/text-studio/unused-logos-cleaner.js';
+import { createProduct, signedInAs } from './commerce-helpers.js';
 import { createApp } from './create-app.js';
+import { createStudio, placeOrder } from './studio-helpers.js';
 
 const HOUR = 3_600_000;
 const DAY = 24 * HOUR;
@@ -65,6 +67,51 @@ describe('Clean-ups (e2e)', () => {
     });
     expect(left.map((c) => c.id).sort()).toEqual(
       [freshGuest.id, oldCustomer.id].sort(),
+    );
+  });
+
+  it("removes customers' own logos no cart or order uses, a day after they were brought", async () => {
+    const studio = await createStudio(app);
+    const customer = await signedInAs(app, Role.CUSTOMER);
+    const order = await placeOrder(
+      app,
+      customer.cookie,
+      studio,
+      { size: 'standard', colour: 'red', quantity: 1 },
+      { paymentMethod: 'COD', delivery: false },
+    );
+    const now = new Date();
+    const logo = (createdAt: Date) =>
+      prisma.customerLogo.create({
+        data: { outline: [], points: 3, createdAt },
+      });
+    const longAgo = new Date(now.getTime() - 2 * DAY);
+    const unused = await logo(longAgo);
+    const inCart = await logo(longAgo);
+    const inOrder = await logo(longAgo);
+    const fresh = await logo(new Date(now.getTime() - HOUR));
+    // A visitor's keychain with it in their cart, and a slot of an order printed with the other.
+    const cart = await prisma.cart.create({ data: {} });
+    await prisma.cartItem.create({
+      data: {
+        cartId: cart.id,
+        productId: (await createProduct(app)).id,
+        quantity: 1,
+        design: { text: 'Mia', logoId: inCart.id },
+      },
+    });
+    await prisma.orderItem.updateMany({
+      where: { orderId: order.id },
+      data: { slots: [{ id: 'front', choice: { logoId: inOrder.id } }] },
+    });
+
+    expect(await app.get(UnusedLogosCleaner).run(now)).toBeGreaterThan(0);
+    const left = await prisma.customerLogo.findMany({
+      where: { id: { in: [unused.id, inCart.id, inOrder.id, fresh.id] } },
+      select: { id: true },
+    });
+    expect(left.map((l) => l.id).sort()).toEqual(
+      [inCart.id, inOrder.id, fresh.id].sort(),
     );
   });
 });

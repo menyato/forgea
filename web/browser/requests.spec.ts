@@ -222,3 +222,45 @@ test('saved themes switch the whole site for every visitor; "back to the origina
     await visitor.context.close();
   }
 });
+
+test("the request form offers the colours on the shelf and shows the model's size", async ({
+  page,
+  browser,
+  baseURL,
+}) => {
+  // The studio receives a spool of a colour nobody else uses (not booked in the accounts).
+  const colour = `Shelf teal ${Date.now().toString(36)}`;
+  const studio = await newVisitor(browser);
+  await signInAsAdmin(studio, baseURL!);
+  const admin = await studio.newPage();
+  await admin.goto('/admin/stock/receive');
+  const record = admin.getByRole('region', { name: 'Record' });
+  await record.getByLabel('Material').selectOption({ label: 'PLA (PLA)' });
+  await record.getByLabel('Spools').fill('1');
+  await record.getByLabel('Each spool holds').selectOption('1000');
+  await record.getByLabel('Or a new colour').fill(colour);
+  await record.getByLabel('Price of one spool (USD)').fill('20.00');
+  await record.getByRole('radio', { name: 'Not booked' }).click();
+  await record.getByRole('button', { name: 'Add to the shelf' }).click();
+  await expect(record.getByText('Saved', { exact: true })).toBeVisible();
+  await studio.close();
+
+  // A customer picks it in one click, and sees how big their model is.
+  await signUp(page, '/custom');
+  await page.getByLabel('Material').selectOption({ label: 'PLA' });
+  const shelf = page.getByRole('group', { name: 'Colours we have in PLA' });
+  await shelf.getByRole('button', { name: colour }).click();
+  await expect(page.getByLabel('Colour (optional)')).toHaveValue(colour);
+  await expect(shelf.getByRole('button', { name: colour })).toHaveAttribute(
+    'aria-pressed',
+    'true',
+  );
+  await page.getByLabel('3D file or photo (optional)').setInputFiles({
+    name: 'cube.stl',
+    mimeType: 'model/stl',
+    buffer: cube(40),
+  });
+  await expect(page.getByText('Your model: 4.0 × 4.0 × 4.0 cm')).toBeVisible({
+    timeout: 15_000,
+  });
+});

@@ -1,5 +1,5 @@
 import type { ShownColour } from '@forgea/types';
-import { Swatch } from '~/features/stock/stock-ui';
+import { Swatch } from '~/components/ui/swatch';
 
 /**
  * The colours a product starts in, beside its 3D model: each recoloured part in its starting

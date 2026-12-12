@@ -44,7 +44,9 @@ import {
   STORAGE_KEY_PATTERN,
 } from './constants.js';
 import { CommaList, NormalizeEmail, Trim, NoEmailTypo } from './email.js';
+import { ClientColours } from './client-colours.js';
 import { CursorPageQuery } from './pagination.dto.js';
+import { OptionalText } from './rules.js';
 
 const money = { message: 'Enter an amount, e.g. 12.50' };
 const percent = { message: 'Enter a percentage from 0 to 100' };
@@ -173,6 +175,19 @@ export class UpdateRequestSettingsDto {
   /** A customer's sliced 3MF is quoted at once at its exact price. */
   @IsBoolean()
   autoQuoteSlicedFiles: boolean = true;
+
+  /** What a client sending their own filament is asked for on top of the print's grams. */
+  @Type(() => Number)
+  @IsInt({ message: 'Enter a whole percentage, e.g. 25' })
+  @Min(0)
+  @Max(200)
+  clientFilamentExtraPercent: number = 25;
+
+  @Type(() => Number)
+  @IsInt({ message: 'Enter whole grams, e.g. 10' })
+  @Min(0)
+  @Max(500)
+  clientFilamentExtraGrams: number = 10;
 }
 
 /** How orders move with their prints, and what the delivery company keeps. */
@@ -194,10 +209,7 @@ export class AddTeamMemberDto {
   @MaxLength(EMAIL_MAX_LENGTH)
   email!: string;
 
-  @IsOptional()
-  @Trim()
-  @IsString()
-  @MaxLength(100)
+  @OptionalText(100)
   name?: string;
 
   @IsIn(TEAM_ROLES)
@@ -219,10 +231,7 @@ export class UserListQuery extends CursorPageQuery {
   role?: Role;
 
   /** Email or name. */
-  @IsOptional()
-  @Trim()
-  @IsString()
-  @MaxLength(100)
+  @OptionalText(100)
   q?: string;
 }
 
@@ -296,16 +305,17 @@ export class CreateCustomRequestDto {
   @IsUUID()
   materialId?: string;
 
-  @IsOptional()
-  @Trim()
-  @IsString()
-  @MaxLength(40)
+  @OptionalText(40)
   colour?: string;
 
   /** An uploaded file (POST /uploads/custom-request), by its object key. */
   @IsOptional()
   @Matches(STORAGE_KEY_PATTERN)
   fileKey?: string;
+
+  /** The colours of their 3MF they send us themselves (by name): printed from theirs, not charged. */
+  @ClientColours()
+  clientColours?: string[];
 }
 
 /** The instant price range for an uploaded STL, before the request is sent. */
@@ -322,6 +332,10 @@ export class EstimateRequestDto {
   @Min(1)
   @Max(REQUEST_QUANTITY_MAX)
   quantity: number = 1;
+
+  /** The colours of the 3MF they send themselves: the range leaves their filament out. */
+  @ClientColours()
+  clientColours?: string[];
 }
 
 /** The studio's price for a request (USD, all units), with an optional note. */
@@ -330,10 +344,7 @@ export class QuoteCustomRequestDto {
   @Matches(/[1-9]/, { message: 'A quote must be more than 0' })
   price!: string;
 
-  @IsOptional()
-  @Trim()
-  @IsString()
-  @MaxLength(1000)
+  @OptionalText(1000)
   note?: string;
 }
 
@@ -384,14 +395,15 @@ export class RequestPriceDto {
   @IsOptional()
   @Matches(MONEY_PATTERN, { message: 'Enter your price, e.g. 25 or 24.50' })
   ownUnitPrice?: string;
+
+  /** The file's colours the client sends themselves: not charged. */
+  @ClientColours()
+  clientColours: string[] = [];
 }
 
 /** Declining (customer), cancelling (either side): a note the other side sees. */
 export class CloseCustomRequestDto {
-  @IsOptional()
-  @Trim()
-  @IsString()
-  @MaxLength(STATUS_NOTE_MAX_LENGTH)
+  @OptionalText(STATUS_NOTE_MAX_LENGTH)
   note?: string;
 }
 
@@ -413,10 +425,7 @@ export class CustomRequestListQuery extends CursorPageQuery {
   statuses?: CustomRequestStatus[];
 
   /** Request number, title or customer email. */
-  @IsOptional()
-  @Trim()
-  @IsString()
-  @MaxLength(100)
+  @OptionalText(100)
   q?: string;
 }
 
@@ -528,10 +537,7 @@ export class UpdatePrintJobDto {
   @Matches(DECIMAL_PATTERN, { message: 'kWh, e.g. 0.42' })
   actualKwh?: string;
 
-  @IsOptional()
-  @Trim()
-  @IsString()
-  @MaxLength(500)
+  @OptionalText(500)
   note?: string;
 
   /** Done with pieces missing, or failed: plan a reprint of them (default yes). */
@@ -570,10 +576,7 @@ export class SavePrinterDto {
   @IsBoolean()
   active: boolean = true;
 
-  @IsOptional()
-  @Trim()
-  @IsString()
-  @MaxLength(500)
+  @OptionalText(500)
   notes?: string;
 }
 
@@ -603,21 +606,12 @@ export class SaveTeamAccessDto {
 
 /** The quotation email in the owner's words; empty means the standard wording. */
 export class UpdateQuotationEmailDto {
-  @IsOptional()
-  @Trim()
-  @IsString()
-  @MaxLength(150)
+  @OptionalText(150)
   subject?: string;
 
-  @IsOptional()
-  @Trim()
-  @IsString()
-  @MaxLength(2000)
+  @OptionalText(2000)
   intro?: string;
 
-  @IsOptional()
-  @Trim()
-  @IsString()
-  @MaxLength(2000)
+  @OptionalText(2000)
   closing?: string;
 }

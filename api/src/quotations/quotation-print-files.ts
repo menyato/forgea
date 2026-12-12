@@ -1,10 +1,15 @@
 import { BadRequestException, Injectable } from '@nestjs/common';
-import type { PrintFile, QuotationPrintFileView } from '@forgea/types';
+import {
+  clientColourNames,
+  type PrintFile,
+  type QuotationPrintFileView,
+} from '@forgea/types';
 import { keptPrice, quoteAdjustments } from '../custom-requests/kept-price.js';
 import { PrismaService } from '../database/prisma.service.js';
 import { UploadPurpose } from '../generated/prisma/enums.js';
 import { PricingService } from '../pricing/pricing.service.js';
 import { ModelFileInfoService } from '../products/model-file-info.js';
+import { clientColoursOn } from '../stock/client-colours.js';
 import { PrintFilePricing } from '../stock/print-file-price.js';
 import { StoreSettingsService } from '../store-settings/store-settings.service.js';
 import { UploadsService } from '../uploads/uploads.service.js';
@@ -28,12 +33,15 @@ export class QuotationPrintFiles {
   /**
    * The file read for the dashboard: the line's numbers and a price to start from, the shop's,
    * or for the file that priced its custom request, the price the owner kept there (its lines
-   * off, costs added and profit, in whichever material the line is read in).
+   * off, costs added and profit, in whichever material the line is read in). The colours the
+   * client sends themselves (`clientColours`; none given: those the kept price says) are marked
+   * on the file and cost nothing.
    */
   async read(
     key: string,
     materialId: string | undefined,
     customRequestId: string | null = null,
+    clientColours?: readonly string[],
   ): Promise<QuotationPrintFileView> {
     const [materials, request] = await Promise.all([
       this.prisma.material.findMany({
@@ -44,7 +52,12 @@ export class QuotationPrintFiles {
       customRequestId
         ? this.prisma.customRequest.findUnique({
             where: { id: customRequestId },
-            select: { materialId: true, quantity: true, pricing: true },
+            select: {
+              materialId: true,
+              quantity: true,
+              pricing: true,
+              printFile: true,
+            },
           })
         : null,
     ]);
@@ -56,10 +69,22 @@ export class QuotationPrintFiles {
     if (!material) throw new BadRequestException('Choose a material');
     await this.requireFile(key, customRequestId);
     const solidity = await this.solidity();
-    const [info, printFile] = await Promise.all([
+    const [info, read] = await Promise.all([
       this.files.measure(key, material.id, solidity),
       this.files.printFile(key, material.id, solidity),
     ]);
+    const kept = keptPrice(request?.pricing);
+    const keptHere = request && kept?.fileKey === key ? kept : null;
+    // The request's file (theirs or our design) starts with the colours they said they send.
+    const theirs = request?.printFile
+      ? clientColourNames(request.printFile as unknown as PrintFile).filter(
+          (name) => read.colours.some((c) => c.colour === name),
+        )
+      : [];
+    const printFile = clientColoursOn(
+      read,
+      clientColours ?? keptHere?.adjustments.clientColours ?? theirs,
+    );
     const piece = {
       grams: printFile.grams,
       printHours: printFile.printHours,
@@ -68,14 +93,13 @@ export class QuotationPrintFiles {
       // The slicer's grams hold its purge, prime tower and supports already.
       wasteIncluded: printFile.sliced,
     };
-    const kept = keptPrice(request?.pricing);
     const unitPrice =
-      request && kept?.fileKey === key
+      request && keptHere
         ? (
             await this.pricing.quote(
               piece,
               request.quantity,
-              quoteAdjustments(kept.adjustments),
+              quoteAdjustments(keptHere.adjustments),
             )
           ).unitPrice
         : await this.pricing.shopPrice(piece);
@@ -90,11 +114,15 @@ export class QuotationPrintFiles {
     };
   }
 
-  /** What a saved line keeps: read again from the file, so it is always the file's own. */
+  /**
+   * What a saved line keeps: read again from the file, so it is always the file's own, with the
+   * colours the client sends marked (its order takes none of them from stock).
+   */
   async forLine(
     key: string,
     materialId: string,
     customRequestId: string | null = null,
+    clientColours: readonly string[] = [],
   ): Promise<PrintFile> {
     await this.requireFile(key, customRequestId);
     const printFile = await this.files.printFile(
@@ -102,7 +130,7 @@ export class QuotationPrintFiles {
       materialId,
       await this.solidity(),
     );
-    return printFile;
+    return clientColoursOn(printFile, clientColours);
   }
 
   /** A file uploaded for a quotation, or one of the custom request it answers. */

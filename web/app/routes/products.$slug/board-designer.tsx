@@ -8,13 +8,9 @@ import {
   isArabic,
 } from '@forgea/text3d/design';
 import type { ProductDetail, ProductTextOffer } from '@forgea/types';
-import { CART_QUANTITY_MAX } from '@forgea/validation/constants';
 import { lazy, Suspense, useCallback, useMemo, useState } from 'react';
-import { Link, useFetcher } from 'react-router';
-import { Busy } from '~/components/brand/busy';
 import { PAGE_WIDTH } from '~/components/layout/page-width';
 import { Money } from '~/components/money';
-import { Button, buttonClass } from '~/components/ui/button';
 import { LogoOutline } from '~/features/admin-logos/logo-outline';
 import { useHydrated } from '~/features/model-viewer/model-viewer';
 import { OwnLogoField } from '~/features/own-logo/own-logo-field';
@@ -22,6 +18,7 @@ import { useFontFaces } from '~/features/text-studio/use-font-faces';
 import { fontFor, itemId, lookFor, looksFor } from './board-looks';
 import { Loading, Swatches, TEXT_INPUT } from './text-designer-parts';
 import { useLivePrice } from './use-live-price';
+import { AddToCartForm, ProductHeading } from './product-parts';
 
 // three.js and HarfBuzz are large: they load only here, and only in the browser.
 const TextPreview = lazy(
@@ -100,7 +97,6 @@ export function BoardDesigner({
   const font = initialFonts.some((f) => f.id === fontId)
     ? fontId
     : (initialFonts[0]?.id ?? '');
-  const [quantity, setQuantity] = useState(1);
   const [problem, setProblem] = useState<string | null>(null);
   const onProblem = useCallback((p: string | null) => setProblem(p), []);
 
@@ -125,10 +121,6 @@ export function BoardDesigner({
       : true;
   const live = useLivePrice(designJson, designed && font !== '');
 
-  const cart = useFetcher<{ ok?: boolean; error?: string }>();
-  const [addedFor, setAddedFor] = useState<string | null>(null);
-  const added =
-    cart.state === 'idle' && cart.data?.ok === true && addedFor === designJson;
   const blocked = !designed || !!problem || !!live.error || !font;
 
   const chosen = items.find((i) => i.id === selected) ?? null;
@@ -241,30 +233,7 @@ export function BoardDesigner({
       </div>
 
       <div className="grid content-start gap-6 lg:py-4">
-        <nav aria-label="Breadcrumb" className="text-sm text-text-muted">
-          <Link to="/shop" className="hover:underline">
-            Shop
-          </Link>
-          {product.category && (
-            <>
-              {' / '}
-              <Link
-                to={`/shop?category=${product.category.slug}`}
-                className="hover:underline"
-              >
-                {product.category.name}
-              </Link>
-            </>
-          )}
-        </nav>
-        <header className="grid gap-2">
-          <h1 className="font-display text-[clamp(2.25rem,4vw,3.5rem)] leading-none font-extrabold tracking-tight text-balance">
-            {product.name}
-          </h1>
-          <p className="max-w-[60ch] text-lg text-text-muted">
-            {product.description}
-          </p>
-        </header>
+        <ProductHeading product={product} />
 
         {looks.length > 0 && (
           <fieldset className="grid gap-2">
@@ -610,63 +579,23 @@ export function BoardDesigner({
           )}
         </div>
 
-        <cart.Form
-          method="post"
-          action="/cart"
-          className="flex flex-wrap items-end gap-3"
-          onSubmit={() => setAddedFor(designJson)}
-        >
-          <input type="hidden" name="intent" value="add" />
-          <input type="hidden" name="productId" value={product.id} />
-          <input type="hidden" name="options" value="[]" />
-          <input type="hidden" name="design" value={designJson} />
-          {live.measuredJson && (
-            <input type="hidden" name="measured" value={live.measuredJson} />
-          )}
-          <label className="grid gap-1 text-sm">
-            <span>Quantity</span>
-            <input
-              type="number"
-              name="quantity"
-              autoComplete="off"
-              min={1}
-              max={CART_QUANTITY_MAX}
-              value={quantity}
-              onChange={(e) => setQuantity(Number(e.currentTarget.value) || 1)}
-              className="w-20 rounded-md border border-border bg-surface px-2 py-2"
-            />
-          </label>
-          <Button
-            type="submit"
-            disabled={blocked || cart.state !== 'idle'}
-            className="flex-1 py-2.5 text-base"
-          >
-            {!designed ? (
-              logoStanding ? (
-                'Add your logo first'
-              ) : (
-                'Type the letter first'
-              )
-            ) : cart.state !== 'idle' ? (
-              <Busy label="Adding…" />
-            ) : added ? (
-              'Added — add another'
-            ) : (
-              'Add to cart'
-            )}
-          </Button>
-        </cart.Form>
-        {cart.data?.error && (
-          <p className="text-sm text-danger">{cart.data.error}</p>
-        )}
-        {added && (
-          <p className="text-sm">
-            In your cart.{' '}
-            <Link to="/cart" className={buttonClass('quiet')}>
-              View cart
-            </Link>
-          </p>
-        )}
+        <AddToCartForm
+          fields={{
+            productId: product.id,
+            options: '[]',
+            design: designJson,
+            measured: live.measuredJson,
+          }}
+          sameAs={designJson}
+          waiting={
+            designed
+              ? null
+              : logoStanding
+                ? 'Add your logo first'
+                : 'Type the letter first'
+          }
+          blocked={blocked}
+        />
       </div>
     </main>
   );

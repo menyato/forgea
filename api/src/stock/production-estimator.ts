@@ -8,12 +8,13 @@ import {
   withComponents,
 } from '../products/product-configurator.js';
 import { OptionKind } from '../generated/prisma/enums.js';
-import type { UnitCostCalculator } from '@forgea/pricing';
+import { averagePricePerGram, type UnitCostCalculator } from '@forgea/pricing';
 import { PricingService } from '../pricing/pricing.service.js';
 import {
   type Catalog,
   estimateItem,
   estimateParts,
+  type Filament,
   type PartEstimate,
   type ItemEstimate,
   sizeLabel,
@@ -28,6 +29,8 @@ export interface LineConfig {
   design?: unknown;
   /** Made from a 3MF (a quotation line, a custom request): what one unit takes (PrintFile). */
   printFile?: unknown;
+  /** A studio print of a product with no colours of its own: the reel it was printed from. */
+  printedFrom?: Filament;
 }
 
 export type Estimate = (line: LineConfig) => ItemEstimate | null;
@@ -243,6 +246,7 @@ export class ProductionEstimator {
                 calculator,
                 line.productId,
                 chosenOptions(line.options),
+                line.printedFrom,
               ),
     };
   }
@@ -320,15 +324,21 @@ function printFileEstimate(
     ? catalog.pricePerGram.get(p.materialId)
     : undefined;
   if (!p.materialId || !pricePerGram || !p.grams || !p.printHours) return null;
-  const colours = (p.colours ?? []).map((c) => ({
-    colour: c.colour,
-    gramsPerUnit: c.grams,
-  }));
+  // The colours the client sends themselves cost us nothing and come from no reel of ours.
+  const colours = (p.colours ?? []).flatMap((c) =>
+    c.client ? [] : [{ colour: c.colour, gramsPerUnit: c.grams }],
+  );
   return {
     unitCost: calculator.price({
       grams: p.grams,
       printHours: p.printHours,
-      pricePerGram,
+      pricePerGram: averagePricePerGram(
+        pricePerGram,
+        (p.colours ?? []).map((c) => ({
+          grams: c.grams,
+          pricePerGram: c.client ? '0' : null,
+        })),
+      ),
       wasteIncluded: p.sliced === true,
     }).subtotal,
     gramsPerUnit: p.grams,

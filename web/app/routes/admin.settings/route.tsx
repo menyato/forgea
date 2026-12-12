@@ -88,6 +88,8 @@ export async function action({ request, context }: Route.ActionArgs) {
         estimateSolidityPercent: text(form, 'estimateSolidityPercent'),
         estimateSpreadPercent: text(form, 'estimateSpreadPercent'),
         autoQuoteSlicedFiles: checked(form, 'autoQuoteSlicedFiles'),
+        clientFilamentExtraPercent: text(form, 'clientFilamentExtraPercent'),
+        clientFilamentExtraGrams: text(form, 'clientFilamentExtraGrams'),
       },
       (dto) =>
         context.get(apiContext).put('/store-settings/custom-requests', dto),
@@ -285,6 +287,30 @@ function RequestRules({ settings }: { settings: StoreSettings }) {
           defaultChecked={rules.autoQuoteSlicedFiles}
           hint="A customer who attaches a sliced Bambu Studio file (with the slicer's grams and time) gets its exact price as a quote straight away, and can order. Off: you quote every request yourself."
         />
+        <div className="grid gap-4 sm:grid-cols-2">
+          <Field
+            label="Client's own filament: extra to ask for (%)"
+            name="clientFilamentExtraPercent"
+            type="number"
+            min={0}
+            max={200}
+            required
+            defaultValue={rules.clientFilamentExtraPercent}
+            error={errors['clientFilamentExtraPercent']}
+            hint="A client who sends a colour themselves is asked for what the print uses plus this much, for a restart"
+          />
+          <Field
+            label="…and at least this much more (g)"
+            name="clientFilamentExtraGrams"
+            type="number"
+            min={0}
+            max={500}
+            required
+            defaultValue={rules.clientFilamentExtraGrams}
+            error={errors['clientFilamentExtraGrams']}
+            hint="Rounded up to 5 g: 61 g used asks for 80 g"
+          />
+        </div>
         <div className="flex items-center gap-3">
           <Button type="submit" disabled={fetcher.state !== 'idle'}>
             Save the rules

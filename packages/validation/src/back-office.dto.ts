@@ -45,7 +45,9 @@ import {
   Trim,
   NoEmailTypo,
 } from './email.js';
+import { ClientColours } from './client-colours.js';
 import { CursorPageQuery } from './pagination.dto.js';
+import { OptionalText } from './rules.js';
 
 const money = { message: 'Enter an amount, e.g. 12.50' };
 const DATE_ONLY = /^\d{4}-\d{2}-\d{2}$/;
@@ -141,10 +143,7 @@ export class LoseLeadDto {
   @IsUUID()
   lostReasonId!: string;
 
-  @IsOptional()
-  @Trim()
-  @IsString()
-  @MaxLength(1000)
+  @OptionalText(1000)
   note?: string;
 }
 
@@ -191,10 +190,7 @@ export class AcceptQuotationDto {
 
 /** The customer declines a quotation: why, if they want to say. */
 export class DeclineQuotationDto {
-  @IsOptional()
-  @Trim()
-  @IsString()
-  @MaxLength(500)
+  @OptionalText(500)
   reason?: string;
 }
 
@@ -225,10 +221,7 @@ export class LeadListQuery extends CursorPageQuery {
   assignedToId?: string;
 
   /** Name or email. */
-  @IsOptional()
-  @Trim()
-  @IsString()
-  @MaxLength(100)
+  @OptionalText(100)
   q?: string;
 }
 
@@ -291,6 +284,10 @@ export class QuotationLineDto {
   @ValidateIf((o: QuotationLineDto) => o.printFileKey !== undefined)
   @IsUUID('all', { message: 'Choose the material it prints in' })
   printMaterialId?: string;
+
+  /** The file's colours the client sends themselves (with `printFileKey`). */
+  @ClientColours()
+  clientColours?: string[];
 }
 
 /** POST /quotations/print-file: what a 3MF for a quotation line takes, and its price. */
@@ -307,6 +304,13 @@ export class QuotationPrintFileDto {
   @IsOptional()
   @IsUUID()
   customRequestId?: string;
+
+  /**
+   * The file's colours the client sends themselves; none given: those of the price kept on the
+   * request for this file, else those the customer said they send (by name), else none.
+   */
+  @ClientColours()
+  clientColours?: string[];
 }
 
 export class SaveQuotationDto {
@@ -329,10 +333,7 @@ export class SaveQuotationDto {
   @Matches(DATE_ONLY, day)
   validUntil!: string;
 
-  @IsOptional()
-  @Trim()
-  @IsString()
-  @MaxLength(2000)
+  @OptionalText(2000)
   note?: string;
 
   @Trim()
@@ -413,10 +414,7 @@ export class QuotationListQuery extends CursorPageQuery {
   statuses?: QuotationStatus[];
 
   /** Number or customer email. */
-  @IsOptional()
-  @Trim()
-  @IsString()
-  @MaxLength(100)
+  @OptionalText(100)
   q?: string;
 }
 
@@ -564,10 +562,7 @@ export class InvoiceListQuery extends CursorPageQuery {
   filters?: (typeof INVOICE_FILTERS)[number][];
 
   /** Number, order number, customer name or email. */
-  @IsOptional()
-  @Trim()
-  @IsString()
-  @MaxLength(100)
+  @OptionalText(100)
   q?: string;
 }
 
@@ -581,10 +576,7 @@ export class EntryListQuery extends CursorPageQuery {
   type?: 'INVOICE' | 'CREDIT_NOTE' | 'PAYMENT' | 'ENTRY';
 
   /** Number, label, order number, customer email or journal. */
-  @IsOptional()
-  @Trim()
-  @IsString()
-  @MaxLength(100)
+  @OptionalText(100)
   q?: string;
 
   @IsOptional()
@@ -594,10 +586,7 @@ export class EntryListQuery extends CursorPageQuery {
 
 /** GET /customers: search, account or not, sort, and the page (an offset). */
 export class CustomerListQuery {
-  @IsOptional()
-  @Trim()
-  @IsString()
-  @MaxLength(100)
+  @OptionalText(100)
   q?: string;
 
   @IsOptional()

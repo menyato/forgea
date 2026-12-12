@@ -4,7 +4,7 @@ import { useFetcher } from 'react-router';
 import { Busy } from '~/components/brand/busy';
 import { Button } from '~/components/ui/button';
 import { SelectField } from '~/components/ui/field';
-import { Swatch } from '~/features/stock/stock-ui';
+import { Swatch } from '~/components/ui/swatch';
 import { formatHours } from '~/lib/duration';
 import type { PrintFilesResult, UploadResult } from './route';
 

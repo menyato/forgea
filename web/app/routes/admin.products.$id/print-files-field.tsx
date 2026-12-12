@@ -7,7 +7,7 @@ import { useEffect, useRef } from 'react';
 import { useFetcher } from 'react-router';
 import { Busy } from '~/components/brand/busy';
 import { Button } from '~/components/ui/button';
-import { Swatch } from '~/features/stock/stock-ui';
+import { Swatch } from '~/components/ui/swatch';
 import type { PrintFilesResult, UploadResult } from './route';
 import { formatHours } from '~/lib/duration';
 

@@ -1,7 +1,6 @@
 import { IsPhone } from './phone.js';
 import {
   IsEmail,
-  IsOptional,
   IsString,
   Matches,
   MaxLength,
@@ -13,6 +12,7 @@ import {
   PASSWORD_MAX_LENGTH,
   PASSWORD_MIN_LENGTH,
 } from './constants.js';
+import { OptionalText } from './rules.js';
 
 export class RegisterDto {
   @NormalizeEmail()
@@ -28,10 +28,7 @@ export class RegisterDto {
   @MaxLength(PASSWORD_MAX_LENGTH)
   password!: string;
 
-  @IsOptional()
-  @Trim()
-  @IsString()
-  @MaxLength(100)
+  @OptionalText(100)
   name?: string;
 }
 

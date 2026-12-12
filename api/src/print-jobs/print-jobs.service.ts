@@ -281,23 +281,28 @@ export class PrintJobsService {
         const e = estimate(item);
         // Nothing printed in it (bought, put together): no run.
         if (e && Number(e.gramsPerUnit) === 0) continue;
-        // A 3MF line prints from the reel picked for its biggest colour.
+        // A 3MF line prints from the reel picked for its biggest colour of ours; all of it
+        // from the client's own filament, from none of our reels.
         const file = item.printFile as PrintFile | null;
-        const biggest = file?.colours.reduce<
-          PrintFile['colours'][number] | null
-        >((a, c) => (a && Number(a.grams) >= Number(c.grams) ? a : c), null);
+        const ours = file?.colours.filter((c) => !c.client);
+        const biggest = ours?.reduce<PrintFile['colours'][number] | null>(
+          (a, c) => (a && Number(a.grams) >= Number(c.grams) ? a : c),
+          null,
+        );
         const picked = biggest
           ? item.filaments.find((f) => f.colour === biggest.colour)
           : undefined;
         const reel = picked
           ? picked.stockItemId
-          : e
-            ? await this.jobs.reelFor(
-                this.prisma,
-                e.materialId,
-                (e.colours?.[0]?.colour ?? e.colour).trim(),
-              )
-            : null;
+          : ours?.length === 0
+            ? null
+            : e
+              ? await this.jobs.reelFor(
+                  this.prisma,
+                  e.materialId,
+                  (e.colours?.[0]?.colour ?? e.colour).trim(),
+                )
+              : null;
         const line = {
           orderId,
           orderItemId: item.id,
@@ -488,6 +493,11 @@ export class PrintJobsService {
       let grams = new Prisma.Decimal(0);
       let cost = new Prisma.Decimal(0);
       for (const c of file.colours) {
+        // The client's own filament weighs on the printer but costs us nothing.
+        if (c.client) {
+          grams = grams.plus(c.grams);
+          continue;
+        }
         const reel = line.filaments.find((f) => f.colour === c.colour);
         if (!reel) continue;
         grams = grams.plus(c.grams);

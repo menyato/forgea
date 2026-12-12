@@ -145,21 +145,42 @@ export async function action({ request, params, context }: Route.ActionArgs) {
     if (r.ok) throw redirect(`/admin/showcase/${r.data.id}`);
     return data<SaveResult>({ error: r.message }, { status: r.status });
   }
-  // The reel each colour of a 3MF line prints from: fields named reel:<line>:<colour>.
+  // The reel each colour of a 3MF line prints from (fields named reel:<line>:<colour>), or
+  // the client sends it (client:<line>:<colour> ticked); every line of the form is named `line`.
   if (intent === 'filaments') {
-    const lines = new Map<string, { colour: string; stockItemId: string }[]>();
+    const picks = new Map<string, { colour: string; stockItemId: string }[]>();
+    const theirs = new Map<string, string[]>();
     for (const [name, value] of form) {
+      const client = /^client:([^:]+):(.+)$/.exec(name);
+      if (client) {
+        if (value === 'on')
+          theirs.set(client[1]!, [
+            ...(theirs.get(client[1]!) ?? []),
+            client[2]!,
+          ]);
+        continue;
+      }
       const m = /^reel:([^:]+):(.+)$/.exec(name);
       if (!m || typeof value !== 'string' || value === '') continue;
-      const list = lines.get(m[1]!) ?? [];
-      list.push({ colour: m[2]!, stockItemId: value });
-      lines.set(m[1]!, list);
+      picks.set(m[1]!, [
+        ...(picks.get(m[1]!) ?? []),
+        { colour: m[2]!, stockItemId: value },
+      ]);
     }
+    const ids = form
+      .getAll('line')
+      .filter((v): v is string => typeof v === 'string');
     const parsed = validateForm(SaveOrderFilamentsDto, {
-      lines: [...lines].map(([orderItemId, colours]) => ({
-        orderItemId,
-        colours,
-      })),
+      lines: ids.map((orderItemId) => {
+        const clientColours = theirs.get(orderItemId) ?? [];
+        return {
+          orderItemId,
+          colours: (picks.get(orderItemId) ?? []).filter(
+            (p) => !clientColours.includes(p.colour),
+          ),
+          clientColours,
+        };
+      }),
     });
     if (!parsed.ok)
       return data<SaveResult>(

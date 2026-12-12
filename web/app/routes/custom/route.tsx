@@ -2,12 +2,13 @@ export { unlessAsking as shouldRevalidate } from '~/lib/revalidate';
 import type {
   CustomRequestView,
   RequestEstimate,
+  ShelfColour,
   ShowcaseView,
   UploadedFile,
 } from '@forgea/types';
 import { CreateCustomRequestDto, EstimateRequestDto } from '@forgea/validation';
 import { REQUEST_QUANTITY_MAX } from '@forgea/validation/constants';
-import { useState } from 'react';
+import { useCallback, useState } from 'react';
 import {
   data,
   Form,
@@ -29,12 +30,13 @@ import { signInFor } from '~/features/auth/sign-in-links.server';
 import { WhatsAppLink } from '~/features/contact/whatsapp-link';
 import { seoMeta, siteOrigin } from '~/features/seo/seo';
 import { text } from '~/features/admin/staff.server';
-import { type FieldErrors, validateForm } from '~/lib/forms.server';
+import { type FieldErrors, jsonField, validateForm } from '~/lib/forms.server';
 import { apiContext } from '~/lib/request.server';
 import { readUploadForm } from '~/lib/upload-guard.server';
 import type { loader as rootLoader } from '~/root';
 import type { Route } from './+types/route';
 import { RequestFile } from './request-file';
+import { ShelfColours } from './shelf-colours';
 
 export function meta({ matches }: Route.MetaArgs) {
   return seoMeta({
@@ -48,14 +50,16 @@ export function meta({ matches }: Route.MetaArgs) {
 
 export async function loader({ url, context }: Route.LoaderArgs) {
   const api = context.get(apiContext);
-  const [materials, showcase] = await Promise.all([
+  const [materials, colours, showcase] = await Promise.all([
     api.get<{ id: string; code: string; name: string }[]>(
       '/custom-requests/materials',
     ),
+    api.get<ShelfColour[]>('/custom-requests/colours'),
     api.shared<ShowcaseView[]>('/showcase/published'),
   ]);
   return {
     materials: materials.ok ? materials.data : [],
+    colours: colours.ok ? colours.data : [],
     hasShowcase: showcase.ok && showcase.data.length > 0,
     signInUrl: signInFor(url),
   };
@@ -96,6 +100,7 @@ export async function action({ request, url, context }: Route.ActionArgs) {
       fileKey: text(form, 'fileKey'),
       materialId: text(form, 'materialId'),
       quantity: text(form, 'quantity'),
+      clientColours: jsonField(form, 'clientColours') ?? undefined,
     });
     if (!parsed.ok) return data<EstimateResult>({ estimate: null });
     const r = await api.post<{ estimate: RequestEstimate | null }>(
@@ -114,6 +119,8 @@ export async function action({ request, url, context }: Route.ActionArgs) {
     materialId: text(form, 'materialId'),
     colour: text(form, 'colour'),
     fileKey: text(form, 'fileKey'),
+    // The colours of their 3MF they send us themselves.
+    clientColours: jsonField(form, 'clientColours') ?? undefined,
   });
   if (!parsed.ok) {
     return data({ errors: parsed.errors, message: undefined }, { status: 400 });
@@ -129,13 +136,20 @@ export default function CustomOrder({
   loaderData,
   actionData,
 }: Route.ComponentProps) {
-  const { materials, signInUrl, hasShowcase } = loaderData;
+  const { materials, colours, signInUrl, hasShowcase } = loaderData;
   const root = useRouteLoaderData<typeof rootLoader>('root');
   const user = root?.user ?? null;
   const store = root?.store ?? null;
   const [fileKey, setFileKey] = useState<string | null>(null);
+  // The colours of their 3MF they send us themselves (none until they tick one).
+  const [theirs, setTheirs] = useState<string[]>([]);
+  const chooseFile = useCallback((key: string | null) => {
+    setFileKey(key);
+    setTheirs([]);
+  }, []);
   const [materialId, setMaterialId] = useState('');
   const [quantity, setQuantity] = useState('1');
+  const [colour, setColour] = useState('');
   const sending = useNavigation().state === 'submitting';
   const errors: FieldErrors =
     actionData && 'errors' in actionData && actionData.errors
@@ -191,7 +205,9 @@ export default function CustomOrder({
         <section className="grid content-start gap-6 rounded-lg bg-surface p-5 sm:p-8">
           <RequestFile
             fileKey={fileKey}
-            onFileKey={setFileKey}
+            onFileKey={chooseFile}
+            theirs={theirs}
+            onTheirs={setTheirs}
             materialId={materialId}
             quantity={quantity}
             maxMb={store?.requests.customUploadMaxMb ?? null}
@@ -200,6 +216,13 @@ export default function CustomOrder({
           <Form method="post" className="grid gap-5" noValidate>
             <input type="hidden" name="intent" value="send" />
             <input type="hidden" name="fileKey" value={fileKey ?? ''} />
+            {theirs.length > 0 && (
+              <input
+                type="hidden"
+                name="clientColours"
+                value={JSON.stringify(theirs)}
+              />
+            )}
             <FormAlert message={message} />
             <Field
               label="What is it?"
@@ -244,9 +267,19 @@ export default function CustomOrder({
               <Field
                 label="Colour (optional)"
                 name="colour"
+                value={colour}
+                onChange={(e) => setColour(e.currentTarget.value)}
                 error={errors['colour']}
               />
             </div>
+            <ShelfColours
+              colours={colours}
+              material={
+                materials.find((m) => m.id === materialId)?.code ?? null
+              }
+              chosen={colour}
+              onChoose={setColour}
+            />
             <Button
               type="submit"
               disabled={sending}

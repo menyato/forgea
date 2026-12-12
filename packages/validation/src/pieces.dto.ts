@@ -19,6 +19,7 @@ import {
 import { PIECE_SORTS } from './constants.js';
 import { CommaList, Trim } from './email.js';
 import { CursorPageQuery } from './pagination.dto.js';
+import { OptionalText, ProgressPercent } from './rules.js';
 
 const DATE_ONLY = /^\d{4}-\d{2}-\d{2}$/;
 const day = { message: 'Enter a date' };
@@ -59,10 +60,7 @@ export class PieceListQuery extends CursorPageQuery {
   orderId?: string;
 
   /** Name, product, who has it, the note or the order number. */
-  @IsOptional()
-  @Trim()
-  @IsString()
-  @MaxLength(100)
+  @OptionalText(100)
   q?: string;
 }
 
@@ -135,17 +133,10 @@ export class FinishPieceDto {
   failed?: boolean;
 
   /** Failed: how far it got. */
-  @IsOptional()
-  @Type(() => Number)
-  @IsInt({ message: 'Enter a percentage, e.g. 40' })
-  @Min(1, { message: 'Enter a percentage, e.g. 40' })
-  @Max(100, { message: 'Enter a percentage, e.g. 40' })
+  @ProgressPercent()
   progressPercent?: number;
 
-  @IsOptional()
-  @Trim()
-  @IsString()
-  @MaxLength(200)
+  @OptionalText(200)
   note?: string;
 }
 
@@ -171,10 +162,6 @@ export class PiecePartDto {
   recorded?: boolean;
 
   /** Failed: how far it got. */
-  @IsOptional()
-  @Type(() => Number)
-  @IsInt({ message: 'Enter a percentage, e.g. 40' })
-  @Min(1, { message: 'Enter a percentage, e.g. 40' })
-  @Max(100, { message: 'Enter a percentage, e.g. 40' })
+  @ProgressPercent()
   progressPercent?: number;
 }

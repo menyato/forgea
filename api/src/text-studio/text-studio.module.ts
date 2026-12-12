@@ -13,6 +13,7 @@ import { PrintFilesController } from './print-files.controller.js';
 import { PrintFiles } from './print-files.js';
 import { TextShaper } from './text-shaper.js';
 import { TextStudio } from './text-studio.service.js';
+import { UnusedLogosCleaner } from './unused-logos-cleaner.js';
 
 /** Personalised products: fonts, designs measured in a worker, their prices and print files. */
 @Module({
@@ -27,6 +28,7 @@ import { TextStudio } from './text-studio.service.js';
     PrintFiles,
     TextShaper,
     TextStudio,
+    UnusedLogosCleaner,
   ],
   // The catalog importer adds fonts the way the Fonts page does.
   exports: [TextStudio, FontsService, DesignSlots],
