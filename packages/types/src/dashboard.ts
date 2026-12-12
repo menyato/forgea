@@ -303,7 +303,8 @@ export interface OrderProduction {
     /** For the whole line; null when it can't be estimated. */
     grams: string | null;
     printHours: string | null;
-    colours: { colour: string; grams: string }[];
+    /** `client`: the client sends it, so stock never takes it. */
+    colours: { colour: string; grams: string; client?: true }[];
     cost: Money | null;
     /**
      * True: no product estimates it, so these are what its finished print runs really took

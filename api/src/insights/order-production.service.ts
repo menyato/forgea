@@ -155,6 +155,7 @@ export class OrderProductionService {
                       {
                         colour: `${c.colour} (sent by the client)`,
                         grams: D(c.grams).times(item.quantity).toFixed(1),
+                        client: true as const,
                       },
                     ]
                   : [],

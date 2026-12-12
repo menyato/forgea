@@ -546,8 +546,11 @@ describe('3MF quotations and custom requests (e2e)', () => {
     expect(Number(after.money!.profit)).toBeGreaterThan(
       Number(before.money!.profit),
     );
-    expect(after.lines[0]!.colours.map((c) => c.colour)).toContain(
-      `${red!.colour} (sent by the client)`,
+    expect(after.lines[0]!.colours).toContainEqual(
+      expect.objectContaining({
+        colour: `${red!.colour} (sent by the client)`,
+        client: true,
+      }),
     );
     // Its print run prints from our reel.
     const run = await prisma.printJob.findFirstOrThrow({
@@ -691,6 +694,14 @@ describe('3MF quotations and custom requests (e2e)', () => {
       ((await s.get(`/orders/${order.id}`).expect(200)).body as StaffOrder)
         .status,
     ).toBe('READY');
+    // Its figures mark every colour the client's: stock gave it nothing, and never will.
+    const figures = (await s.get(`/orders/${order.id}/production`).expect(200))
+      .body as OrderProduction;
+    expect(figures.taken).toEqual([]);
+    expect(figures.lines[0]!.colours).not.toHaveLength(0);
+    expect(figures.lines[0]!.colours.every((c) => c.client === true)).toBe(
+      true,
+    );
   });
 
   it('a request priced with the client’s own colours keeps them for its quotation line', async () => {

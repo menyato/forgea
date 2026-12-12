@@ -23,9 +23,10 @@ export function OrderFigures({
   jobs: readonly PrintJobListItem[] | null;
 }) {
   const q = encodeURIComponent(order.orderNumber);
-  const colours = new Set(
-    production.lines.flatMap((l) => l.colours.map((c) => c.colour)),
-  ).size;
+  // Only our own colours are ever taken from stock; the client sends theirs.
+  const all = production.lines.flatMap((l) => l.colours);
+  const colours = new Set(all.filter((c) => !c.client).map((c) => c.colour))
+    .size;
   const taken = production.taken.reduce((n, t) => n + t.grams, 0);
   // Lines measured by their print runs, rather than estimated from a product.
   const measured = production.lines.filter((l) => l.measured).length;
@@ -45,7 +46,9 @@ export function OrderFigures({
       hint:
         taken > 0
           ? `${taken} g taken from stock`
-          : `${colours} colour${colours === 1 ? '' : 's'} · not taken yet`,
+          : colours === 0 && all.some((c) => c.client)
+            ? 'all sent by the client'
+            : `${colours} colour${colours === 1 ? '' : 's'} · not taken yet`,
       to: `/admin/stock/movements?q=${q}`,
     },
     {
