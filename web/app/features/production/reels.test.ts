@@ -12,12 +12,21 @@ describe('reelsOf', () => {
           { material: 'PLA', colour: 'White' },
           { material: 'PLA', colour: 'Magenta' },
         ],
+        clientsOwn: false,
       }),
     ).toBe('PLA · White + PLA · Magenta');
   });
 
   it("names the run's own reel otherwise, or none yet", () => {
-    expect(reelsOf({ reel, picked: [] })).toBe('PLA · White');
-    expect(reelsOf({ reel: null, picked: [] })).toBeNull();
+    expect(reelsOf({ reel, picked: [], clientsOwn: false })).toBe(
+      'PLA · White',
+    );
+    expect(reelsOf({ reel: null, picked: [], clientsOwn: false })).toBeNull();
+  });
+
+  it("says when all of it is the client's own filament", () => {
+    expect(reelsOf({ reel: null, picked: [], clientsOwn: true })).toBe(
+      "the client's own filament",
+    );
   });
 });

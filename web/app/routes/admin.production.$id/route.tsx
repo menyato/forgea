@@ -127,7 +127,8 @@ export default function PrintJobPage({ loaderData }: Route.ComponentProps) {
   );
   const canFinish = PRINT_JOB_FLOW[job.status].includes(PrintJobStatus.DONE);
   const canFail = PRINT_JOB_FLOW[job.status].includes(PrintJobStatus.FAILED);
-  const ready = job.printer !== null && job.reel !== null;
+  // A run all from the client's own filament needs no reel of ours.
+  const ready = job.printer !== null && (job.reel !== null || job.clientsOwn);
   const errors = planning.data?.errors ?? {};
   return (
     <>
@@ -155,8 +156,14 @@ export default function PrintJobPage({ loaderData }: Route.ComponentProps) {
           role="status"
           className="mb-6 rounded-lg border-2 border-accent bg-surface p-4 text-sm"
         >
-          Choose its <strong>printer</strong> and <strong>reel</strong> below
-          before it can be scheduled or started.
+          Choose its <strong>printer</strong>
+          {job.clientsOwn ? null : (
+            <>
+              {' '}
+              and <strong>reel</strong>
+            </>
+          )}{' '}
+          below before it can be scheduled or started.
         </p>
       )}
       {mayWork && next.length > 0 && (
@@ -312,7 +319,7 @@ export default function PrintJobPage({ loaderData }: Route.ComponentProps) {
                 value={job.printer?.id}
                 error={errors['printerId']}
               />
-              {job.picked.length === 0 && (
+              {job.picked.length === 0 && !job.clientsOwn && (
                 <ReelField
                   reels={reels}
                   value={job.reel?.id}

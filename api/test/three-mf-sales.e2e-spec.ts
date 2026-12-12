@@ -62,6 +62,8 @@ describe('3MF quotations and custom requests (e2e)', () => {
       http().post(url).set(CSRF).set('Cookie', cookie).send(body),
     put: (url: string, body: object) =>
       http().put(url).set(CSRF).set('Cookie', cookie).send(body),
+    patch: (url: string, body: object) =>
+      http().patch(url).set(CSRF).set('Cookie', cookie).send(body),
     upload: (url: string, bytes: Buffer, name: string) =>
       http()
         .post(url)
@@ -552,6 +554,16 @@ describe('3MF quotations and custom requests (e2e)', () => {
       where: { orderItemId: item.id },
     });
     expect(run.stockItemId).toBe(copperReel);
+    // The database backs it up: a run with some of our filament never prints without a reel.
+    const printer = await prisma.printer.create({
+      data: { name: `Reel check ${randomUUID().slice(0, 8)}`, watts: 100 },
+    });
+    await expect(
+      prisma.printJob.update({
+        where: { id: run.id },
+        data: { printerId: printer.id, stockItemId: null, status: 'SCHEDULED' },
+      }),
+    ).rejects.toThrow(/needs a reel/);
 
     // Not theirs after all: the red comes off our shelf again.
     await s
@@ -573,6 +585,112 @@ describe('3MF quotations and custom requests (e2e)', () => {
       [copper!.colour]: -3,
     });
     expect((await figures()).lines[0]!.cost).toBe(before.lines[0]!.cost);
+  });
+
+  it('an order printed all from the client’s own filament: its run needs no reel, prints, finishes and takes nothing', async () => {
+    const staff = await signedInAs(app, Role.STAFF);
+    const customer = await signedInCustomer(app);
+    const s = as(staff.cookie);
+    const key = (
+      await s
+        .upload(
+          '/uploads/quotation-file',
+          bambuThreeMf({ sliced: true }),
+          'theirs.gcode.3mf',
+        )
+        .expect(201)
+    ).body.key as string;
+    const read = (await s.post('/quotations/print-file', { key }).expect(200))
+      .body as QuotationPrintFileView;
+    const created = (
+      await s
+        .post('/quotations', {
+          customerEmail: customer.user.email,
+          validUntil: '2099-12-31',
+          customerName: 'Youssof All Theirs',
+          phone: '70 111 445',
+          paymentMethod: 'TRANSFER',
+          delivery: false,
+          lines: [
+            {
+              description: 'Pen holder',
+              quantity: 1,
+              unitPrice: '8.00',
+              isCustom: true,
+              printFileKey: key,
+              printMaterialId: read.printFile.materialId,
+            },
+          ],
+        })
+        .expect(201)
+    ).body as QuotationDetail;
+    await s.post(`/quotations/${created.id}/send`).expect(200);
+    await s.post(`/quotations/${created.id}/confirm`).expect(200);
+    const order = await prisma.order.findFirstOrThrow({
+      where: { quotation: { id: created.id } },
+      include: { items: true },
+    });
+    const item = order.items[0]!;
+    await moveOrder(app, staff.cookie, order.id, ['CONFIRMED']);
+    // Every colour is theirs: no reel to pick, and the order may go into production.
+    const marked = (
+      await s
+        .put(`/orders/${order.id}/filaments`, {
+          lines: [
+            {
+              orderItemId: item.id,
+              colours: [],
+              clientColours: read.printFile.colours.map((c) => c.colour),
+            },
+          ],
+        })
+        .expect(200)
+    ).body as OrderFilaments;
+    expect(marked.complete).toBe(true);
+    await moveOrder(app, staff.cookie, order.id, ['IN_PRODUCTION']);
+
+    // Its run prints from none of our reels, and still prints and finishes.
+    const [run] = (
+      (await s.get(`/print-jobs?orderId=${order.id}`).expect(200))
+        .body as Page<PrintJobListItem>
+    ).items;
+    expect(run).toMatchObject({ reel: null, picked: [], clientsOwn: true });
+    const moved = () =>
+      prisma.stockMovement.count({
+        where: { OR: [{ orderItemId: item.id }, { printJobId: run!.id }] },
+      });
+    expect(await moved()).toBe(0);
+    const printerId = (
+      await s
+        .post('/printers', {
+          name: `Theirs ${randomUUID().slice(0, 8)}`,
+          watts: 200,
+          active: true,
+        })
+        .expect(201)
+    ).body.id as string;
+    await s.patch(`/print-jobs/${run!.id}`, { status: 'PRINTING' }).expect(400);
+    await s
+      .patch(`/print-jobs/${run!.id}`, { printerId, status: 'PRINTING' })
+      .expect(200);
+    const done = (
+      await s
+        .patch(`/print-jobs/${run!.id}`, {
+          status: 'DONE',
+          actualGrams: '14',
+          actualHours: '1.5',
+        })
+        .expect(200)
+    ).body as PrintJobListItem;
+    // Their filament costs us nothing; the printer's time still does.
+    expect(done.cost).toMatchObject({ material: '0.00' });
+    expect(Number(done.cost!.electricity)).toBeGreaterThanOrEqual(0);
+    expect(await moved()).toBe(0);
+    // And the order follows its print.
+    expect(
+      ((await s.get(`/orders/${order.id}`).expect(200)).body as StaffOrder)
+        .status,
+    ).toBe('READY');
   });
 
   it('a request priced with the client’s own colours keeps them for its quotation line', async () => {

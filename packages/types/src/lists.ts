@@ -77,6 +77,8 @@ export interface PrintJobListItem {
    * prints from all of them, and its grams move on each as the file shares them.
    */
   picked: { material: string; colour: string }[];
+  /** Every colour of its 3MF line is the client's own filament: it needs no reel of ours. */
+  clientsOwn: boolean;
   quantity: number;
   /** The estimate. */
   grams: string;

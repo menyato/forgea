@@ -224,7 +224,9 @@ quotation** starts with them. The quotation the customer gets (page and email) l
 to send us**: for each colour, what the pieces use and how much to send, with extra for a
 restart (Settings → **Payment, requests & emails** → Custom requests: 25 % and at least 10 g by
 default, rounded up to 5 g). On the order those colours need no reel on the **Filaments** panel
-and nothing comes off your shelf for them; a print run's Done grams count only your share.
+and nothing comes off your shelf for them; a print run's Done grams count only your share. When
+every colour is theirs, the print run has no reel at all (it says **the client's own filament**):
+choose only its printer, then start and finish it as usual.
 
 Customers can say it themselves: when their 3MF has colours, the request form asks **Sending us
 your own filament?** with a tick per colour. Their price range leaves those colours out, a sliced

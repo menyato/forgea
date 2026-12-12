@@ -21,6 +21,7 @@ import type {
   UpdatePrintJobDto,
 } from '@forgea/validation';
 import { toPage } from '../common/pagination/keyset.js';
+import { studioShare } from '../orders/order-filaments.service.js';
 import { PiecesRepository } from '../pieces/pieces.repository.js';
 import { PrismaService } from '../database/prisma.service.js';
 import { Prisma } from '../generated/prisma/client.js';
@@ -37,7 +38,10 @@ import {
 } from './print-jobs.repository.js';
 
 const HOUR_MS = 3_600_000;
-/** Steps that put a job on a printer: it needs a printer and a reel first. */
+/**
+ * Steps that put a job on a printer: it needs a printer and a reel first (no reel when all its
+ * filament is the client's own).
+ */
 const ON_A_PRINTER: readonly PrintJobStatus[] = [
   PrintJobStatus.SCHEDULED,
   PrintJobStatus.PRINTING,
@@ -165,8 +169,14 @@ export class PrintJobsService {
     if (data.status && ON_A_PRINTER.includes(data.status)) {
       const printer = data.printerId ?? job.printerId;
       const reel = data.stockItemId ?? job.stockItemId;
-      if (!printer || !reel)
-        throw new BadRequestException('Choose the printer and the reel first');
+      // The client's own filament (every colour of the line) comes off none of our reels.
+      const theirs = clientsOwn(job);
+      if (!printer || (!reel && !theirs))
+        throw new BadRequestException(
+          theirs
+            ? 'Choose the printer first'
+            : 'Choose the printer and the reel first',
+        );
     }
     if (
       actuals &&
@@ -212,7 +222,7 @@ export class PrintJobsService {
       // What it used before failing is a real cost too: the grams entered, or the estimate.
       const printer = data.printerId ?? job.printerId;
       const reel = data.stockItemId ?? job.stockItemId;
-      if (printer && reel) {
+      if (printer && (reel || clientsOwn(job))) {
         Object.assign(
           data,
           await this.costs(
@@ -432,7 +442,7 @@ export class PrintJobsService {
     /** What the printer or a plug meter reported, instead of watts × hours. */
     measuredKwh?: string,
   ): Promise<PrintJobChange> {
-    const reelId = data.stockItemId ?? job.stockItemId!;
+    const reelId = data.stockItemId ?? job.stockItemId;
     const printerId = data.printerId ?? job.printerId!;
     const [pricePerGram, printer, rate] = await Promise.all([
       this.pricePerGram(reelId, job.orderItemId),
@@ -466,7 +476,7 @@ export class PrintJobsService {
    * material's.
    */
   private async pricePerGram(
-    reelId: string,
+    reelId: string | null,
     orderItemId: string | null,
   ): Promise<Prisma.Decimal> {
     const own = (r: {
@@ -489,6 +499,8 @@ export class PrintJobsService {
         })
       : null;
     const file = line?.printFile as PrintFile | null | undefined;
+    // All of it the client's own filament: none of it is ours to pay for.
+    if (studioShare(file) === 0) return new Prisma.Decimal(0);
     if (file && line && line.filaments.length > 0) {
       let grams = new Prisma.Decimal(0);
       let cost = new Prisma.Decimal(0);
@@ -507,6 +519,7 @@ export class PrintJobsService {
       }
       if (grams.gt(0)) return cost.div(grams);
     }
+    if (!reelId) throw new BadRequestException('Choose the reel first');
     return own(
       await this.prisma.stockItem.findUniqueOrThrow({
         where: { id: reelId },
@@ -626,6 +639,13 @@ export function realCostPerPiece(
   };
 }
 
+/** Every colour of its 3MF line is the client's own filament: it prints from none of our reels. */
+function clientsOwn(j: Pick<PrintJobRow, 'orderItem'>): boolean {
+  const colours =
+    (j.orderItem?.printFile as PrintFile | null | undefined)?.colours ?? [];
+  return colours.length > 0 && colours.every((c) => c.client === true);
+}
+
 function toItem(j: PrintJobRow): PrintJobListItem {
   const parts = [j.materialCost, j.electricityCost, j.wearCost];
   return {
@@ -651,6 +671,7 @@ function toItem(j: PrintJobRow): PrintJobListItem {
         ]),
       ).values(),
     ],
+    clientsOwn: clientsOwn(j),
     quantity: j.quantity,
     grams: j.grams.toString(),
     hours: j.hours.toString(),
