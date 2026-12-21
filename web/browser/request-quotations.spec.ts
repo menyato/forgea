@@ -106,9 +106,16 @@ test('a request is answered by a quotation, sent from its page and from its lead
   await page.goto('/admin/quotations/new');
   // Typed again if the page wasn't ready for it.
   await expect(async () => {
-    await page
-      .getByLabel('Customer email')
-      .fill(/request-[\w-]+@example\.com/.exec(email!)![0]);
+    const field = page.getByLabel('Customer email');
+    await field.fill(/request-[\w-]+@example\.com/.exec(email!)![0]);
+    // Leaving the email looks the customer up and fills an empty name and phone: typed after
+    // its answer, or it lands between selecting the phone and typing it (both are kept).
+    const looked = page.waitForResponse(
+      (r) => r.url().includes('/admin/quotations/lookup'),
+      { timeout: 8_000 },
+    );
+    await field.blur();
+    await looked;
     await page.getByLabel('Name for the order').fill('Rana Request');
     await page.getByLabel('Phone').fill('70 111 222');
     await page.getByLabel('Description').fill('Second board');
