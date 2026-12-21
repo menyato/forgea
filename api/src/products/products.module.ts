@@ -9,6 +9,7 @@ import { ProductsRepository } from './products.repository.js';
 import { ProductsService } from './products.service.js';
 import { StockModule } from '../stock/stock.module.js';
 import { TextStudioModule } from '../text-studio/text-studio.module.js';
+import { LightPanelsModule } from '../light-panels/light-panels.module.js';
 
 @Module({
   imports: [
@@ -16,6 +17,7 @@ import { TextStudioModule } from '../text-studio/text-studio.module.js';
     PricingModule,
     UploadsModule,
     TextStudioModule,
+    LightPanelsModule,
     // A variant's colours are linked to the reels on the shelf.
     StockModule,
   ],

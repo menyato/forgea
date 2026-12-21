@@ -20,6 +20,7 @@ export function colorSchemes(p: Palette): {
       success: p.green,
       warning: p.amber,
       danger: p.red,
+      night: p.night,
       logo: {
         ink: p.ink,
         plate: p.ash,
@@ -41,6 +42,7 @@ export function colorSchemes(p: Palette): {
       success: p.green,
       warning: p.amber,
       danger: p.red,
+      night: p.night,
       logo: {
         ink: p.mist,
         plate: p.nightBorder,

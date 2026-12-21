@@ -3,6 +3,7 @@ import {
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
+import { orderedSummary } from '../light-panels/product-light.js';
 import type {
   ChosenOption,
   CustomerOrder,
@@ -100,6 +101,7 @@ function toCustomerOrder(
       options: i.options as unknown as ChosenOption[],
       design: (i.design as Measurement | null)?.summary ?? null,
       slots: ((i.slots as OrderedSlot[] | null) ?? []).map((s) => s.summary),
+      light: orderedSummary(i.light),
     })),
     history: o.statusHistory.map((h) => ({
       status: h.status,

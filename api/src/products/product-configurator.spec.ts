@@ -81,6 +81,8 @@ function product(): ConfigurableProduct {
     colours: [],
     partColourGroupId: null,
     designSlots: [],
+    light: null,
+    lightFilaments: [],
     textShapes: [],
     textLogoIds: [],
     textOwnLogo: false,

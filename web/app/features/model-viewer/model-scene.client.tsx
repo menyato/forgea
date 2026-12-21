@@ -18,12 +18,18 @@ import {
   Box3,
   BufferGeometry,
   Color,
+  DataTexture,
   FrontSide,
   type Group,
+  LinearFilter,
   Mesh,
+  MeshBasicMaterial,
+  MeshStandardMaterial,
   type Object3D,
   PerspectiveCamera,
   Plane as Plane3,
+  RGBAFormat,
+  SRGBColorSpace,
   Vector3,
 } from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
@@ -34,17 +40,20 @@ import {
   markPaintable,
   paint,
   recolourable,
-  recolourParts,
+  showLooks,
   studioEnvironment,
   uprightStl,
 } from './model-assets.client';
 import type { MovableSlot } from '@forgea/text3d';
 import { draggedTo } from '@forgea/text3d/design';
 import type {
+  ExtraLook,
   ModelExtra,
+  ModelLamp,
   ModelMeasurement,
   ModelPick,
   MoveExtra,
+  PartLooks,
 } from './model-viewer';
 import { useSceneColors } from './theme-colors';
 
@@ -76,7 +85,17 @@ export interface SceneProps {
   onPick?: ((pick: ModelPick) => void) | undefined;
   /** Pressing on the model and dragging: the spot under the pointer as it moves, then where it was let go. */
   onDrag?: ((pick: ModelPick, done: boolean) => void) | undefined;
+  /** A GLB's named parts as they show now (by node name). */
+  parts?: PartLooks | undefined;
+  /** The light inside is on: the room dims, glowing parts and lit faces give off light. */
+  lit?: boolean | undefined;
+  lamp?: ModelLamp | undefined;
 }
+
+/** How much of the studio's light is left in the room with a piece's own light on. */
+const LIT_ROOM = 0.1;
+/** The lamp's strength for its size (it lights what is within about its reach). */
+const LAMP_STRENGTH = 0.12;
 
 /** The WebGL scene. Imported lazily, in the browser only: three.js never runs on the server. */
 export default function ModelScene(props: SceneProps) {
@@ -88,10 +107,16 @@ export default function ModelScene(props: SceneProps) {
       // Rendered only when something changes, except while it spins: kind to phone batteries.
       frameloop={props.spin ? 'always' : 'demand'}
     >
-      <StudioLight />
-      <directionalLight position={[2, 4, 3]} intensity={1.4} />
+      <StudioLight dim={props.lit ? LIT_ROOM : 1} />
+      <directionalLight
+        position={[2, 4, 3]}
+        intensity={1.4 * (props.lit ? LIT_ROOM : 1)}
+      />
       {/* A rim light from behind, so dark filament keeps its outline. */}
-      <directionalLight position={[-3, 2, -4]} intensity={0.9} />
+      <directionalLight
+        position={[-3, 2, -4]}
+        intensity={0.9 * (props.lit ? LIT_ROOM : 1)}
+      />
       {props.format === 'stl' ? <Stl {...props} /> : <Glb {...props} />}
     </Canvas>
   );
@@ -107,6 +132,9 @@ function Stl({
   onMove,
   onPick,
   onDrag,
+  parts,
+  lit = false,
+  lamp,
 }: SceneProps) {
   const controls = useRef<OrbitControls | null>(null);
   const drag = useDrag(onDrag, 1, controls);
@@ -135,7 +163,10 @@ function Stl({
         movable={movable}
         onMove={onMove}
         controls={controls}
+        parts={parts}
+        lit={lit}
       />
+      <Lamp lamp={lamp} lit={lit} unit={1} />
     </Framed>
   );
 }
@@ -176,14 +207,17 @@ function Glb({
   onMove,
   onPick,
   onDrag,
+  parts,
+  lit = false,
+  lamp,
 }: SceneProps) {
   const gltf = useLoader(GLTFLoader, src, (loader) => gltfLoader(loader));
   const controls = useRef<OrbitControls | null>(null);
   const drag = useDrag(onDrag, 1000, controls);
   // A copy made from an STL takes the chosen colour, like the STL itself.
-  const parts = !paintable && recolour !== undefined;
+  const own = !paintable && (recolour !== undefined || parts !== undefined);
   const model = useMemo(() => {
-    if (parts) return recolourable(gltf.scene);
+    if (own) return recolourable(gltf.scene);
     // Its own copy (meshes shared): the loader caches one scene per file, and an object lives
     // in one scene only. Two viewers of one model (a product's preview and its text editor)
     // would otherwise share it, the second framing it with the first one's offset.
@@ -194,14 +228,15 @@ function Glb({
     const painted = markPaintable(gltf.scene.clone());
     paint(painted, color ?? STL_COLOUR);
     return painted;
-  }, [gltf, paintable, color, parts]);
-  // A 3MF's parts in the customer's colours: the same meshes, their own materials recoloured.
+  }, [gltf, paintable, color, own]);
+  // A 3MF's parts in the customer's colours and the named parts' looks: the same meshes,
+  // their own materials changed (glTF is in metres).
   const { invalidate } = useThree();
   useEffect(() => {
-    if (!parts || !recolour) return;
-    recolourParts(model, recolour);
+    if (!own) return;
+    showLooks(model, { recolour, parts, lit, unit: 0.001 });
     invalidate();
-  }, [model, parts, recolour, invalidate]);
+  }, [model, own, recolour, parts, lit, invalidate]);
   useEffect(() => {
     // glTF is in metres; printing (and the estimate) works in millimetres.
     onMeasured?.(measure(model, 1000));
@@ -219,8 +254,42 @@ function Glb({
         movable={movable}
         onMove={onMove}
         controls={controls}
+        parts={parts}
+        lit={lit}
       />
+      <Lamp lamp={lamp} lit={lit} unit={0.001} />
     </Framed>
+  );
+}
+
+/**
+ * The piece's own light, with it on: it shines out of its face onto what is near (a frame,
+ * the base). `unit`: scene units per millimetre; placed in the model's frame (Y up).
+ */
+function Lamp({
+  lamp,
+  lit,
+  unit,
+}: {
+  lamp: ModelLamp | undefined;
+  lit: boolean;
+  unit: number;
+}) {
+  if (!lamp || !lit) return null;
+  const out = lamp.reachMm * 0.35;
+  const [x, y, z] = lamp.origin.map((v, i) => v + lamp.normal[i]! * out) as [
+    number,
+    number,
+    number,
+  ];
+  const reach = lamp.reachMm * unit;
+  return (
+    <pointLight
+      position={[x * unit, z * unit, -y * unit]}
+      color={lamp.colour}
+      intensity={LAMP_STRENGTH * reach * reach}
+      decay={2}
+    />
   );
 }
 
@@ -234,12 +303,16 @@ function Extras({
   movable,
   onMove,
   controls,
+  parts,
+  lit,
 }: {
   extras: readonly ModelExtra[] | undefined;
   scale: number;
   movable: readonly MovableSlot[] | undefined;
   onMove: MoveExtra | undefined;
   controls: MutableRefObject<OrbitControls | null>;
+  parts: PartLooks | undefined;
+  lit: boolean;
 }) {
   const { gl, invalidate } = useThree();
   const group = useRef<Group>(null);
@@ -365,23 +438,112 @@ function Extras({
       number,
     ];
   };
+  // As a named part (a light panel pulled out with the product's own): hidden or moved with it.
+  const at = (e: ModelExtra): [number, number, number] => {
+    const moved = shift(e.slotId);
+    const offset = e.part ? parts?.[e.part]?.offset : undefined;
+    return offset
+      ? [moved[0] + offset[0], moved[1] + offset[1], moved[2] + offset[2]]
+      : moved;
+  };
   return (
     <group ref={group} rotation={[-Math.PI / 2, 0, 0]} scale={scale}>
-      {extras.map((e, i) => (
-        <mesh
-          key={i}
-          geometry={e.geometry}
-          position={shift(e.slotId)}
-          {...handlers(e.slotId)}
-        >
-          <meshStandardMaterial
-            color={new Color(e.color)}
-            roughness={0.5}
-            metalness={0.05}
+      {extras.map((e, i) =>
+        e.part && parts?.[e.part]?.hidden ? null : e.look ? (
+          <LookMesh
+            key={i}
+            extra={e}
+            look={e.look}
+            lit={lit}
+            position={at(e)}
           />
-        </mesh>
-      ))}
+        ) : (
+          <mesh
+            key={i}
+            geometry={e.geometry}
+            position={at(e)}
+            {...handlers(e.slotId)}
+          >
+            <meshStandardMaterial
+              color={new Color(e.color)}
+              roughness={0.5}
+              metalness={0.05}
+            />
+          </mesh>
+        ),
+      )}
     </group>
+  );
+}
+
+/**
+ * An extra shown with its face as a picture (a light panel): with the light off, the face's
+ * colours under the room's light; on, the light through it exactly as worked out (unlit by
+ * the scene, not tone mapped). The rest of it (edge, back) is plain plastic of its colour.
+ */
+function LookMesh({
+  extra,
+  look,
+  lit,
+  position,
+}: {
+  extra: ModelExtra;
+  look: ExtraLook;
+  lit: boolean;
+  position: [number, number, number];
+}) {
+  const materials = useMemo(() => {
+    const texture = (rgba: Uint8ClampedArray) => {
+      const t = new DataTexture(
+        new Uint8Array(rgba.buffer, rgba.byteOffset, rgba.byteLength),
+        look.width,
+        look.height,
+        RGBAFormat,
+      );
+      t.colorSpace = SRGBColorSpace;
+      t.magFilter = LinearFilter;
+      t.minFilter = LinearFilter;
+      t.generateMipmaps = false;
+      t.needsUpdate = true;
+      return t;
+    };
+    const day = texture(look.day);
+    const shine = texture(look.lit);
+    // Its geometry carries no normals: shaded by its facets, as the shop's models are.
+    const body = new MeshStandardMaterial({
+      color: extra.color,
+      roughness: 0.55,
+      metalness: 0,
+      flatShading: true,
+    });
+    return {
+      day: [
+        new MeshStandardMaterial({
+          map: day,
+          roughness: 0.55,
+          metalness: 0,
+          flatShading: true,
+        }),
+        body,
+      ],
+      lit: [new MeshBasicMaterial({ map: shine, toneMapped: false }), body],
+      textures: [day, shine],
+    };
+  }, [look, extra.color]);
+  useEffect(
+    () => () => {
+      for (const m of new Set([...materials.day, ...materials.lit]))
+        m.dispose();
+      for (const t of materials.textures) t.dispose();
+    },
+    [materials],
+  );
+  return (
+    <mesh
+      geometry={extra.geometry}
+      position={position}
+      material={lit ? materials.lit : materials.day}
+    />
   );
 }
 
@@ -513,14 +675,14 @@ function fileTriangles(root: Object3D, toMm: number): Float32Array {
   return new Float32Array(out);
 }
 
-/** Reflections from a generated studio, so materials read as plastic. */
-export function StudioLight() {
+/** Reflections from a generated studio, so materials read as plastic; `dim` with a light on. */
+export function StudioLight({ dim = 1 }: { dim?: number }) {
   const { gl, scene, invalidate } = useThree();
   useEffect(() => {
     scene.environment = studioEnvironment(gl);
-    scene.environmentIntensity = 0.6;
+    scene.environmentIntensity = 0.6 * dim;
     invalidate();
-  }, [gl, scene, invalidate]);
+  }, [gl, scene, invalidate, dim]);
   return null;
 }
 

@@ -31,6 +31,6 @@ import { UnusedLogosCleaner } from './unused-logos-cleaner.js';
     UnusedLogosCleaner,
   ],
   // The catalog importer adds fonts the way the Fonts page does.
-  exports: [TextStudio, FontsService, DesignSlots],
+  exports: [TextStudio, FontsService, DesignSlots, TextShaper, LogosService],
 })
 export class TextStudioModule {}

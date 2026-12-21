@@ -30,6 +30,7 @@ export {
 export { boardLayout, boardShapes, type BoardShapes } from './board.js';
 export type { Layout, MovableLogo } from './layout.js';
 export { faceAround, inFrontAround } from './face.js';
+export { flatPrintParts } from './light-print.js';
 export { logoFromSvg, logoRegionsFromSvg, MAX_LOGO_POINTS } from './svg.js';
 export type { Region } from './outline.js';
 export { FontSet, fontScripts, type FontSource } from './shaper.js';

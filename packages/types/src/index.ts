@@ -33,6 +33,7 @@ export type * from './dashboard.js';
 export type * from './catalog-transfer.js';
 export type * from './crm.js';
 export type * from './text-studio.js';
+export type * from './light.js';
 export type * from './offers.js';
 export type * from './showcase.js';
 export type * from './expenses.js';

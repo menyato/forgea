@@ -51,6 +51,8 @@ export class ReorderService {
           item.options as unknown as ChosenOption[],
           // A personalised piece comes back with the same text, fonts and colours.
           (item.design as { design?: TextDesignInput } | null)?.design,
+          // And the same light panel (kept for good once ordered).
+          item.lightPanelId,
         );
         result.added += 1;
       } catch (error) {

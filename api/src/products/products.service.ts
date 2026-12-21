@@ -30,6 +30,7 @@ import type {
   PricePreviewDto,
   PrintFilesDto,
   ProductListQuery,
+  LightChoiceDto,
   SaveProductDto,
   SlotChoiceDto,
 } from '@forgea/validation';
@@ -58,11 +59,13 @@ import {
   ProductConfigurator,
   profitOf,
   sizeLabel,
-  type Configuration,
+  withExtra,
 } from './product-configurator.js';
 import { ModelFileInfoService } from './model-file-info.js';
 import { ProductsRepository, type VariantSize } from './products.repository.js';
 import { StockService } from '../stock/stock.service.js';
+import { LightPanelsService } from '../light-panels/light-panels.service.js';
+import { lightView } from '../light-panels/product-light.js';
 import { studioDay } from '../common/studio-day.js';
 
 /** The home page's bed: a centre and four corners. */
@@ -79,6 +82,7 @@ export class ProductsService {
     private readonly files: ModelFileInfoService,
     private readonly slots: DesignSlots,
     private readonly stock: StockService,
+    private readonly lightPanels: LightPanelsService,
   ) {}
 
   /** The public catalog, each product priced by the engine (cost inputs never leave the API). */
@@ -153,6 +157,7 @@ export class ProductsService {
       size: p.sizes.length === 0 ? productSize(p) : null,
       text: await this.studio.offer(p),
       slots: await this.slots.offer(p),
+      light: lightView(p.light, p.lightFilaments),
     };
   }
 
@@ -163,15 +168,17 @@ export class ProductsService {
     design?: TextDesignInput,
     measured?: DesignMeasurement,
     slotChoices: readonly SlotChoiceDto[] = [],
+    light?: LightChoiceDto,
   ): Promise<{ unitPrice: string }> {
     const p = await this.products.findActiveBySlug(slug);
     if (!p) throw new NotFoundException('Product not found');
     // Like the cart: a design only for a product that has one.
     if (design && !p.textStyle)
       throw new BadRequestException('This product has no text to design');
-    const configuration = withSlots(
+    const configuration = withExtra(
       this.configurator.configure(p, selections),
       await this.slots.measure(p, slotChoices),
+      (await this.lightPanels.forLine(p, light, false))?.extra,
     );
     // A personalised piece: priced by what it takes, as the browser measured it (or, when it
     // sent no measurement, as the worker does).
@@ -868,7 +875,51 @@ export class ProductsService {
       dto.partColourGroupId,
       dto.text?.colourGroupId,
     ]);
+    await this.checkLight(dto);
     return { ...dto, slots };
+  }
+
+  /**
+   * A product that lights up: its panel's ways and print speeds set, each colour role on its
+   * own reel (one each, a reel on the shelf with filament of its own look), the print part it
+   * replaces one of the product's.
+   */
+  private async checkLight(dto: SaveProductDto): Promise<void> {
+    const light = dto.light;
+    if (!light) return;
+    const roles = light.filaments.map((f) => f.role);
+    if (new Set(roles).size !== roles.length)
+      throw new BadRequestException(
+        'Give each colour of the panel one filament',
+      );
+    const reels = light.filaments.map((f) => f.stockItemId);
+    if (new Set(reels).size !== reels.length)
+      throw new BadRequestException(
+        'Each colour of the panel needs a filament of its own',
+      );
+    if ((await this.products.countStockItems(reels)) !== reels.length)
+      throw new BadRequestException('Choose the panel\u2019s filaments again');
+    const panel = light.panel;
+    if (!panel) return;
+    if (!roles.includes('WHITE'))
+      throw new BadRequestException('A panel needs its white filament');
+    if (
+      panel.modes.includes('BLENDED') &&
+      (!roles.includes('MAGENTA') || !roles.includes('GOLD'))
+    )
+      throw new BadRequestException(
+        'Blended colours need the magenta and gold filaments',
+      );
+    if (
+      panel.replaces &&
+      !dto.printParts.some((part) => part.name === panel.replaces)
+    )
+      throw new BadRequestException(
+        `The panel replaces "${panel.replaces}", which is not one of the product\u2019s prints`,
+      );
+    const [nx, ny, nz] = panel.placement.normal;
+    if (Math.hypot(nx, ny, nz) < 0.5)
+      throw new BadRequestException('Place the panel on the model again');
   }
 
   /**
@@ -1019,6 +1070,7 @@ export class ProductsService {
         this.configurator.starting(p),
       ),
       slots: this.slots.of(p),
+      light: lightView(p.light, p.lightFilaments),
     };
   }
 
@@ -1086,11 +1138,3 @@ const profitNotYours = () =>
   new ForbiddenException(
     "Only someone who manages pricing can change a product's profit or price",
   );
-
-/** The configuration with the grams and hours its text and logo slots add. */
-function withSlots(
-  configuration: Configuration,
-  slots: { grams: string; printHours: string } | null,
-): Configuration {
-  return slots ? { ...configuration, extra: slots } : configuration;
-}

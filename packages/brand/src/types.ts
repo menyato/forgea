@@ -12,6 +12,8 @@ export interface ColorScheme {
   success: string;
   warning: string;
   danger: string;
+  /** The darkened room a piece with a light inside is shown in, light on (both themes). */
+  night: string;
   logo: LogoColors;
 }
 

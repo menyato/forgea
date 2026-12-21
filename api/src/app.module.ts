@@ -44,6 +44,7 @@ import { AccountingModule } from './accounting/accounting.module.js';
 import { StockModule } from './stock/stock.module.js';
 import { PiecesModule } from './pieces/pieces.module.js';
 import { TextStudioModule } from './text-studio/text-studio.module.js';
+import { LightPanelsModule } from './light-panels/light-panels.module.js';
 import { DeletionsModule } from './deletions/deletions.module.js';
 import { InsightsModule } from './insights/insights.module.js';
 import { PartsModule } from './parts/parts.module.js';
@@ -90,6 +91,7 @@ import { DocumentsModule } from './documents/documents.module.js';
     StockModule,
     PiecesModule,
     TextStudioModule,
+    LightPanelsModule,
     InsightsModule,
     DeletionsModule,
     OffersModule,

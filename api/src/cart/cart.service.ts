@@ -12,10 +12,21 @@ import type {
   DesignMeasurement,
   TextDesignInput,
   PrintFile,
+  LightSummary,
+  OrderedLight,
 } from '@forgea/types';
 import { OffersService } from '../offers/offers.service.js';
 import { PricingService } from '../pricing/pricing.service.js';
-import { ProductConfigurator } from '../products/product-configurator.js';
+import {
+  ProductConfigurator,
+  withExtra,
+} from '../products/product-configurator.js';
+import {
+  LightPanelsService,
+  type PricedPanel,
+  pricedPanel,
+} from '../light-panels/light-panels.service.js';
+import { filamentsOf, orderedLight } from '../light-panels/product-light.js';
 import { ProductsRepository } from '../products/products.repository.js';
 import {
   type Measurement,
@@ -27,7 +38,7 @@ import {
   type OrderedSlot,
   orderedSlots,
 } from '../text-studio/design-slots.js';
-import type { SlotChoiceDto } from '@forgea/validation';
+import type { LightChoiceDto, SlotChoiceDto } from '@forgea/validation';
 import { CartRepository, type CartRow } from './cart.repository.js';
 
 /** Who the cart belongs to on this request: a signed-in user, a guest cookie, or both. */
@@ -45,6 +56,10 @@ export type CheckoutLine = CartLine & {
   slotsOrdered?: OrderedSlot[] | null;
   /** A variant with its own sliced file: the order line prints from it (filled in at checkout). */
   printFile?: PrintFile | null;
+  /** Its own light panel, priced. */
+  panel: PricedPanel | null;
+  /** The same, as the order keeps it (filled in at checkout). */
+  lightOrdered?: OrderedLight | null;
 };
 
 export interface CartResult {
@@ -53,6 +68,21 @@ export interface CartResult {
   newGuestCartId?: string;
   /** True when the guest cookie should be cleared (it was merged into the user's cart). */
   clearGuestCookie: boolean;
+}
+
+/** A line's panel as the cart and orders show it. */
+function lightSummary(
+  panel: PricedPanel,
+  reels: Parameters<typeof filamentsOf>[0],
+): LightSummary {
+  const names = new Map(filamentsOf(reels).map((f) => [f.role, f.name]));
+  return {
+    panelId: panel.panelId!,
+    mode: panel.estimate.mode,
+    colours: panel.estimate.filaments.flatMap((f) =>
+      names.has(f.role) ? [names.get(f.role)!] : [],
+    ),
+  };
 }
 
 @Injectable()
@@ -65,6 +95,7 @@ export class CartService {
     private readonly studio: TextStudio,
     private readonly slots: DesignSlots,
     private readonly offers: OffersService,
+    private readonly lightPanels: LightPanelsService,
   ) {}
 
   async view(owner: CartOwner): Promise<CartResult> {
@@ -82,6 +113,8 @@ export class CartService {
     slotChoices: readonly SlotChoiceDto[] = [],
     /** Claiming the free offer running for this product (one piece, priced 0). */
     freeOfferId?: string,
+    /** Its own light panel, made before (`POST /light-panels`). */
+    light?: LightChoiceDto,
   ): Promise<CartResult> {
     const product = await this.products.findActive(productId);
     if (!product) throw new NotFoundException('This product is not available');
@@ -100,6 +133,8 @@ export class CartService {
     }
     // Its text and logos, checked and measured (400 if they can't be made).
     const slots = await this.slots.measure(product, slotChoices);
+    // Its own light panel: one made for this product (400 otherwise).
+    const panel = await this.lightPanels.forLine(product, light, true);
     const resolved = await this.which(owner);
     let cart = resolved.cart;
     let newGuestCartId: string | undefined;
@@ -121,6 +156,8 @@ export class CartService {
           ...(slots && Object.keys(slots.choices).length
             ? [`slots:${designKey(slots.choices)}`]
             : []),
+          // Another panel is another line.
+          ...(panel?.panelId ? [`light:${panel.panelId}`] : []),
           // The free piece is its own line, whatever else is in the cart.
           ...(freeOfferId ? [`free:${freeOfferId}`] : []),
         ].join('|'),
@@ -128,6 +165,7 @@ export class CartService {
         design: measurement,
         slots,
         freeOfferId: freeOfferId ?? null,
+        lightPanelId: panel?.panelId ?? null,
       },
       freeOfferId ? 1 : quantity,
     );
@@ -149,6 +187,8 @@ export class CartService {
     chosen: readonly ChosenOption[],
     /** A personalised piece's design, as the order recorded it. */
     design?: TextDesignInput,
+    /** Its own light panel, as the order kept it. */
+    lightPanelId?: string | null,
   ): Promise<CartResult> {
     const product = await this.products.findActive(productId);
     if (!product) throw new NotFoundException('no longer sold');
@@ -176,7 +216,17 @@ export class CartService {
         );
       selections.push({ groupId: option.groupId, valueId: choice.id });
     }
-    return this.add(owner, productId, quantity, selections, design);
+    return this.add(
+      owner,
+      productId,
+      quantity,
+      selections,
+      design,
+      undefined,
+      [],
+      undefined,
+      lightPanelId ? { panelId: lightPanelId } : undefined,
+    );
   }
 
   async setQuantity(
@@ -247,21 +297,23 @@ export class CartService {
           line.unitPrice = this.configurator.unitPrice(
             calculator,
             item.product,
-            {
-              ...configuration,
-              ...(line.slotsMeasured
-                ? {
-                    extra: {
-                      grams: line.slotsMeasured.grams,
-                      printHours: line.slotsMeasured.printHours,
-                    },
-                  }
-                : {}),
-            },
+            withExtra(configuration, line.slotsMeasured, line.panel?.extra),
           );
       }
       line.slots = line.slotsMeasured?.summary ?? [];
       line.slotsOrdered = orderedSlots(item.product, line.slotsMeasured);
+    }
+    // Its own panel as the order keeps it: each colour with the reel it prints from.
+    for (const line of lines) {
+      if (!line.panel?.panelId) continue;
+      const item = cart.items.find((i) => i.id === line.id)!;
+      line.lightOrdered = orderedLight(
+        line.panel.panelId,
+        line.panel.panel,
+        line.panel.estimate,
+        filamentsOf(item.product.lightFilaments),
+        line.panel.logo,
+      );
     }
     // A free piece stays free while its offer runs (checkout checks the offer again).
     const free = await this.offers.running(
@@ -339,6 +391,8 @@ export class CartService {
         measurement: _,
         slotsMeasured: __,
         slotsOrdered: ___,
+        panel: ____,
+        lightOrdered: _____,
         ...line
       } = l;
       return line;
@@ -367,15 +421,11 @@ export class CartService {
       if (!!i.product.textStyle !== !!measurement) return [];
       const slotsMeasured =
         (i.slotChoices as MeasuredSlotsResult | null) ?? null;
-      const priced = slotsMeasured
-        ? {
-            ...configuration,
-            extra: {
-              grams: slotsMeasured.grams,
-              printHours: slotsMeasured.printHours,
-            },
-          }
-        : configuration;
+      // Its own panel, priced with today's settings; a product that no longer takes it
+      // can't be bought as it is.
+      const panel = i.lightPanel ? pricedPanel(i.product, i.lightPanel) : null;
+      if (i.lightPanel && !panel) return [];
+      const priced = withExtra(configuration, slotsMeasured, panel?.extra);
       return [
         {
           id: i.id,
@@ -394,9 +444,11 @@ export class CartService {
           options: configuration.chosen,
           design: measurement?.summary ?? null,
           slots: slotsMeasured?.summary ?? [],
+          light: panel ? lightSummary(panel, i.product.lightFilaments) : null,
           freeOfferId: i.freeOfferId,
           measurement,
           slotsMeasured,
+          panel,
         },
       ];
     });

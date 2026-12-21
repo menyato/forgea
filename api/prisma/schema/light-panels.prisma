@@ -1,0 +1,42 @@
+/// A customer's own panel for a product that lights up (Product.light.panel): a picture made
+/// into layers in their browser (WHITE, BLENDED: `map`) or a logo inlaid in flat colours (FLAT:
+/// `logo`), checked and measured by the API's worker. Anyone may make one (visitors too): those
+/// no cart or order line uses are deleted a day later (UnusedLightPanelsCleaner); never once
+/// ordered.
+model LightPanel {
+  id        String   @id @default(uuid(7)) @db.Uuid
+  productId String   @db.Uuid
+  product   Product  @relation(fields: [productId], references: [id], onDelete: Cascade)
+  /// WHITE, BLENDED or FLAT (CHECK; @forgea/text3d LIGHT_MODES).
+  mode      String   @db.VarChar(10)
+  /// WHITE, BLENDED: the layer map (@forgea/text3d encodeMap) as the API cleaned it, gzipped.
+  map       Bytes?
+  /// FLAT: the logo, each ink's colour role and where it sits (LightLogoChoice).
+  logo      Json?
+  /// The product's panel shape it was made for (@forgea/text3d LightPanelShape).
+  shape     Json
+  /// What it takes to print, as the API measured it (LightPanelMeasure): an estimate.
+  measure   Json
+  createdAt DateTime @default(now()) @db.Timestamptz(3)
+
+  cartItems  CartItem[]
+  orderItems OrderItem[]
+
+  @@index([createdAt])
+  @@map("light_panels")
+}
+
+/// The reel each colour role of a product's light panel prints from (WHITE, MAGENTA, GOLD,
+/// BLACK): its look shows the panel, its price and stock make and cost it.
+model ProductLightFilament {
+  productId   String    @db.Uuid
+  product     Product   @relation(fields: [productId], references: [id], onDelete: Cascade)
+  /// WHITE, MAGENTA, GOLD or BLACK (CHECK; @forgea/text3d LIGHT_ROLES).
+  role        String    @db.VarChar(10)
+  stockItemId String    @db.Uuid
+  stockItem   StockItem @relation(fields: [stockItemId], references: [id], onDelete: Cascade)
+
+  @@id([productId, role])
+  @@index([stockItemId])
+  @@map("product_light_filaments")
+}

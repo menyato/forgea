@@ -1,12 +1,18 @@
 import {
   type BufferGeometry,
+  Color,
+  Matrix3,
+  type Matrix4,
   Mesh,
   MeshStandardMaterial,
   type Object3D,
   PMREMGenerator,
+  PropertyBinding,
   type Texture,
+  Vector3,
   type WebGLRenderer,
 } from 'three';
+import type { PartLook, PartLooks } from './model-viewer';
 import type { ModelVariant } from '@forgea/validation/constants';
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
@@ -127,6 +133,121 @@ export function recolourParts(
     const file = m.name.toLowerCase();
     if (FILE_COLOUR.test(file)) m.color.set(colours[file] ?? file);
   });
+}
+
+/** A material's own look as the file gave it, kept the first time a part's look changes it. */
+interface Original {
+  color: Color;
+  emissive: Color;
+  emissiveIntensity: number;
+}
+const ORIGINAL = 'forgeaOriginal';
+/** A node's own place, kept the first time a part's look moves or hides it. */
+const PLACE = 'forgeaPlace';
+
+/** How much of its own colour a glowing part keeps with the room dark: its light shows. */
+const GLOWING_BODY = 0.25;
+
+/**
+ * A model's own copy (from `recolourable`) as the customer sees it now: every material back to
+ * the file's, then the 3MF colours chosen (`recolour`, by file colour), then the named parts'
+ * looks (`parts`, by node name: hidden, moved, recoloured), and with the light on (`lit`) the
+ * glowing parts giving off their light. `unit`: the model's scene units per millimetre.
+ */
+export function showLooks(
+  model: Object3D,
+  {
+    recolour,
+    parts,
+    lit,
+    unit,
+  }: {
+    recolour: Readonly<Record<string, string>> | undefined;
+    parts: PartLooks | undefined;
+    lit: boolean;
+    unit: number;
+  },
+): void {
+  model.traverse((child) => {
+    if (!(child instanceof Mesh)) return;
+    const m: unknown = child.material;
+    if (!(m instanceof MeshStandardMaterial)) return;
+    const original = (m.userData[ORIGINAL] ??= {
+      color: m.color.clone(),
+      emissive: m.emissive.clone(),
+      emissiveIntensity: m.emissiveIntensity,
+    }) as Original;
+    m.color.copy(original.color);
+    m.emissive.copy(original.emissive);
+    m.emissiveIntensity = original.emissiveIntensity;
+  });
+  if (recolour) recolourParts(model, recolour);
+  const named = new Map(
+    Object.entries(parts ?? {}).map(([name, look]) => [
+      PropertyBinding.sanitizeNodeName(name),
+      look,
+    ]),
+  );
+  model.updateMatrixWorld(true);
+  const toModel = model.matrixWorld.clone().invert();
+  // A part may be named by its node or by its material (a model with one mesh per colour).
+  const byMaterial = (node: Object3D) =>
+    node instanceof Mesh && node.material instanceof MeshStandardMaterial
+      ? parts?.[node.material.name]
+      : undefined;
+  const visit = (node: Object3D, inherited: PartLook | undefined) => {
+    const own =
+      node === model ? undefined : (named.get(node.name) ?? byMaterial(node));
+    place(node, own, toModel, unit);
+    const look = own ?? inherited;
+    if (
+      look &&
+      node instanceof Mesh &&
+      node.material instanceof MeshStandardMaterial
+    ) {
+      const m = node.material;
+      if (look.colour) m.color.set(look.colour);
+      if (lit && look.glow) {
+        m.color.multiplyScalar(GLOWING_BODY);
+        m.emissive.set(look.glow);
+        m.emissiveIntensity = 1;
+      }
+    }
+    for (const c of node.children) visit(c, look);
+  };
+  visit(model, undefined);
+}
+
+/** A named part's place: hidden or moved out (millimetres, file frame), else its own. */
+function place(
+  node: Object3D,
+  look: PartLook | undefined,
+  toModel: Matrix4,
+  unit: number,
+): void {
+  const kept = node.userData[PLACE] as
+    { position: Vector3; visible: boolean } | undefined;
+  if (!look) {
+    if (kept) {
+      node.position.copy(kept.position);
+      node.visible = kept.visible;
+    }
+    return;
+  }
+  const own = (node.userData[PLACE] ??= {
+    position: node.position.clone(),
+    visible: node.visible,
+  }) as { position: Vector3; visible: boolean };
+  node.visible = own.visible && !look.hidden;
+  node.position.copy(own.position);
+  if (!look.offset || !node.parent) return;
+  // File millimetres (Z up) to the model's frame (Y up), then into the part's parent's frame.
+  const [x, y, z] = look.offset;
+  const out = new Vector3(x, z, -y).multiplyScalar(unit);
+  const parentToModel = toModel.clone().multiply(node.parent.matrixWorld);
+  node.position.add(
+    out.applyMatrix3(new Matrix3().setFromMatrix4(parentToModel.invert())),
+  );
 }
 
 /** Gives models that came from an STL the chosen colour; GLB models keep their own. */

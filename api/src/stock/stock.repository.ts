@@ -116,6 +116,8 @@ export interface OpenLine {
   options: unknown;
   /** A personalised piece's design as ordered. */
   design: unknown;
+  /** Its own light panel as ordered (OrderedLight). */
+  light: unknown;
   units: number;
 }
 
@@ -278,12 +280,12 @@ export class StockRepository {
   /** Lines of orders placed but not in production yet: they will take filament soon. */
   openLines(): Promise<OpenLine[]> {
     return this.prisma.$queryRaw<OpenLine[]>`
-      SELECT i."productId", i.options, i.design, sum(i.quantity)::int AS units
+      SELECT i."productId", i.options, i.design, i.light, sum(i.quantity)::int AS units
       FROM order_items i
       JOIN orders o ON o.id = i."orderId"
       WHERE o.status IN ('PENDING', 'AWAITING_DEPOSIT', 'CONFIRMED')
         AND i."productId" IS NOT NULL
-      GROUP BY i."productId", i.options, i.design
+      GROUP BY i."productId", i.options, i.design, i.light
     `;
   }
 

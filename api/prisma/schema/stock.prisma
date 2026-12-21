@@ -27,7 +27,7 @@ model StockItem {
 
   movements      StockMovement[]
   /// Movements once recorded on this filament by mistake and moved to the right one.
-  movedAway      StockMovement[]     @relation("StockMovementMovedFrom")
+  movedAway      StockMovement[]        @relation("StockMovementMovedFrom")
   /// Product colours printed from this filament.
   productColours ProductColour[]
   sizeColours    ProductSizeColour[]
@@ -35,6 +35,8 @@ model StockItem {
   optionValues   OptionValue[]
   printJobs      PrintJob[]
   lineFilaments  OrderItemFilament[]
+  /// Light panels' colours printed from this filament.
+  lightFilaments ProductLightFilament[]
 
   @@unique([materialId, colour])
   @@map("stock_items")

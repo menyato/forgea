@@ -55,6 +55,7 @@ export class OrderProductionService {
             options: true,
             design: true,
             printFile: true,
+            light: true,
             filaments: {
               select: {
                 colour: true,

@@ -29,6 +29,7 @@ const withRefs = {
       options: true,
       design: true,
       printFile: true,
+      light: true,
       // A 3MF line's reels, picked per file colour on the order.
       filaments: {
         orderBy: { colour: 'asc' },
@@ -732,6 +733,8 @@ export class PrintJobsRepository {
         design: true,
         // A 3MF line's estimate comes from its file; its reels from the team's picks.
         printFile: true,
+        // A light panel of its own: printed instead of the product's.
+        light: true,
         quantity: true,
         filaments: { select: { colour: true, stockItemId: true } },
       },

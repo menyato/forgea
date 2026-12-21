@@ -19,7 +19,10 @@ import {
   type ItemEstimate,
   sizeLabel,
   valueKey,
+  withLightPanel,
+  type CatalogProduct,
 } from './production-estimate.js';
+import { orderedLightOf } from '../light-panels/product-light.js';
 
 /** Order lines as the queries group them: one per product and set of options. */
 export interface LineConfig {
@@ -31,6 +34,8 @@ export interface LineConfig {
   printFile?: unknown;
   /** A studio print of a product with no colours of its own: the reel it was printed from. */
   printedFrom?: Filament;
+  /** Its own light panel as ordered (OrderedLight): printed instead of the product's. */
+  light?: unknown;
 }
 
 export type Estimate = (line: LineConfig) => ItemEstimate | null;
@@ -157,58 +162,59 @@ export class ProductionEstimator {
       }),
       this.pricing.costCalculator(),
     ]);
+    const productMap = new Map<string, CatalogProduct>(
+      products.map((p) => [
+        p.id,
+        {
+          id: p.id,
+          name: p.name,
+          category: p.category?.name ?? null,
+          grams: p.grams.toString(),
+          printHours: p.printHours.toString(),
+          materialId: p.materialId,
+          slicedFile: p.slicedFile,
+          printParts: p.printParts as unknown as ProductPart[],
+          extraCost: extraCostOf(p, calculator),
+          components: made
+            .filter((m) => m.productId === p.id)
+            .map((m) => ({
+              productId: m.componentId!,
+              quantity: m.quantity.toString(),
+            })),
+          priceLinesOff: priceLinesOffOf(p),
+          colours: p.colours.map((c) => ({
+            colour: c.colour,
+            grams: c.grams.toString(),
+            part: c.part,
+            hex: c.hex,
+            filament: filamentOf(c.stockItem),
+          })),
+          partColourGroup: p.partColourGroup?.name ?? null,
+          sizes: p.sizes.map((s) => ({
+            // As orders store it: a variant by its name and measurements.
+            label: sizeLabel(s),
+            grams: s.grams.toString(),
+            printHours: s.printHours.toString(),
+            isDefault: s.isDefault,
+            ...(isVariant(s)
+              ? {
+                  variant: {
+                    materialId: s.materialId,
+                    sliced: s.printFile !== null,
+                    colours: s.colours.map((c) => ({
+                      colour: c.colour,
+                      grams: c.grams.toString(),
+                      filament: filamentOf(c.stockItem),
+                    })),
+                  },
+                }
+              : {}),
+          })),
+        },
+      ]),
+    );
     const catalog: Catalog = {
-      products: new Map(
-        products.map((p) => [
-          p.id,
-          {
-            id: p.id,
-            name: p.name,
-            category: p.category?.name ?? null,
-            grams: p.grams.toString(),
-            printHours: p.printHours.toString(),
-            materialId: p.materialId,
-            slicedFile: p.slicedFile,
-            printParts: p.printParts as unknown as ProductPart[],
-            extraCost: extraCostOf(p, calculator),
-            components: made
-              .filter((m) => m.productId === p.id)
-              .map((m) => ({
-                productId: m.componentId!,
-                quantity: m.quantity.toString(),
-              })),
-            priceLinesOff: priceLinesOffOf(p),
-            colours: p.colours.map((c) => ({
-              colour: c.colour,
-              grams: c.grams.toString(),
-              part: c.part,
-              hex: c.hex,
-              filament: filamentOf(c.stockItem),
-            })),
-            partColourGroup: p.partColourGroup?.name ?? null,
-            sizes: p.sizes.map((s) => ({
-              // As orders store it: a variant by its name and measurements.
-              label: sizeLabel(s),
-              grams: s.grams.toString(),
-              printHours: s.printHours.toString(),
-              isDefault: s.isDefault,
-              ...(isVariant(s)
-                ? {
-                    variant: {
-                      materialId: s.materialId,
-                      sliced: s.printFile !== null,
-                      colours: s.colours.map((c) => ({
-                        colour: c.colour,
-                        grams: c.grams.toString(),
-                        filament: filamentOf(c.stockItem),
-                      })),
-                    },
-                  }
-                : {}),
-            })),
-          },
-        ]),
-      ),
+      products: productMap,
       values: new Map(
         values.map((v) => [
           valueKey(v.group.name, v.label),
@@ -225,6 +231,15 @@ export class ProductionEstimator {
         materials.map((m) => [m.id, m.pricePerGram.toString()]),
       ),
     };
+    // Lines with their own light panel: the panel prints as a part of its own, instead of the
+    // product's print it replaces (one catalog entry per panel, keyed by it).
+    await this.addPanels(lines, catalog, calculator, productMap);
+    const productOf = (line: LineConfig) => {
+      const light = orderedLightOf(line.light);
+      const key =
+        light && line.productId && litKey(line.productId, light.panelId);
+      return key && productMap.has(key) ? key : line.productId;
+    };
     return {
       catalog,
       parts: (line) =>
@@ -233,7 +248,7 @@ export class ProductionEstimator {
           : estimateParts(
               catalog,
               calculator,
-              line.productId,
+              productOf(line),
               chosenOptions(line.options),
             ),
       estimate: (line) =>
@@ -244,13 +259,68 @@ export class ProductionEstimator {
             : estimateItem(
                 catalog,
                 calculator,
-                line.productId,
+                productOf(line),
                 chosenOptions(line.options),
                 line.printedFrom,
               ),
     };
   }
+
+  /** Adds the catalog entries of lines' own light panels (their reels in one query). */
+  private async addPanels(
+    lines: readonly LineConfig[],
+    catalog: Catalog,
+    calculator: UnitCostCalculator,
+    products: Map<string, CatalogProduct>,
+  ): Promise<void> {
+    const panels = lines.flatMap((line) => {
+      const light = orderedLightOf(line.light);
+      return light && line.productId && products.has(line.productId)
+        ? [{ line, light, productId: line.productId }]
+        : [];
+    });
+    if (panels.length === 0) return;
+    const reelIds = [
+      ...new Set(
+        panels.flatMap((p) => p.light.filaments.map((f) => f.stockItemId)),
+      ),
+    ];
+    const reels = new Map(
+      (
+        await this.prisma.stockItem.findMany({
+          where: { id: { in: reelIds } },
+          select: { id: true, ...REEL_SELECT },
+        })
+      ).map((r) => [r.id, filamentOf(r)]),
+    );
+    for (const { light, productId } of panels) {
+      if (products.has(litKey(productId, light.panelId))) continue;
+      const made = withLightPanel(
+        products.get(productId)!,
+        {
+          panelId: light.panelId,
+          grams: light.grams,
+          printHours: light.printHours,
+          replaces: light.replaces,
+          filaments: light.filaments.map((f) => ({
+            colour: f.name,
+            hex: f.hex,
+            grams: f.grams,
+            filament: reels.get(f.stockItemId) ?? null,
+          })),
+        },
+        calculator,
+        catalog.pricePerGram,
+      );
+      products.set(made.panel.id, made.panel);
+      products.set(made.product.id, made.product);
+    }
+  }
 }
+
+/** A product's catalog key as one line's own light panel makes it. */
+const litKey = (productId: string, panelId: string) =>
+  `${productId}:light:${panelId}`;
 
 /** A filament on the shelf as estimates use it: what a gram costs is its own price, else its material's. */
 function filamentOf(

@@ -54,6 +54,7 @@ import {
   TextDesignDto,
 } from './text-studio.dto.js';
 import { OptionalText } from './rules.js';
+import { LightChoiceDto, ProductLightDto } from './light.dto.js';
 
 // Every rule for the catalog is configured in the dashboard; these DTOs only keep the data
 // well-formed. One "Save…" DTO serves both create (POST) and edit (PUT): the form always sends
@@ -547,6 +548,12 @@ export class SaveProductDto {
   @ValidateNested({ each: true })
   @Type(() => DesignSlotDto)
   slots: DesignSlotDto[] = [];
+
+  /** It lights up (null: it doesn't). */
+  @IsOptional()
+  @ValidateNested()
+  @Type(() => ProductLightDto)
+  light?: ProductLightDto | null;
 }
 
 /** A customer's choice for one option. */
@@ -592,6 +599,12 @@ export class ProductPriceDto {
   @ValidateNested({ each: true })
   @Type(() => SlotChoiceDto)
   slots: SlotChoiceDto[] = [];
+
+  /** A product that takes the customer's own light panel: theirs (none: the shop's own). */
+  @IsOptional()
+  @ValidateNested()
+  @Type(() => LightChoiceDto)
+  light?: LightChoiceDto;
 }
 
 /** POST /products/price-preview: the price a product would have while it is being edited. */

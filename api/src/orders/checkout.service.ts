@@ -125,6 +125,9 @@ export class CheckoutService {
         freeOfferId: Number(l.unitPrice) === 0 ? l.freeOfferId : null,
         // A variant with its own sliced file prints from it.
         printFile: l.printFile ?? null,
+        // Its own light panel, kept for good, as ordered.
+        lightPanelId: l.lightOrdered?.panelId ?? null,
+        light: l.lightOrdered ?? null,
       })),
       rush: dto.rush,
       claims: async (tx) => {

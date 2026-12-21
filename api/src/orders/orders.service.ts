@@ -4,6 +4,7 @@ import {
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
+import { staffOrderedSummary } from '../light-panels/product-light.js';
 import {
   type ChosenOption,
   ORDER_STATUS_FLOW,
@@ -146,6 +147,7 @@ function toStaffOrder(
       printFiles:
         i.design || i.printFile !== null ? [] : (i.product?.printFiles ?? []),
       slots: ((i.slots as OrderedSlot[] | null) ?? []).map((s) => s.summary),
+      light: staffOrderedSummary(i.light),
     })),
     priceBreakdown: (
       o.priceBreakdown as unknown as { label: string; amount: string }[]

@@ -67,6 +67,7 @@ const withCustomerView = {
       options: true,
       design: true,
       slots: true,
+      light: true,
     },
     orderBy: { id: 'asc' },
   },
@@ -119,6 +120,9 @@ export interface OrderLineSource {
   slots?: object[] | null;
   /** Claimed free under this offer (its price is 0; counts toward the offer). */
   freeOfferId?: string | null;
+  /** Its own light panel and what it was ordered as (OrderedLight). */
+  lightPanelId?: string | null;
+  light?: object | null;
 }
 
 export interface NewOrder {
@@ -238,6 +242,12 @@ export class OrdersRepository {
                       : {}),
                     ...(source.freeOfferId
                       ? { freeOfferId: source.freeOfferId }
+                      : {}),
+                    ...(source.lightPanelId && source.light
+                      ? {
+                          lightPanelId: source.lightPanelId,
+                          light: source.light as Prisma.InputJsonValue,
+                        }
                       : {}),
                     name: l.name,
                     quantity: l.quantity,
@@ -455,6 +465,7 @@ export class OrdersRepository {
             quantity: true,
             options: true,
             design: true,
+            lightPanelId: true,
           },
         },
       },

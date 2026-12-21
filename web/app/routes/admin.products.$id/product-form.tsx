@@ -57,6 +57,7 @@ import type { ProfitValue } from '~/features/admin/profit-rule-field';
 import type { SaveResult } from '~/features/admin/staff.server';
 import { ImagesField } from './images-field';
 import { ShownColours } from '~/features/admin/shown-colours';
+import { LightEditor, type LightSetting, lightSettingOf } from './light-editor';
 import { ModelField } from './model-field';
 import { OptionsConfig } from './options-config';
 import { NO_SIZE, SizesEditor } from './sizes-editor';
@@ -168,6 +169,9 @@ export function ProductForm({
     void submit(form.current);
   }, [saveWhenPriced, pricing, submit]);
   const [slots, setSlots] = useState<DesignSlot[]>(product?.slots ?? []);
+  const [light, setLight] = useState<LightSetting | null>(() =>
+    lightSettingOf(product?.light ?? null),
+  );
   const [printFiles, setPrintFiles] = useState<PrintFileRef[]>(
     (product?.printFiles ?? []).map((p) => ({ key: p.fileKey, name: p.name })),
   );
@@ -216,6 +220,11 @@ export function ProductForm({
         key: 'text',
         label: 'Text & logos',
         badge: slots.length > 0 ? String(slots.length) : text ? 'on' : null,
+      },
+      {
+        key: 'light',
+        label: 'Light',
+        badge: light ? (light.panel ? 'panel' : 'on') : null,
       },
       {
         key: 'photos',
@@ -433,6 +442,7 @@ export function ProductForm({
           value={JSON.stringify(printed ? colours : [])}
         />
         <input type="hidden" name="slots" value={JSON.stringify(slots)} />
+        <input type="hidden" name="light" value={JSON.stringify(light)} />
         {/* The colours editor sends it while a part is recoloured; text and logos need it too. */}
         {!colours.some((c) => c.part) && (
           <input type="hidden" name="partColourGroupId" value={partGroupId} />
@@ -741,6 +751,29 @@ export function ProductForm({
             {text && (
               <input type="hidden" name="text" value={JSON.stringify(text)} />
             )}
+          </Panel>
+        </NotebookPage>
+        <NotebookPage notebook={nb} name="light">
+          <Panel
+            title="Light"
+            fold={{
+              open: true,
+              holds: light
+                ? light.panel
+                  ? 'lights up, customers’ own panel'
+                  : 'lights up'
+                : 'off',
+            }}
+          >
+            <LightEditor
+              value={light}
+              onChange={setLight}
+              modelKey={modelKey}
+              name={name}
+              filaments={filaments}
+              printParts={prints.map((p) => p.name)}
+              errors={errors}
+            />
           </Panel>
         </NotebookPage>
         <NotebookPage notebook={nb} name="options">

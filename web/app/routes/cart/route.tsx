@@ -1,6 +1,10 @@
 import type { OrderSettings } from '@forgea/pricing';
-import type { CartView, CurrencyQuote } from '@forgea/types';
-import { AddCartItemDto, UpdateCartItemDto } from '@forgea/validation';
+import type { CartView, CurrencyQuote, LightPanelView } from '@forgea/types';
+import {
+  AddCartItemDto,
+  LightLogoPanelDto,
+  UpdateCartItemDto,
+} from '@forgea/validation';
 import { useState } from 'react';
 import { data, Link } from 'react-router';
 import { buttonClass } from '~/components/ui/button';
@@ -8,7 +12,9 @@ import { OrderSummary } from '~/features/cart/order-summary';
 import { useLiveQuote } from '~/features/cart/live-quote';
 import { OptionsPicker } from '~/features/cart/options-picker';
 import { jsonField, validateForm } from '~/lib/forms.server';
+import type { ApiClient } from '~/lib/api-client.server';
 import { apiContext } from '~/lib/request.server';
+import { readUploadForm } from '~/lib/upload-guard.server';
 import type { Route } from './+types/route';
 import { CartLineRow } from './cart-line';
 
@@ -40,11 +46,15 @@ export async function loader({ context }: Route.LoaderArgs) {
 /** add | update | remove — used by the cart page and by "Add to cart" buttons elsewhere. */
 export async function action({ request, context }: Route.ActionArgs) {
   const api = context.get(apiContext);
-  const form = await request.formData();
+  // "Add to cart" may carry the customer's own light panel (made in their browser).
+  const form = await readUploadForm(request, null);
   const intent = form.get('intent');
   const lineId = encodeURIComponent(String(form.get('lineId') ?? ''));
 
   if (intent === 'add') {
+    const panel = await lightPanelOf(api, form);
+    if (panel && 'error' in panel)
+      return data({ error: panel.error }, { status: panel.status });
     const parsed = validateForm(AddCartItemDto, {
       productId: form.get('productId'),
       quantity: form.get('quantity') ?? 1,
@@ -52,6 +62,8 @@ export async function action({ request, context }: Route.ActionArgs) {
       options: jsonField(form, 'options') ?? [],
       // Its text and logos as the customer made them theirs.
       slots: jsonField(form, 'slots') ?? [],
+      // Its own light panel, just stored.
+      ...(panel ? { light: { panelId: panel.id } } : {}),
       // Claiming the free offer running for it (the API checks it).
       ...(form.get('freeOfferId')
         ? { freeOfferId: form.get('freeOfferId') }
@@ -95,6 +107,34 @@ export async function action({ request, context }: Route.ActionArgs) {
       : data({ error: r.message }, { status: r.status });
   }
   return data({ error: 'Unknown action' }, { status: 400 });
+}
+
+/**
+ * The customer's own light panel sent with "Add to cart", stored by the API for the line: a
+ * picture panel's map (gzipped; the picture itself never leaves their browser), or their logo
+ * placed in flat colours. Null when the line has none.
+ */
+async function lightPanelOf(
+  api: ApiClient,
+  form: FormData,
+): Promise<{ id: string } | { error: string; status: number } | null> {
+  const productId = String(form.get('productId') ?? '');
+  const map = form.get('lightMap');
+  const mode = form.get('lightMode');
+  if (map instanceof File && typeof mode === 'string') {
+    const upload = new FormData();
+    upload.set('productId', productId);
+    upload.set('mode', mode);
+    upload.set('file', map, 'panel.gz');
+    const r = await api.postForm<LightPanelView>('/light-panels', upload);
+    return r.ok ? { id: r.data.id } : { error: r.message, status: r.status };
+  }
+  const logo = jsonField(form, 'lightLogo');
+  if (!logo || typeof logo !== 'object') return null;
+  const parsed = validateForm(LightLogoPanelDto, { ...logo, productId });
+  if (!parsed.ok) return { error: 'Check your logo on the panel', status: 400 };
+  const r = await api.post<LightPanelView>('/light-panels/logo', parsed.value);
+  return r.ok ? { id: r.data.id } : { error: r.message, status: r.status };
 }
 
 export default function Cart({ loaderData }: Route.ComponentProps) {

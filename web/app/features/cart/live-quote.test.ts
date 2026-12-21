@@ -43,6 +43,7 @@ const line = (over: Partial<CartLine> = {}): CartLine => ({
   options: [],
   design: null,
   slots: [],
+  light: null,
   freeOfferId: null,
   ...over,
 });

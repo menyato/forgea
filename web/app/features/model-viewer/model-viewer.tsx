@@ -20,6 +20,47 @@ export interface ModelExtra {
   color: string;
   /** The slot it belongs to. */
   slotId?: string;
+  /** The named part it is shown as (`parts`): hidden and moved with it. */
+  part?: string;
+  /** Its face as a picture, with the light off and on (a light panel). */
+  look?: ExtraLook;
+}
+
+/**
+ * A picture over an extra's texture coordinates (RGBA rows, top row first): its geometry's
+ * first group is the face it is shown on; the rest of it is plain `color`.
+ */
+export interface ExtraLook {
+  width: number;
+  height: number;
+  day: Uint8ClampedArray;
+  /** The light coming through it with the light on, exactly as shown (no scene light on it). */
+  lit: Uint8ClampedArray;
+}
+
+/**
+ * How a named part of a GLB shows: a node's name as the model file gives it (a part made of
+ * several meshes is the node above them). Parts not named keep their file's look.
+ */
+export interface PartLook {
+  hidden?: boolean;
+  /** Its colour instead of the file's. */
+  colour?: string;
+  /** Moved out of its place (pulled apart), millimetres in the model file's frame (Z up). */
+  offset?: readonly [number, number, number];
+  /** The colour it gives off with the light on; without one it darkens with the room. */
+  glow?: string;
+}
+export type PartLooks = Readonly<Record<string, PartLook>>;
+
+/** The light inside a piece, in the model file's millimetres (Z up): what it shines on. */
+export interface ModelLamp {
+  /** Where it shines out (a panel's face centre), and which way. */
+  origin: readonly [number, number, number];
+  normal: readonly [number, number, number];
+  /** About how far it reaches (the panel's size). */
+  reachMm: number;
+  colour: string;
 }
 
 /** Called when a logo dragged on the model is let go (its slot's flat frame, mm). */
@@ -73,6 +114,10 @@ export function ModelViewer({
   onPick,
   onDrag,
   still = false,
+  parts,
+  lit = false,
+  lamp,
+  controls,
   className = '',
 }: {
   modelKey: string;
@@ -97,6 +142,13 @@ export function ModelViewer({
   onDrag?: ((pick: ModelPick, done: boolean) => void) | undefined;
   /** Never turns on its own (an editor, where things are placed on it). */
   still?: boolean;
+  /** Its named parts' looks (a GLB's nodes): shown, hidden, recoloured, pulled apart, glowing. */
+  parts?: PartLooks | undefined;
+  /** The light inside it is on: the room darkens and the glowing parts give off their light. */
+  lit?: boolean;
+  lamp?: ModelLamp | undefined;
+  /** Buttons for the view (a light switch): in a row under it, never over the model. */
+  controls?: ReactNode;
   className?: string;
 }) {
   const hydrated = useHydrated();
@@ -106,11 +158,11 @@ export function ModelViewer({
       Loading 3D view…
     </div>
   );
-  return (
+  const view = (
     <div
       role="img"
-      aria-label={`3D view of ${label}. Drag sideways to turn it, scroll or pinch to zoom.`}
-      className={`relative aspect-square w-full overflow-hidden bg-surface ${className}`}
+      aria-label={`3D view of ${label}${lit ? ', its light on' : ''}. Drag sideways to turn it, scroll or pinch to zoom.`}
+      className={`relative aspect-square w-full overflow-hidden transition-colors ${lit ? 'bg-night' : 'bg-surface'} ${className}`}
     >
       {hydrated ? (
         <SceneBoundary key={modelKey}>
@@ -129,12 +181,22 @@ export function ModelViewer({
               onMove={onMove}
               onPick={onPick}
               onDrag={onDrag}
+              parts={parts}
+              lit={lit}
+              lamp={lamp}
             />
           </Suspense>
         </SceneBoundary>
       ) : (
         placeholder
       )}
+    </div>
+  );
+  if (!controls) return view;
+  return (
+    <div className="grid grid-cols-1 gap-2">
+      {view}
+      <div className="flex flex-wrap justify-center gap-2">{controls}</div>
     </div>
   );
 }

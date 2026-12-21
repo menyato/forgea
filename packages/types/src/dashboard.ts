@@ -67,6 +67,15 @@ export interface StaffOrder {
     printFiles: { id: string; name: string }[];
     /** Its text and logos as ordered (the model with them downloads as one 3MF). */
     slots: import('./text-studio.js').SlotSummary[];
+    /** Its own light panel as ordered: its print project downloads (estimated grams and time). */
+    light:
+      | (import('./light.js').LightSummary & {
+          grams: string;
+          printHours: string;
+          /** The product's print it is printed instead of. */
+          replaces: string | null;
+        })
+      | null;
   }[];
   /** The labelled lines the customer saw (subtotal, rush fee, discounts, delivery…). */
   priceBreakdown: { label: string; amount: Money }[];

@@ -10,7 +10,8 @@ const KEEP_UNUSED_HOURS = 24;
  * Every six hours, deletes customers' own logos (`POST /logos/yours`) that no cart line and no
  * order line uses, a day after they were brought. Anyone may bring one, visitors included, and
  * each keeps its whole outline, so the unused ones must not pile up. Lines keep the logo's id
- * in their design and slot choices (JSON), which is where they are looked for.
+ * in their design and slot choices (JSON), which is where they are looked for, and light
+ * panels keep theirs in their logo choice.
  */
 @Injectable()
 export class UnusedLogosCleaner extends PeriodicCleaner {
@@ -32,6 +33,9 @@ export class UnusedLogosCleaner extends PeriodicCleaner {
             coalesce(c."design"::text, '') || coalesce(c."slotChoices"::text, ''),
             l."id"::text
           ) > 0
+        )
+        AND NOT EXISTS (
+          SELECT 1 FROM "light_panels" p WHERE p."logo"->>'logoId' = l."id"::text
         )
         AND NOT EXISTS (
           SELECT 1 FROM "order_items" o

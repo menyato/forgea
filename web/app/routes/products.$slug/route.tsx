@@ -32,6 +32,13 @@ import {
 } from '~/features/design-slots/slot-inputs';
 import { useSlotExtras } from '~/features/design-slots/use-slot-extras';
 import { depositRule } from '~/features/orders/deposit-rule';
+import { LightMaker } from '~/features/light-maker/light-maker';
+import { lampOf, lightParts } from '~/features/light-maker/light-parts';
+import {
+  type PanelInput,
+  useLightPanel,
+} from '~/features/light-maker/use-light-panel';
+import { LightSwitch, ViewToggle } from '~/features/model-viewer/light-switch';
 import { AddToCartForm, ProductHeading } from './product-parts';
 import { ProductMedia, viewSize } from './product-media';
 
@@ -74,9 +81,12 @@ export async function action({ request, params, context }: Route.ActionArgs) {
   const form = await request.formData();
   const design = jsonField(form, 'design');
   const measured = jsonField(form, 'measured');
+  const light = jsonField(form, 'light');
   const parsed = validateForm(ProductPriceDto, {
     options: jsonField(form, 'options') ?? [],
     slots: jsonField(form, 'slots') ?? [],
+    // The customer's own light panel as their browser made it (measured, not yet sent).
+    ...(light ? { light } : {}),
     ...(design ? { design } : {}),
     // What the browser built for the 3D preview: priced without building it again.
     ...(design && measured ? { measured } : {}),
@@ -200,6 +210,59 @@ function CatalogProduct({
     movable,
     problem: slotProblem,
   } = useSlotExtras(slotsOffer, slotChoices);
+  // Its light: on or off, its panel taken out to see its back, the customer's own panel.
+  const light = product.light;
+  const [lit, setLit] = useState(false);
+  const [out, setOut] = useState(false);
+  const [panelInput, setPanelInput] = useState<PanelInput | null>(null);
+  const ownPanel = useLightPanel(light, panelInput);
+  const lightJson = ownPanel.measure
+    ? JSON.stringify({
+        mode: ownPanel.measure.mode,
+        volumes: ownPanel.measure.volumes,
+        swaps: ownPanel.measure.swaps,
+      })
+    : '';
+  const parts = useMemo(
+    () =>
+      light ? lightParts(light, { own: !!ownPanel.extra, out }) : undefined,
+    [light, ownPanel.extra, out],
+  );
+  const lamp = useMemo(() => (light ? lampOf(light) : undefined), [light]);
+  const shownExtras = useMemo(
+    () => (ownPanel.extra ? [...extras, ownPanel.extra] : extras),
+    [extras, ownPanel.extra],
+  );
+  const { mapNow } = ownPanel;
+  const preparePanel = useMemo(() => {
+    if (!panelInput) return undefined;
+    return async (): Promise<
+      { fields: Record<string, string | Blob> } | { error: string }
+    > => {
+      if (panelInput.mode === 'FLAT')
+        return {
+          fields: {
+            lightLogo: JSON.stringify({
+              logoId: panelInput.logo.id,
+              roles: panelInput.roles,
+              place: panelInput.place,
+            }),
+          },
+        };
+      const map = await mapNow();
+      if (!map)
+        return {
+          error: 'Your panel is still being made: try again in a moment',
+        };
+      return {
+        fields: {
+          lightMode: panelInput.mode,
+          lightMap: new Blob([map as BlobPart], { type: 'application/gzip' }),
+        },
+      };
+    };
+  }, [panelInput, mapNow]);
+
   // A logo dragged on the model itself.
   const moveSlot = useCallback(
     (slotId: string, place: NonNullable<SlotChoice['place']>) =>
@@ -218,13 +281,17 @@ function CatalogProduct({
     const timer = setTimeout(
       () =>
         void requestPrice(
-          { options: optionsJson, slots: slotsJson },
+          {
+            options: optionsJson,
+            slots: slotsJson,
+            ...(lightJson ? { light: lightJson } : {}),
+          },
           { method: 'post' },
         ),
       250,
     );
     return () => clearTimeout(timer);
-  }, [requestPrice, optionsJson, slotsJson, complete]);
+  }, [requestPrice, optionsJson, slotsJson, lightJson, complete]);
 
   const quoted =
     pricing.data && 'unitPrice' in pricing.data ? pricing.data.unitPrice : null;
@@ -257,7 +324,9 @@ function CatalogProduct({
           <ProductMedia
             name={product.name}
             photos={product.imageKeys}
-            focus={optionsJson + slotsJson}
+            focus={
+              optionsJson + slotsJson + (ownPanel.extra ? 'own-panel' : '')
+            }
             model={
               modelKey
                 ? (className) => (
@@ -266,11 +335,27 @@ function CatalogProduct({
                       label={product.name}
                       color={color ?? undefined}
                       recolour={recolour}
-                      extras={extras}
+                      extras={shownExtras}
                       movable={movable}
                       onMove={moveSlot}
-                      // A logo to place: it must not turn away from whoever is placing it.
-                      still={movable.length > 0}
+                      // A logo or a picture to place: it must not turn away from whoever is
+                      // placing it.
+                      still={movable.length > 0 || panelInput !== null}
+                      parts={parts}
+                      lit={lit}
+                      lamp={lamp}
+                      controls={
+                        light && (
+                          <>
+                            <LightSwitch on={lit} onChange={setLit} />
+                            {light.panel && (
+                              <ViewToggle pressed={out} onChange={setOut}>
+                                Take the panel out
+                              </ViewToggle>
+                            )}
+                          </>
+                        )
+                      }
                       className={className}
                     />
                   )
@@ -320,6 +405,15 @@ function CatalogProduct({
         )}
         {slotProblem && <p className="text-sm text-danger">{slotProblem}</p>}
 
+        {light?.panel && (
+          <LightMaker
+            light={light}
+            working={ownPanel.working}
+            problem={ownPanel.problem}
+            onInput={setPanelInput}
+          />
+        )}
+
         <div aria-live="polite" className="grid gap-1">
           <p className="text-3xl font-bold">
             {missing.length > 0 && 'from '}
@@ -355,7 +449,8 @@ function CatalogProduct({
             options: optionsJson,
             slots: slotsJson,
           }}
-          sameAs={optionsJson + slotsJson}
+          sameAs={optionsJson + slotsJson + lightJson}
+          prepare={preparePanel}
           waiting={
             missing.length > 0
               ? `Choose ${missing.map((o) => o.name).join(' and ')}`

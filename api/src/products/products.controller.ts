@@ -144,6 +144,7 @@ export class ProductsController {
       dto.design,
       dto.measured,
       dto.slots,
+      dto.light,
     );
   }
 

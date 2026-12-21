@@ -32,6 +32,7 @@ import { buttonClass } from '~/components/ui/button';
 import { useCan } from '~/features/admin/access';
 import { AdminHeader, ViewOnly } from '~/features/admin/admin-ui';
 import { checked, saveNew, text } from '~/features/admin/staff.server';
+import { lightSettingOf } from './light-editor';
 import { jsonField, validateForm } from '~/lib/forms.server';
 import type { ApiClient } from '~/lib/api-client.server';
 import { allPages } from '~/lib/all-pages.server';
@@ -301,6 +302,8 @@ export async function action({ request, params, context }: Route.ActionArgs) {
       printFiles: jsonField(form, 'printFiles') ?? [],
       partColourGroupId: text(form, 'partColourGroupId'),
       slots: jsonField(form, 'slots') ?? [],
+      // Absent or null: it doesn't light up.
+      light: jsonField(form, 'light') ?? null,
       profitKind: text(form, 'profitKind'),
       profitValue: text(form, 'profitValue'),
       priceOverride: text(form, 'priceOverride'),
@@ -371,6 +374,8 @@ async function duplicate(api: ApiClient, id: string) {
         ? { partColourGroupId: p.partColourGroupId }
         : {}),
       slots: p.slots,
+      // Its light: what glows, its customers' panel and the reels that panel prints from.
+      light: lightSettingOf(p.light),
       // Everything that makes it what it is: its personalised text, and (shown only to whoever
       // manages pricing, so only theirs) its own profit, price and extra costs.
       ...(p.text ? { text: p.text } : {}),

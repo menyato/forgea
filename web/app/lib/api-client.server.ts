@@ -101,9 +101,14 @@ export class ApiClient {
     const result = this.get<T>(path);
     // Shared while in flight too: a burst of first visits makes one call, not one each.
     shared.set(path, { expires: now + SHARED_TTL_MS, result });
+    // A failed read is forgotten, never kept; a refused connection (the API restarting)
+    // must not end the web process as an unhandled rejection: callers get it themselves.
+    const forget = () => {
+      if (shared.get(path)?.result === result) shared.delete(path);
+    };
     void result.then((r) => {
-      if (!r.ok && shared.get(path)?.result === result) shared.delete(path);
-    });
+      if (!r.ok) forget();
+    }, forget);
     return result;
   }
 

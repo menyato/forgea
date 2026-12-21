@@ -279,4 +279,20 @@ describe('ApiClient', () => {
     expect((await visitor().shared('/site-theme')).ok).toBe(true);
     expect(api.calls).toHaveLength(2);
   });
+
+  it('survives the API being unreachable: the caller sees it, nothing else (no crash)', async () => {
+    let refused = true;
+    const fetchImpl = (async () => {
+      if (refused) throw new TypeError('fetch failed');
+      return json(200, { theme: null });
+    }) as typeof fetch;
+    const visitor = () => new ApiClient(browser({}), env, fetchImpl);
+    // Vitest fails the run on an unhandled rejection, which ended the web process.
+    await expect(visitor().shared('/showcase/published')).rejects.toThrow(
+      'fetch failed',
+    );
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    refused = false;
+    expect((await visitor().shared('/showcase/published')).ok).toBe(true);
+  });
 });

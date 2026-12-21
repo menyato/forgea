@@ -422,3 +422,20 @@ For the owner (outside the code):
    dashboard, then run `deploy/sync-config.sh`.
 3. Registration still says an address already has an account (above, "Known gap"); closing it
    touches the sign-up code flow and is left for its own change.
+
+## Customers' own light panels (2026-12-21)
+
+- **No picture reaches the server.** The customer's browser turns their picture into a layer map
+  (how many layers each cell of the panel prints) and sends only that, gzipped, to
+  `POST /light-panels` (public, rate limited, `UploadSlots` before the file, 1 MB). The map is
+  unpacked and checked in the `TextShaper` worker (never the API's main thread), with a cap on
+  its unpacked size: the panel's own cell count, every value within its limits, nothing
+  outside the panel, no colours in a white-only panel (`cleanMap`); anything else is refused.
+  A logo panel takes only a logo id and its place: the outline was read as for any customer logo.
+- **They don't pile up.** A panel no cart line or order line uses is deleted a day later
+  (`UnusedLightPanelsCleaner`), as customers' own logos are.
+- **Print files stay the team's.** Only `orders.view` downloads an ordered panel's 3MF; the cart
+  and the shop never see grams, hours or reels.
+- **The web process no longer stops when the API restarts.** A shared read (store settings,
+  theme) that failed to connect was an unhandled rejection that ended the storefront's Node
+  process; it is now forgotten like any failed read (`api-client.server.test.ts`).

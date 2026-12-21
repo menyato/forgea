@@ -17,6 +17,10 @@
     "./trace": {
       "types": "./dist/trace.d.ts",
       "default": "./dist/trace.js"
+    },
+    "./light": {
+      "types": "./dist/light-panel.d.ts",
+      "default": "./dist/light-panel.js"
     }
   },
   "files": [

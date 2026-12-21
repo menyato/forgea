@@ -8,6 +8,7 @@ import { CartController } from './cart.controller.js';
 import { CartRepository } from './cart.repository.js';
 import { CartService } from './cart.service.js';
 import { TextStudioModule } from '../text-studio/text-studio.module.js';
+import { LightPanelsModule } from '../light-panels/light-panels.module.js';
 import { OffersModule } from '../offers/offers.module.js';
 
 @Module({
@@ -16,6 +17,7 @@ import { OffersModule } from '../offers/offers.module.js';
     PricingModule,
     ProductsModule,
     TextStudioModule,
+    LightPanelsModule,
     OffersModule,
   ],
   controllers: [CartController],

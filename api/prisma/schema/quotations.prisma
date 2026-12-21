@@ -66,23 +66,23 @@ model Quotation {
 }
 
 model QuotationLine {
-  id              String    @id @default(uuid(7)) @db.Uuid
-  quotationId     String    @db.Uuid
-  quotation       Quotation @relation(fields: [quotationId], references: [id], onDelete: Cascade)
-  sortOrder       Int       @default(0)
+  id              String       @id @default(uuid(7)) @db.Uuid
+  quotationId     String       @db.Uuid
+  quotation       Quotation    @relation(fields: [quotationId], references: [id], onDelete: Cascade)
+  sortOrder       Int          @default(0)
   /// A catalog product, or null for a free-text line ("Design work, 3 hours").
-  productId       String?   @db.Uuid
-  product         Product?  @relation(fields: [productId], references: [id], onDelete: Restrict)
+  productId       String?      @db.Uuid
+  product         Product?     @relation(fields: [productId], references: [id], onDelete: Restrict)
   description     String
   quantity        Int
-  unitPrice       Decimal   @db.Decimal(12, 2)
-  discountPercent Decimal   @default(0) @db.Decimal(5, 2)
+  unitPrice       Decimal      @db.Decimal(12, 2)
+  discountPercent Decimal      @default(0) @db.Decimal(5, 2)
   /// Made to order: counts toward the deposit once confirmed.
-  isCustom        Boolean   @default(false)
+  isCustom        Boolean      @default(false)
   /// The printed size in cm (width × depth × height); all three or none (CHECK constraint).
-  sizeXcm         Decimal?  @db.Decimal(7, 1)
-  sizeYcm         Decimal?  @db.Decimal(7, 1)
-  sizeZcm         Decimal?  @db.Decimal(7, 1)
+  sizeXcm         Decimal?     @db.Decimal(7, 1)
+  sizeYcm         Decimal?     @db.Decimal(7, 1)
+  sizeZcm         Decimal?     @db.Decimal(7, 1)
   /// Made from a 3MF: the file and what one piece takes (PrintFile in @forgea/types), read by
   /// the API from the file itself. The order line gets it, for the stock and the print project.
   printFile       Json?

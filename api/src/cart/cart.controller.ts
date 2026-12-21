@@ -61,6 +61,7 @@ export class CartController {
         dto.measured,
         dto.slots,
         dto.freeOfferId,
+        dto.light,
       ),
     );
   }

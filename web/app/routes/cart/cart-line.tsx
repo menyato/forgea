@@ -5,6 +5,7 @@ import { Money } from '~/components/money';
 import { Button } from '~/components/ui/button';
 import { DesignLines } from '~/features/text-studio/design-lines';
 import { SlotLines } from '~/features/design-slots/slot-lines';
+import { LightLines } from '~/features/light-maker/light-lines';
 
 /** One line with inline quantity change and removal (no page navigation). */
 export function CartLineRow({ line }: { line: CartLine }) {
@@ -29,6 +30,7 @@ export function CartLineRow({ line }: { line: CartLine }) {
         )}
         {line.design && <DesignLines design={line.design} />}
         <SlotLines slots={line.slots} />
+        <LightLines light={line.light} />
         <p className="text-sm text-text-muted">
           {line.materialCode} ·{' '}
           {line.freeOfferId && Number(line.unitPrice) === 0 ? (

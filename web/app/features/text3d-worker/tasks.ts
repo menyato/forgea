@@ -10,6 +10,13 @@ import {
 } from '@forgea/text3d';
 import type { SlotChoice } from '@forgea/text3d/design';
 import type {
+  LightPanelShape,
+  PanelMake,
+  PanelMeasure,
+  PanelPlacement,
+  RoleColours,
+} from '@forgea/text3d/light';
+import type {
   ProductSlotsOffer,
   ProductTextOffer,
   TextDesignInput,
@@ -38,7 +45,15 @@ export type Task =
       choices: Record<string, SlotChoice>;
     }
   | { kind: 'design'; offer: ProductTextOffer; design: TextDesignInput }
-  | { kind: 'board'; offer: ProductTextOffer; design: TextDesignInput };
+  | { kind: 'board'; offer: ProductTextOffer; design: TextDesignInput }
+  | {
+      kind: 'light';
+      shape: LightPanelShape;
+      colours: RoleColours;
+      /** Where the panel sits on the product (model file's frame). */
+      placement: PanelPlacement;
+      make: PanelMake;
+    };
 
 export interface SlotsResult {
   problem: string | null;
@@ -70,11 +85,34 @@ export interface BoardThing {
   /** A trophy: where its centre may be. */
   room: Region[] | null;
 }
+/** A customer's light panel, made to show on the product and to price. */
+export interface LightResult {
+  problem: string | null;
+  /** Its face with the light off and on (RGBA, a pixel a cell, top row first). */
+  look: {
+    width: number;
+    height: number;
+    day: Uint8ClampedArray;
+    lit: Uint8ClampedArray;
+  };
+  /** On the product, in the model file's frame; the face's triangles first. */
+  mesh: {
+    positions: Float32Array;
+    uvs: Float32Array;
+    indices: Uint32Array;
+    faceTriangles: number;
+  };
+  measure: PanelMeasure;
+  /** A picture panel's layer map, gzipped, to send with the order (not while moving). */
+  map: Uint8Array | null;
+}
 export type Result<T extends Task> = T['kind'] extends 'slots'
   ? SlotsResult
   : T['kind'] extends 'design'
     ? DesignResult
-    : BoardResult;
+    : T['kind'] extends 'light'
+      ? LightResult
+      : BoardResult;
 
 const solid = (
   colour: string,
@@ -100,7 +138,8 @@ const fontIds = (d: TextDesignInput) => [
 
 export async function run(
   task: Task,
-): Promise<SlotsResult | DesignResult | BoardResult> {
+): Promise<SlotsResult | DesignResult | BoardResult | LightResult> {
+  if (task.kind === 'light') return lightPanel(task);
   if (task.kind === 'slots') {
     const { problem, built, movable } = await buildOfferSlots(
       task.offer,
@@ -155,8 +194,48 @@ export async function run(
   };
 }
 
+async function lightPanel(
+  task: Extract<Task, { kind: 'light' }>,
+): Promise<LightResult> {
+  const l = await import('@forgea/text3d/light');
+  const made = l.panelPreview(task.make, task.shape, task.colours);
+  const mesh = l.placedMesh(made.mesh, task.placement);
+  return {
+    problem: made.problem,
+    look: made.look,
+    mesh: {
+      positions: mesh.positions,
+      uvs: mesh.uvs ?? new Float32Array(0),
+      indices: mesh.indices,
+      faceTriangles: mesh.faceTriangles ?? 0,
+    },
+    measure: made.measure,
+    map: made.map ? await gzip(l.encodeMap(made.map)) : null,
+  };
+}
+
+/** Bytes gzipped (as the API reads a panel's map). */
+async function gzip(bytes: Uint8Array): Promise<Uint8Array> {
+  const stream = new Blob([bytes as BlobPart])
+    .stream()
+    .pipeThrough(new CompressionStream('gzip'));
+  return new Uint8Array(await new Response(stream).arrayBuffer());
+}
+
 /** Every solid's buffers, to move rather than copy across. */
-export const transfers = (r: SlotsResult | DesignResult | BoardResult) =>
-  'solids' in r
+export const transfers = (
+  r: SlotsResult | DesignResult | BoardResult | LightResult,
+): ArrayBufferLike[] => {
+  if ('look' in r)
+    return [
+      r.look.day.buffer,
+      r.look.lit.buffer,
+      r.mesh.positions.buffer,
+      r.mesh.uvs.buffer,
+      r.mesh.indices.buffer,
+      ...(r.map ? [r.map.buffer] : []),
+    ];
+  return 'solids' in r
     ? r.solids.flatMap((s) => [s.position.buffer, s.normal.buffer])
     : [];
+};

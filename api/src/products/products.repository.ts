@@ -276,6 +276,11 @@ export class ProductsRepository {
     });
   }
 
+  /** How many of these filaments are on the shelf. */
+  countStockItems(ids: readonly string[]): Promise<number> {
+    return this.prisma.stockItem.count({ where: { id: { in: [...ids] } } });
+  }
+
   create(
     dto: SaveProductDto,
     slicedFile: boolean,
@@ -296,6 +301,7 @@ export class ProductsRepository {
         colours: { create: dto.colours.map(colourRow) },
         extraCosts: { create: dto.extraCosts.map(extraCostRow) },
         components: { create: dto.components.map(componentRow) },
+        lightFilaments: { create: lightFilamentRows(dto) },
       },
       include: withConfiguration,
     });
@@ -396,6 +402,7 @@ export class ProductsRepository {
       await tx.productColour.deleteMany({ where: { productId: id } });
       await tx.productExtraCost.deleteMany({ where: { productId: id } });
       await tx.productComponent.deleteMany({ where: { productId: id } });
+      await tx.productLightFilament.deleteMany({ where: { productId: id } });
       // Sizes keep their ids (matched by name), so carts holding one still find it.
       const labels = dto.sizes.map((s) => s.label);
       await tx.productSize.deleteMany({
@@ -429,6 +436,7 @@ export class ProductsRepository {
           printFiles: { create: printFiles.map(printFileRow) },
           extraCosts: { create: dto.extraCosts.map(extraCostRow) },
           components: { create: dto.components.map(componentRow) },
+          lightFilaments: { create: lightFilamentRows(dto) },
         },
         include: withConfiguration,
       });
@@ -510,7 +518,30 @@ const fields = (dto: SaveProductDto) => ({
       : null,
   // As checked by DesignSlots.check (ProductsService).
   designSlots: dto.slots as unknown as Prisma.InputJsonValue,
+  // As checked by ProductsService.checkLight; its reels are rows (lightFilaments).
+  light: dto.light
+    ? ({
+        glow: dto.light.glow.map((g) => ({ part: g.part, colour: g.colour })),
+        panel: dto.light.panel
+          ? {
+              ...dto.light.panel,
+              placement: {
+                origin: dto.light.panel.placement.origin,
+                normal: dto.light.panel.placement.normal,
+                up: dto.light.panel.placement.up,
+              },
+              replaces: dto.light.panel.replaces ?? null,
+            }
+          : null,
+      } as unknown as Prisma.InputJsonObject)
+    : Prisma.DbNull,
 });
+
+const lightFilamentRows = (dto: SaveProductDto) =>
+  (dto.light?.filaments ?? []).map((f) => ({
+    role: f.role,
+    stockItemId: f.stockItemId,
+  }));
 
 const printFileRow = (f: ProductPrintFileView, sortOrder: number) => ({
   fileKey: f.fileKey,

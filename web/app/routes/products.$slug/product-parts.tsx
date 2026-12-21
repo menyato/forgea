@@ -63,15 +63,27 @@ export function AddToCartForm({
   sameAs,
   waiting,
   blocked,
+  prepare,
 }: {
   fields: Record<string, string | null | undefined>;
   sameAs: string;
   waiting: string | null;
   blocked: boolean;
+  /**
+   * Made just before it is sent (a light panel made from the customer's picture): more fields,
+   * files among them, or why it can't be added yet.
+   */
+  prepare?:
+    | (() => Promise<
+        { fields: Record<string, string | Blob> } | { error: string }
+      >)
+    | undefined;
 }) {
   const [quantity, setQuantity] = useState(1);
   const cart = useFetcher<{ ok?: boolean; error?: string }>();
   const [addedFor, setAddedFor] = useState<string | null>(null);
+  const [preparing, setPreparing] = useState(false);
+  const [notReady, setNotReady] = useState<string | null>(null);
   const added =
     cart.state === 'idle' && cart.data?.ok === true && addedFor === sameAs;
   return (
@@ -80,7 +92,27 @@ export function AddToCartForm({
         method="post"
         action="/cart"
         className="flex flex-wrap items-end gap-3"
-        onSubmit={() => setAddedFor(sameAs)}
+        onSubmit={(e) => {
+          setAddedFor(sameAs);
+          setNotReady(null);
+          if (!prepare) return;
+          e.preventDefault();
+          const form = new FormData(e.currentTarget);
+          setPreparing(true);
+          void prepare()
+            .then((r) => {
+              if ('error' in r) return setNotReady(r.error);
+              for (const [name, value] of Object.entries(r.fields))
+                if (value instanceof Blob) form.set(name, value, `${name}.gz`);
+                else form.set(name, value);
+              void cart.submit(form, {
+                method: 'post',
+                action: '/cart',
+                encType: 'multipart/form-data',
+              });
+            })
+            .finally(() => setPreparing(false));
+        }}
       >
         <input type="hidden" name="intent" value="add" />
         {Object.entries(fields).map(
@@ -93,11 +125,11 @@ export function AddToCartForm({
         <AddToCartButton
           waiting={waiting}
           disabled={blocked}
-          busy={cart.state !== 'idle'}
+          busy={preparing || cart.state !== 'idle'}
           added={added}
         />
       </cart.Form>
-      <CartAnswer error={cart.data?.error} added={added} />
+      <CartAnswer error={notReady ?? cart.data?.error} added={added} />
     </>
   );
 }

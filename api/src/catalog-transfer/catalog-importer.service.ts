@@ -502,6 +502,19 @@ function keptFrom(p: AdminProduct | null) {
     priceLinesOff: p.priceLinesOff,
     printFiles: p.printFiles.map((f) => ({ key: f.fileKey, name: f.name })),
     slots: p.slots,
+    // Its light (what glows, its customers' panel, the reels it prints from) stays as set here.
+    ...(p.light
+      ? {
+          light: {
+            glow: p.light.glow,
+            panel: p.light.panel,
+            filaments: p.light.filaments.map((f) => ({
+              role: f.role,
+              stockItemId: f.stockItemId,
+            })),
+          },
+        }
+      : {}),
   };
 }
 

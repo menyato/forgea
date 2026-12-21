@@ -17,6 +17,7 @@ import type {
   TextDesign,
   TextSettings,
 } from '@forgea/text3d';
+import type { PanelMeasure } from '@forgea/text3d/light';
 import type { TextJob, TextResult } from './text-worker.js';
 
 /** A design is a few letters: far less than this, unless something is wrong (or hostile). */
@@ -42,6 +43,13 @@ export type Measured =
       size: { x: number; y: number; z: number };
     };
 
+type DistributiveOmit<T, K extends PropertyKey> = T extends unknown
+  ? Omit<T, K>
+  : never;
+
+/** A print project's panel is large: it may take this long to make. */
+const PROJECT_TIME_LIMIT_MS = 90_000;
+
 /** A job as asked for: its fonts are sent to whichever worker takes it, if it lacks them. */
 type Job =
   | { task: 'warm' }
@@ -60,7 +68,11 @@ type Job =
       slots: DesignSlot[];
       choices: Record<string, SlotChoice>;
       logos: [string, LogoShape][];
-    };
+    }
+  | DistributiveOmit<
+      Extract<TextJob, { task: 'light-map' | 'light-logo' | 'light-project' }>,
+      'id'
+    >;
 
 /** A product's slots as chosen: each one's colour and volume, or why they can't be made. */
 export type MeasuredSlots =
@@ -219,6 +231,35 @@ export class TextShaper implements OnApplicationBootstrap, OnModuleDestroy {
     return result;
   }
 
+  /**
+   * A customer's light panel, checked in a worker: a picture's layer map (gzipped) unpacked
+   * within its size, made safe to print and measured, with the cleaned map to keep; or a
+   * logo's inlays measured. Or why it can't be made.
+   */
+  async light(
+    job: DistributiveOmit<
+      Extract<TextJob, { task: 'light-map' | 'light-logo' }>,
+      'id'
+    >,
+  ): Promise<{ problem: string } | { measure: PanelMeasure; gz?: Uint8Array }> {
+    const r = await this.send(job);
+    if (!r.ok) throw new ServiceUnavailableException(r.message);
+    if ('problem' in r) return { problem: r.problem };
+    if (!('light' in r)) throw new Error('Unexpected answer');
+    return { measure: r.light, ...(r.gz ? { gz: r.gz } : {}) };
+  }
+
+  /** A light panel's print project (3MF), or why it can't be made. */
+  async lightProject(
+    job: DistributiveOmit<Extract<TextJob, { task: 'light-project' }>, 'id'>,
+  ): Promise<{ problem: string } | { project: Uint8Array }> {
+    const r = await this.send(job);
+    if (!r.ok) throw new ServiceUnavailableException(r.message);
+    if ('problem' in r) return { problem: r.problem };
+    if (!('project' in r)) throw new Error('Unexpected answer');
+    return { project: r.project };
+  }
+
   /** The print files, one STL per colour, or why the design can't be made. */
   async stl(
     fonts: readonly FontRef[],
@@ -259,10 +300,15 @@ export class TextShaper implements OnApplicationBootstrap, OnModuleDestroy {
     done: (r: TextResult) => void,
   ): Promise<void> {
     const id = this.next++;
-    const timer = setTimeout(() => {
-      this.stop(slot, 'This took too long to make');
-      this.dispatch();
-    }, this.timeLimitMs);
+    const timer = setTimeout(
+      () => {
+        this.stop(slot, 'This took too long to make');
+        this.dispatch();
+      },
+      job.task === 'light-project'
+        ? Math.max(this.timeLimitMs, PROJECT_TIME_LIMIT_MS)
+        : this.timeLimitMs,
+    );
     slot.busy = { id, done, timer };
     try {
       const worker = this.workerFor(slot);
@@ -284,6 +330,12 @@ export class TextShaper implements OnApplicationBootstrap, OnModuleDestroy {
         message = { id, task: 'scripts', bytes: job.bytes };
       } else if (job.task === 'logo') {
         message = { id, task: 'logo', svg: job.svg };
+      } else if (
+        job.task === 'light-map' ||
+        job.task === 'light-logo' ||
+        job.task === 'light-project'
+      ) {
+        message = { ...job, id };
       } else {
         message = { id, task: 'warm' };
       }

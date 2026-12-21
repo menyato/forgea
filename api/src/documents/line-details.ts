@@ -1,4 +1,6 @@
+import { LIGHT_MODE_LABELS } from '@forgea/text3d/light';
 import type { ChosenOption, OrderedPart, PrintLine } from '@forgea/types';
+import { orderedLightOf } from '../light-panels/product-light.js';
 import type { OrderedSlot } from '../text-studio/design-slots.js';
 import type { Measurement } from '../text-studio/text-studio.service.js';
 
@@ -10,6 +12,7 @@ interface Item {
   options: unknown;
   design: unknown;
   slots: unknown;
+  light?: unknown;
   includes: unknown;
 }
 
@@ -36,6 +39,12 @@ export function printLine(i: Item): PrintLine {
       s.kind === 'TEXT'
         ? `${s.label}: “${s.text}” in ${s.colour}`
         : `${s.label}: ${s.logo ?? 'logo'} in ${s.colour}`,
+    );
+  // Its own light panel: how it is made, in which filaments.
+  const light = orderedLightOf(i.light);
+  if (light)
+    details.push(
+      `Your own panel: ${LIGHT_MODE_LABELS[light.mode]} (${light.filaments.map((f) => f.name).join(', ')})`,
     );
   return {
     name: i.name,

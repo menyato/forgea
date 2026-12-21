@@ -58,7 +58,8 @@ again (that is safe).
 
 An update from an older file, or one made without the sliced print files (_With the sliced print
 files_ on the export page: large), keeps what it doesn't carry: a product's prints, components,
-extra costs, print files, text and logo places and the filaments its colours come from.
+extra costs, print files, text and logo places, the filaments its colours come from and its light
+(what glows, customers' own panels and the reels they print from: set on the Light tab, never in the file).
 
 Parts come without their count. Material **stock** is this installation's own: new materials start at 0 g, existing ones keep
 theirs.

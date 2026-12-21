@@ -27,6 +27,7 @@ import { Money } from '~/components/money';
 import { Button, buttonClass } from '~/components/ui/button';
 import { DesignLines } from '~/features/text-studio/design-lines';
 import { SlotLines } from '~/features/design-slots/slot-lines';
+import { LightLines } from '~/features/light-maker/light-lines';
 import { Field, TextAreaField } from '~/components/ui/field';
 import { useCan } from '~/features/admin/access';
 import { AdminHeader, Panel, SaveStatus } from '~/features/admin/admin-ui';
@@ -464,6 +465,30 @@ export default function OrderPage({ loaderData }: Route.ComponentProps) {
                           )}
                         >
                           Download ready to print (3MF)
+                        </a>
+                      </span>
+                    )}
+                    {i.light && (
+                      <span className="mt-1 grid gap-2">
+                        <LightLines light={i.light} />
+                        <span className="text-sm text-text-muted">
+                          About {i.light.grams} g and {i.light.printHours} h to
+                          print (estimated); it prints instead of
+                          {i.light.replaces
+                            ? ` "${i.light.replaces}"`
+                            : ' the product’s own panel'}
+                          .
+                        </span>
+                        <a
+                          href={`/admin/orders/${o.id}/light-panel/${i.id}`}
+                          download
+                          title="This customer's own panel: one body per filament, face down, with its slicer settings. Open it in Bambu Studio, slice, print"
+                          className={buttonClass(
+                            'primary',
+                            'justify-self-start px-3 py-1 text-sm',
+                          )}
+                        >
+                          Download their panel (3MF)
                         </a>
                       </span>
                     )}

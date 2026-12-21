@@ -100,31 +100,36 @@ model Order {
 }
 
 model OrderItem {
-  id        String   @id @default(uuid(7)) @db.Uuid
-  orderId   String   @db.Uuid
-  order     Order    @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  id           String      @id @default(uuid(7)) @db.Uuid
+  orderId      String      @db.Uuid
+  order        Order       @relation(fields: [orderId], references: [id], onDelete: Cascade)
   /// Null for custom/quote items that aren't catalog products.
-  productId String?  @db.Uuid
-  product   Product? @relation(fields: [productId], references: [id], onDelete: Restrict)
+  productId    String?     @db.Uuid
+  product      Product?    @relation(fields: [productId], references: [id], onDelete: Restrict)
   /// Name at time of purchase, so renaming a product doesn't rewrite old orders.
-  name      String
-  quantity  Int
-  unitPrice Decimal  @db.Decimal(12, 2)
-  lineTotal Decimal  @db.Decimal(12, 2)
+  name         String
+  quantity     Int
+  unitPrice    Decimal     @db.Decimal(12, 2)
+  lineTotal    Decimal     @db.Decimal(12, 2)
   /// Custom/quote-based items require the 50% deposit.
-  isCustom  Boolean  @default(false)
+  isCustom     Boolean     @default(false)
   /// The options as chosen, by name: [{ group: "Colour", value: "Copper" }]. A snapshot, so
   /// renaming or removing an option later never rewrites old orders.
-  options   Json     @default("[]")
+  options      Json        @default("[]")
   /// A personalised piece: the design as ordered, with the fonts, colours, grams and hours it
   /// was priced at (a snapshot, so the studio prints exactly what was bought).
   /// The product's text and logo slots as ordered: each one's text, font, logo, colour and
   /// grams (an order prints what was chosen, even after the product changes).
-  slots     Json?
-  design    Json?
+  slots        Json?
+  design       Json?
   /// Made from a 3MF (a quotation line, a custom request): the file and what one unit of this
   /// line takes, per colour (PrintFile in @forgea/types). A snapshot from when it was ordered.
-  printFile Json?
+  printFile    Json?
+  /// Its own light panel, kept for good, and what it was ordered as (OrderedLight in
+  /// @forgea/types: its colours with their reels, grams and time).
+  lightPanelId String?     @db.Uuid
+  lightPanel   LightPanel? @relation(fields: [lightPanelId], references: [id], onDelete: Restrict)
+  light        Json?
 
   /// The bought parts and other products one unit is made of, as ordered (OrderedPart[]): what
   /// stock gives and the invoice lists.
@@ -145,6 +150,7 @@ model OrderItem {
   @@index([orderId])
   @@index([productId])
   @@index([freeOfferId])
+  @@index([lightPanelId])
   @@map("order_items")
 }
 

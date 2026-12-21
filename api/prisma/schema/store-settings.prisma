@@ -10,41 +10,41 @@ model StoreSettings {
 
   // Custom requests (owner decisions 2026-10-27; see docs/CUSTOM_REQUESTS.md).
   /// A quote the customer hasn't answered within this many days expires.
-  quoteValidityDays       Int      @default(7)
+  quoteValidityDays          Int      @default(7)
   /// Whether the deposit is refunded when the customer cancels before printing starts.
-  depositRefundable       Boolean  @default(true)
+  depositRefundable          Boolean  @default(true)
   /// Largest file a customer may attach to a request, in MB (at most 100, the upload ceiling).
-  customUploadMaxMb       Int      @default(50)
+  customUploadMaxMb          Int      @default(50)
   /// Instant estimates for an attached 3D model: how solid the print is assumed to be…
-  estimateSolidityPercent Int      @default(40)
+  estimateSolidityPercent    Int      @default(40)
   /// …and how wide the shown range is around the computed price (±%).
-  estimateSpreadPercent   Int      @default(20)
+  estimateSpreadPercent      Int      @default(20)
   /// A customer's sliced 3MF (the slicer's own grams and time) is quoted at once at its exact
   /// price, so they can order straight away; off: the studio quotes every request.
-  autoQuoteSlicedFiles    Boolean  @default(true)
+  autoQuoteSlicedFiles       Boolean  @default(true)
   /// A client who sends their own filament for a colour is asked for what the print uses plus
   /// a restart's margin: this percentage of it, and at least the grams below (`filamentToSend`
   /// in @forgea/types, rounded up to 5 g).
-  clientFilamentExtraPercent Int    @default(25)
-  clientFilamentExtraGrams   Int    @default(10)
+  clientFilamentExtraPercent Int      @default(25)
+  clientFilamentExtraGrams   Int      @default(10)
   // Orders.
   /// Orders follow their print runs: in production when the first starts printing, ready when
   /// all of it is printed (the customer hears of it, as when the team marks it).
-  ordersFollowPrints      Boolean  @default(true)
+  ordersFollowPrints         Boolean  @default(true)
   /// Whether the delivery company keeps the delivery fee, unless an order says otherwise.
-  courierKeepsFee         Boolean  @default(false)
+  courierKeepsFee            Boolean  @default(false)
   // The quotation email in the owner's words; empty means the standard wording
   // (QUOTATION_EMAIL_DEFAULTS in @forgea/types). {name}, {number}, {total} and {validUntil} are
   // filled in; the lines, sizes and totals always follow the introduction.
-  quotationEmailSubject   String?
-  quotationEmailIntro     String?
-  quotationEmailClosing   String?
+  quotationEmailSubject      String?
+  quotationEmailIntro        String?
+  quotationEmailClosing      String?
   /// Where the studio delivers: checkout and quotations offer only these (Lebanon's 26
   /// districts to start with; the owner edits the list on the Settings page).
-  deliveryAreas           String[] @default([])
-  updatedAt               DateTime @updatedAt @db.Timestamptz(3)
-  updatedByUserId         String?  @db.Uuid
-  updatedBy               User?    @relation(fields: [updatedByUserId], references: [id], onDelete: Restrict)
+  deliveryAreas              String[] @default([])
+  updatedAt                  DateTime @updatedAt @db.Timestamptz(3)
+  updatedByUserId            String?  @db.Uuid
+  updatedBy                  User?    @relation(fields: [updatedByUserId], references: [id], onDelete: Restrict)
 
   @@map("store_settings")
 }

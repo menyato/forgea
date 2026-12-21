@@ -8,7 +8,18 @@ import { withConfiguration } from '../products/product-configurator.js';
 const withItems = {
   items: {
     orderBy: { createdAt: 'asc' },
-    include: { product: { include: withConfiguration } },
+    include: {
+      product: { include: withConfiguration },
+      lightPanel: {
+        select: {
+          id: true,
+          productId: true,
+          mode: true,
+          logo: true,
+          measure: true,
+        },
+      },
+    },
   },
 } as const satisfies Prisma.CartInclude;
 
@@ -25,6 +36,8 @@ export interface LineKey {
   slots?: object | null;
   /** Claimed free under this offer: always one piece. */
   freeOfferId?: string | null;
+  /** Its own light panel. */
+  lightPanelId?: string | null;
 }
 
 @Injectable()
@@ -143,6 +156,7 @@ export class CartRepository {
             design: item.design as object | null,
             slots: item.slotChoices as object | null,
             freeOfferId: item.freeOfferId,
+            lightPanelId: item.lightPanelId,
           },
           item.quantity,
         );
@@ -185,6 +199,7 @@ async function addTo(
         ? { slotChoices: line.slots as Prisma.InputJsonValue }
         : {}),
       ...(line.freeOfferId ? { freeOfferId: line.freeOfferId } : {}),
+      ...(line.lightPanelId ? { lightPanelId: line.lightPanelId } : {}),
       quantity: total,
     },
     update: { quantity: total },

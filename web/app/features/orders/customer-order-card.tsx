@@ -4,6 +4,7 @@ import { Money } from '~/components/money';
 import { Button } from '~/components/ui/button';
 import { DesignLines } from '~/features/text-studio/design-lines';
 import { SlotLines } from '~/features/design-slots/slot-lines';
+import { LightLines } from '~/features/light-maker/light-lines';
 import { OrderTimeline } from './order-timeline';
 import { STUDIO_TIME_ZONE } from '~/lib/studio-time';
 
@@ -47,6 +48,7 @@ export function CustomerOrderCard({ order }: { order: CustomerOrder }) {
                 {item.quantity} × {item.name}
                 {item.design && <DesignLines design={item.design} />}
                 <SlotLines slots={item.slots} />
+                <LightLines light={item.light} />
                 {item.options.length > 0 && (
                   <span className="block text-text-muted">
                     {item.options

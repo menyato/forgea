@@ -4,6 +4,7 @@ import type { PriceBreakdown } from './dashboard.js';
 import type { ShownColour } from './parts.js';
 import type { Money, ProductListItem } from './lists.js';
 import type { DesignSlot } from '@forgea/text3d/design';
+import type { ProductLightView } from './light.js';
 import type {
   ProductSlotsOffer,
   ProductTextOffer,
@@ -123,6 +124,8 @@ export interface ProductDetail extends ProductListItem {
   text: ProductTextOffer | null;
   /** Text and logos on its model; null when it has none. */
   slots: ProductSlotsOffer | null;
+  /** It lights up: what glows, and the customer's own panel when it takes one. */
+  light: ProductLightView | null;
 }
 
 /** How a product offers one option group (dashboard). */
@@ -183,6 +186,8 @@ export interface AdminProduct {
   price: Money;
   /** Text and logos added to its model, and which ones customers may change. */
   slots: DesignSlot[];
+  /** It lights up (null: it doesn't). */
+  light: ProductLightView | null;
 }
 
 /** What one filament colour takes for one piece of a multi-colour product. */

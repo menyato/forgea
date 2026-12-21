@@ -13,7 +13,7 @@ import {
 } from '@forgea/types';
 
 /** What the catalog says about a product, today. */
-interface CatalogProduct {
+export interface CatalogProduct {
   id: string;
   name: string;
   category: string | null;
@@ -203,6 +203,115 @@ function withComponents(
     materialId: main.e.materialId,
     colour: colours[0]!.colour,
     ...(colours.length > 1 ? { colours } : {}),
+  };
+}
+
+/** A line's own light panel as an estimate reads it: its reels loaded (OrderedLight). */
+export interface LinePanel {
+  panelId: string;
+  grams: string;
+  printHours: string;
+  /** The product's print part it prints instead of. */
+  replaces: string | null;
+  filaments: {
+    colour: string;
+    hex: string;
+    grams: string;
+    filament: Filament | null;
+  }[];
+}
+
+/**
+ * A product made with a line's own light panel: the panel is a print of its own (its grams
+ * by reel, its time, its cost: filament and machine only, its purges already in its grams),
+ * printed instead of the product's part it replaces. Returns the product as that line makes
+ * it (`id`: its own key) and the panel, both for the catalog.
+ */
+export function withLightPanel(
+  product: CatalogProduct,
+  panel: LinePanel,
+  calculator: UnitCostCalculator,
+  pricePerGram: ReadonlyMap<string, string>,
+): { product: CatalogProduct; panel: CatalogProduct } {
+  const materialId =
+    panel.filaments.find((f) => f.filament)?.filament?.materialId ??
+    product.materialId;
+  const panelProduct: CatalogProduct = {
+    id: `light:${panel.panelId}`,
+    name: 'Light panel',
+    category: product.category,
+    grams: panel.grams,
+    printHours: panel.printHours,
+    materialId,
+    slicedFile: true,
+    extraCost: '0',
+    components: [],
+    printParts: [],
+    priceLinesOff: ['packaging', 'labor'],
+    colours: panel.filaments.map((f) => ({
+      colour: f.filament?.colour ?? f.colour,
+      grams: f.grams,
+      part: null,
+      hex: f.hex,
+      filament: f.filament,
+    })),
+    partColourGroup: null,
+    sizes: [],
+  };
+  const base = pricePerGram.get(materialId);
+  const panelCost = base
+    ? Number(
+        calculator.price({
+          grams: panel.grams,
+          printHours: panel.printHours,
+          pricePerGram: averagePricePerGram(
+            base,
+            panel.filaments.map((f) => ({
+              grams: f.grams,
+              pricePerGram: f.filament?.pricePerGram ?? null,
+            })),
+          ),
+          wasteIncluded: true,
+          off: ['packaging', 'labor'],
+        }).subtotal,
+      )
+    : 0;
+  const replaced = panel.replaces
+    ? product.printParts?.find((p) => p.name === panel.replaces)
+    : undefined;
+  const less = (whole: string, part: string | undefined) =>
+    Math.max(0, Number(whole) - Number(part ?? 0)).toString();
+  const share = (whole: string, part: string | undefined) =>
+    Number(whole) > 0 ? Math.max(0, 1 - Number(part ?? 0) / Number(whole)) : 1;
+  const gramsLeft = share(product.grams, replaced?.grams);
+  const hoursLeft = share(product.printHours, replaced?.printHours);
+  return {
+    panel: panelProduct,
+    product: {
+      ...product,
+      id: `${product.id}:light:${panel.panelId}`, // the estimator's litKey
+      grams: less(product.grams, replaced?.grams),
+      printHours: less(product.printHours, replaced?.printHours),
+      printParts: (product.printParts ?? []).filter((p) => p !== replaced),
+      // The replaced part's grams come off its colours (by the file's colour).
+      colours: product.colours.flatMap((c) => {
+        const off = (replaced?.colours ?? [])
+          .filter((x) => x.hex.toLowerCase() === c.hex?.toLowerCase())
+          .reduce((n, x) => n + Number(x.grams), 0);
+        const grams = Number(c.grams) - off;
+        return grams > 0.005 ? [{ ...c, grams: grams.toString() }] : [];
+      }),
+      sizes: product.sizes.map((s) => ({
+        ...s,
+        grams: (Number(s.grams) * gramsLeft).toString(),
+        printHours: (Number(s.printHours) * hoursLeft).toString(),
+      })),
+      components: [
+        ...(product.components ?? []),
+        { productId: panelProduct.id, quantity: '1' },
+      ],
+      extraCost: (Number(product.extraCost) + panelCost).toFixed(2),
+    },
   };
 }
 

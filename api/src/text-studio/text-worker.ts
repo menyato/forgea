@@ -2,6 +2,17 @@
 // solids, off the API's main thread. Long-lived, one job at a time; TextShaper ends it when a
 // job takes too long, which also frees its memory. Fonts arrive once each and stay loaded.
 import { parentPort } from 'node:worker_threads';
+import { gunzipSync, gzipSync } from 'node:zlib';
+import type {
+  FlatPlace,
+  LightMode,
+  LightPanelShape,
+  LightRole,
+  PanelMeasure,
+} from '@forgea/text3d/light';
+import { panelPrintSetup } from '../light-panels/panel-print-setup.js';
+import { filamentPreset } from './bambu-filaments.js';
+import { printProject } from './print-project.js';
 import type { MeasuredSlot } from './text-shaper.js';
 import type {
   DesignSlot,
@@ -38,7 +49,36 @@ export type TextJob =
       slots: DesignSlot[];
       choices: Record<string, SlotChoice>;
       logos: [string, LogoShape][];
-    };
+    }
+  /** A customer's light panel: a picture's layer map checked, cleaned and measured. */
+  | {
+      id: number;
+      task: 'light-map';
+      shape: LightPanelShape;
+      mode: 'WHITE' | 'BLENDED';
+      gz: Uint8Array;
+    }
+  /** A logo inlaid in flat colours, measured. */
+  | {
+      id: number;
+      task: 'light-logo';
+      shape: LightPanelShape;
+      logo: LogoShape;
+      roles: LightRole[];
+      place: FlatPlace;
+    }
+  /** A light panel's print project (3MF), ready for the slicer. */
+  | ({
+      id: number;
+      task: 'light-project';
+      title: string;
+      shape: LightPanelShape;
+      /** The reel each role prints from: its name and look. */
+      filaments: { role: LightRole; name: string; hex: string }[];
+    } & (
+      | { mode: 'WHITE' | 'BLENDED'; gz: Uint8Array }
+      | { mode: 'FLAT'; logo: LogoShape; roles: LightRole[]; place: FlatPlace }
+    ));
 
 export type TextResult =
   | { id: number; ok: false; message: string }
@@ -62,6 +102,8 @@ export type TextResult =
       slots: MeasuredSlot[];
       files?: { slotId: string; colour: string; bytes: Uint8Array }[];
     }
+  | { id: number; ok: true; light: PanelMeasure; gz?: Uint8Array }
+  | { id: number; ok: true; project: Uint8Array }
   | {
       id: number;
       ok: true;
@@ -71,6 +113,47 @@ export type TextResult =
     };
 
 const text3d = import('@forgea/text3d');
+const lights = import('@forgea/text3d/light');
+
+/** A map's bytes for this panel: anything that unpacks larger is refused, not unpacked. */
+const mapBytes = (cells: number) => 8 + 2 * cells;
+
+/** A picture's layer map as sent: unpacked within its size, read, made safe to print. */
+async function cleanedMap(
+  gz: Uint8Array,
+  shape: LightPanelShape,
+  mode: 'WHITE' | 'BLENDED',
+) {
+  const l = await lights;
+  const grid = l.lightGrid(shape);
+  let raw: Uint8Array;
+  try {
+    raw = gunzipSync(gz, { maxOutputLength: mapBytes(grid.cols * grid.rows) });
+  } catch {
+    return 'This panel can\u2019t be read; make it again';
+  }
+  const map = l.decodeMap(raw);
+  if (typeof map === 'string') return map;
+  return (
+    l.cleanMap(map, shape, mode) ??
+    'This panel was made for another light box; make it again'
+  );
+}
+
+/** A light panel's parts, face down, each with its reel. */
+async function panelParts(job: Extract<TextJob, { task: 'light-project' }>) {
+  const l = await lights;
+  if (job.mode === 'FLAT') {
+    const t = await text3d;
+    const regions = l.flatRegions(job.logo, job.roles, job.place, job.shape);
+    return t.flatPrintParts(regions, job.shape);
+  }
+  const map = await cleanedMap(job.gz, job.shape, job.mode);
+  if (typeof map === 'string') return map;
+  return l
+    .mapPrintParts(map, job.mode, job.shape)
+    .map((p) => ({ role: p.role, stl: l.meshStl(p.mesh, p.role) }));
+}
 let fonts: Promise<import('@forgea/text3d').FontSet> | undefined;
 
 const run = async (job: TextJob): Promise<TextResult> => {
@@ -82,6 +165,49 @@ const run = async (job: TextJob): Promise<TextResult> => {
   }
   if (job.task === 'scripts') {
     return { id: job.id, ok: true, scripts: await t.fontScripts(job.bytes) };
+  }
+  if (job.task === 'light-map') {
+    const map = await cleanedMap(job.gz, job.shape, job.mode);
+    if (typeof map === 'string') return { id: job.id, ok: true, problem: map };
+    const l = await lights;
+    return {
+      id: job.id,
+      ok: true,
+      light: l.mapMeasure(map, job.mode),
+      gz: gzipSync(l.encodeMap(map)),
+    };
+  }
+  if (job.task === 'light-logo') {
+    const l = await lights;
+    const regions = l.flatRegions(job.logo, job.roles, job.place, job.shape);
+    return l.hasInlays(regions)
+      ? { id: job.id, ok: true, light: l.flatMeasure(regions, job.shape) }
+      : { id: job.id, ok: true, problem: l.FLAT_TOO_SMALL };
+  }
+  if (job.task === 'light-project') {
+    const parts = await panelParts(job);
+    if (typeof parts === 'string')
+      return { id: job.id, ok: true, problem: parts };
+    const reel = new Map(job.filaments.map((f) => [f.role, f]));
+    const used = parts.filter((p) => reel.has(p.role));
+    const project = printProject(
+      job.title,
+      used.map((p) => {
+        const f = reel.get(p.role)!;
+        return {
+          label: f.name,
+          hex: f.hex,
+          stl: p.stl,
+          preset: filamentPreset(f.name),
+        };
+      }),
+      panelPrintSetup(
+        job.mode as LightMode,
+        used.map((p) => p.role),
+        job.title,
+      ),
+    );
+    return { id: job.id, ok: true, project };
   }
   if (job.task === 'logo') {
     const shape = t.logoFromSvg(job.svg);

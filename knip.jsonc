@@ -20,6 +20,11 @@
       // prisma-client: the generator's `provider` name in schema.prisma, not a package.
       "ignoreDependencies": ["@prisma/client", "prisma-client"]
     },
+    "packages/text3d": {
+      // Its entries (package.json "exports"): knip maps their dist/ files to the package root
+      // (tsconfig.json's rootDir), not to src/, so it can't see the apps importing them.
+      "entry": ["src/index.ts", "src/design.ts", "src/trace.ts", "src/light-panel.ts"]
+    },
     "packages/brand": {
       // Run by the build script as dist/cli/write-css.js.
       "entry": ["src/cli/write-css.ts"]

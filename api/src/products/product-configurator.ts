@@ -8,6 +8,7 @@ import {
   type ProfitRule,
   type UnitCostCalculator,
 } from '@forgea/pricing';
+import { LIGHT_FILAMENTS } from '../light-panels/product-light.js';
 import {
   type ChosenOption,
   type OptionSelection,
@@ -66,6 +67,8 @@ export const withComponents = {
 
 /** Everything needed to show, configure and price a product. */
 export const withConfiguration = {
+  // A product that lights up: the reels its customers' panels print from.
+  lightFilaments: LIGHT_FILAMENTS,
   material: {
     select: {
       code: true,
@@ -159,8 +162,29 @@ export interface Configuration {
     pricePerGram?: string;
     wasteIncluded?: boolean;
   };
-  /** What its text and logo slots add, as chosen. */
+  /** What its text and logo slots and its own light panel add, as chosen (may be negative). */
   extra?: { grams: string; printHours: string };
+}
+
+/** Grams and hours a choice adds to the product's own print (a slot, a panel). */
+export type PrintExtra = { grams: string; printHours: string };
+
+/** The configuration with what its slots, panel… add to its print, summed. */
+export function withExtra(
+  configuration: Configuration,
+  ...extras: readonly (PrintExtra | null | undefined)[]
+): Configuration {
+  const given = extras.filter((e): e is PrintExtra => !!e);
+  if (given.length === 0) return configuration;
+  return {
+    ...configuration,
+    extra: given.reduce((sum, e) => ({
+      grams: new Prisma.Decimal(sum.grams).plus(e.grams).toString(),
+      printHours: new Prisma.Decimal(sum.printHours)
+        .plus(e.printHours)
+        .toString(),
+    })),
+  };
 }
 
 /**

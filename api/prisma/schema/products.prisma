@@ -16,7 +16,7 @@ model Product {
 
   /// The prints one piece is made in (ProductPart[]: name, grams, hours, grams per file colour),
   /// read from its files or typed; empty = one print. An array (CHECK).
-  printParts   Json     @default("[]")
+  printParts Json @default("[]")
 
   // Base pricing inputs fed to @forgea/pricing.
   grams      Decimal  @db.Decimal(10, 2)
@@ -89,6 +89,10 @@ model Product {
   designSlots       Json         @default("[]")
   partColourGroupId String?      @db.Uuid
   partColourGroup   OptionGroup? @relation("PartColours", fields: [partColourGroupId], references: [id], onDelete: Restrict)
+  /// It lights up (ProductLight in @forgea/types): the model parts that glow, and where it
+  /// takes a customer's own panel and how that is made. Null: it doesn't light up. Validated
+  /// by the API (ProductLightDto); the panel's reels are in `lightFilaments`.
+  light             Json?
 
   /// Made to order for the customer: requires the 50% deposit at checkout.
   isCustom   Boolean  @default(false)
@@ -122,9 +126,12 @@ model Product {
   componentOf    ProductComponent[]   @relation("ComponentOf")
 
   /// Giveaways of this product (free offers).
-  freeOffers FreeOffer[]
+  freeOffers     FreeOffer[]
   /// Custom work shown with this product's model.
-  showcase   ShowcaseItem[]
+  showcase       ShowcaseItem[]
+  /// Customers' own panels for it, and the reels they print from.
+  lightPanels    LightPanel[]
+  lightFilaments ProductLightFilament[]
 
   @@index([active, id])
   @@index([categoryId])
@@ -137,27 +144,27 @@ model Product {
 /// size. Choosing it prices the product with these grams and hours instead of the base ones.
 /// One may be the default (unique partial index); none means the product has one size.
 model ProductSize {
-  id         String  @id @default(uuid(7)) @db.Uuid
-  productId  String  @db.Uuid
-  product    Product @relation(fields: [productId], references: [id], onDelete: Cascade)
+  id             String              @id @default(uuid(7)) @db.Uuid
+  productId      String              @db.Uuid
+  product        Product             @relation(fields: [productId], references: [id], onDelete: Cascade)
   /// Small, Large, A5…: what the customer picks.
-  label      String
+  label          String
   /// Width × depth × height in cm, each above 0 (CHECK constraint).
-  sizeXcm    Decimal @db.Decimal(7, 1)
-  sizeYcm    Decimal @db.Decimal(7, 1)
-  sizeZcm    Decimal @db.Decimal(7, 1)
-  grams      Decimal @db.Decimal(10, 2)
-  printHours Decimal @db.Decimal(8, 2)
-  isDefault  Boolean @default(false)
-  sortOrder  Int     @default(0)
+  sizeXcm        Decimal             @db.Decimal(7, 1)
+  sizeYcm        Decimal             @db.Decimal(7, 1)
+  sizeZcm        Decimal             @db.Decimal(7, 1)
+  grams          Decimal             @db.Decimal(10, 2)
+  printHours     Decimal             @db.Decimal(8, 2)
+  isDefault      Boolean             @default(false)
+  sortOrder      Int                 @default(0)
   /// A variant ("All silver", "1.30 m"): its own material (null = the product's). With
   /// `printFile`, the size is a variant printed from its own file.
-  materialId String?   @db.Uuid
-  material   Material? @relation(fields: [materialId], references: [id], onDelete: Restrict)
+  materialId     String?             @db.Uuid
+  material       Material?           @relation(fields: [materialId], references: [id], onDelete: Restrict)
   /// A variant's own sliced 3MF (PrintFile in @forgea/types: key, grams, time, colours, read by
   /// the API): its grams and hours are the slicer's, and an order of it prints from this file.
   /// Null = printed from the product's files. An object (CHECK).
-  printFile  Json?
+  printFile      Json?
   /// A variant's colours, linked to the reels that print them (`reelForColour`, set by the API
   /// when it is saved): what each gram of it costs.
   colours        ProductSizeColour[]

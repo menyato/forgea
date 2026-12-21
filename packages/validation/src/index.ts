@@ -16,6 +16,13 @@ export {
 } from './auth.dto.js';
 export { CreateLeadDto } from './leads.dto.js';
 export { SaveFreeOfferDto } from './offers.dto.js';
+export {
+  FlatPlaceDto,
+  LightChoiceDto,
+  LightLogoPanelDto,
+  LightPicturePanelDto,
+  ProductLightDto,
+} from './light.dto.js';
 export { SaveShowcaseItemDto, ShowcaseModelDto } from './showcase.dto.js';
 export { AddCurrencyDto, SetExchangeRateDto } from './currency.dto.js';
 export {

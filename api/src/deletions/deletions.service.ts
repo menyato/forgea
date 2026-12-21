@@ -152,6 +152,11 @@ export class DeletionsService {
         [await db.productPrintFile.count({ where }), 'print files'],
         [await db.productOptionGroup.count({ where }), 'options offered'],
         [await db.cartItem.count({ where }), 'lines in shoppers’ carts'],
+        [await db.lightPanel.count({ where }), 'shoppers’ own light panels'],
+        [
+          await db.productLightFilament.count({ where }),
+          'light panel filaments',
+        ],
       ],
       unlinks: [
         [
@@ -298,6 +303,10 @@ export class DeletionsService {
           'product colours printed from it',
         ],
         [await db.optionValue.count({ where }), 'shop colours printed from it'],
+        [
+          await db.productLightFilament.count({ where }),
+          'light panel colours printed from it',
+        ],
       ],
       instead: 'Untick "Track this filament" instead: its movements stay.',
       run: () => db.stockItem.delete({ where: { id } }),

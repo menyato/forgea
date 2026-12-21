@@ -70,6 +70,7 @@ export class OrderStock {
               options: true,
               design: true,
               printFile: true,
+              light: true,
               quantity: true,
               filaments: {
                 select: {

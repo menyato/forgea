@@ -1,6 +1,7 @@
 import type { OrderStatus, PaymentMethod } from './generated/prisma/enums.js';
 import type { ChosenOption } from './catalog.js';
 import type { DesignSummary, SlotSummary } from './text-studio.js';
+import type { LightSummary } from './light.js';
 import type { Money } from './lists.js';
 
 export interface CartLine {
@@ -20,6 +21,8 @@ export interface CartLine {
   design: DesignSummary | null;
   /** The text and logos on its model, as chosen. */
   slots: SlotSummary[];
+  /** Its own light panel (none: the shop's own). */
+  light: LightSummary | null;
   /** Claimed free under this offer (priced 0 while it runs; one piece). */
   freeOfferId: string | null;
 }
@@ -83,6 +86,7 @@ export interface CustomerOrder {
     options: ChosenOption[];
     design: DesignSummary | null;
     slots: SlotSummary[];
+    light: LightSummary | null;
   }[];
   /** Oldest first. */
   history: OrderHistoryEntry[];

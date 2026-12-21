@@ -60,7 +60,7 @@ an order printed from reels picked per colour changes on its Filaments panel.
 
 A product's form is a notebook, as in Odoo: tabs for **General** (the 3D model, name,
 description, category, shop or hidden), **Printing** (print files, material, grams, time,
-colours, its prints), **Price**, **Sizes & options**, **Text & logos** and **Photos**, each
+colours, its prints), **Price**, **Sizes & options**, **Text & logos**, **Light** and **Photos**, each
 saying what it holds ("12.5 g", "3"). The address keeps the tab, so a reload or a link opens
 it, and a save refused for a field on another tab opens that tab at the field. Inside a tab,
 a part it doesn't use folds to one line (click its title to open it). **Save product** stays
@@ -127,6 +127,26 @@ at the bottom of the screen on every tab and saves all of them.
    several parts (the trophies), the shop model must carry its print frames
    (`make_trophy_3mf.py` writes them); without them, or for a model that isn't a slicer
    project, the download is the model with the text in place, a part per colour, as before.
+
+8. **A light box** (a piece with a light inside, the **Light** tab): press **It lights up**.
+   **What glows with the light on**: add the model's parts by name (the list offers the
+   names in its file) and how each glows: _White_, _Gold silk_, _Magenta_, _Black_ (dark) or
+   _Black, face layer only_ (glows grey, as the Forgea logo's bar does). On the shop page a
+   **Light** button under the 3D view darkens the room and lights these up; **Take the panel
+   out** shows it lifted out. To let customers make the panel from their own picture or logo,
+   tick **Customers may make the panel from their own picture or logo**, press **Place it on
+   the model** and click the panel's face (it centres itself on it), check its shape and
+   sizes (the 150 × 200 mm oval box's are filled in), tick the ways you offer (_Blended
+   colours_, _White only_, _Logo in flat colours_), choose the reel each colour prints from,
+   tick the model's parts their panel stands in for (the shop's own panel and logo) and, if
+   the product is printed in parts, the print it replaces. The grams an hour (about 9 for
+   photos, 24 for logos on the X2D) only set the panel's estimated print time.
+   Customers drop a picture: their browser makes the panel (the picture itself is never sent)
+   and suggests the best way; they move and zoom it inside the oval, switch the light on to
+   see it lit, and the price adds what their panel takes. The order shows "Your own panel:
+   White only (White)" with its estimated grams and hours, and **Download their panel (3MF)**:
+   that exact panel, one body per filament, face down, with its X2D and filament settings.
+   Open it in Bambu Studio, **Slice**, print it with the product's other plates.
 
 **Logos** (Catalog → Configuration → **Logos**): add a logo as an SVG file (export it from
 Illustrator, Inkscape, Canva or Figma). Everything drawn prints solid; shapes inside shapes are
