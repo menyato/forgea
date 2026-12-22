@@ -88,6 +88,7 @@ export {
   ModelInfoDto,
   PricePreviewDto,
   ProductColourDto,
+  ProductFamilyDto,
   ProductPrintFileDto,
   PrintFilesDto,
   ReadPartsDto,

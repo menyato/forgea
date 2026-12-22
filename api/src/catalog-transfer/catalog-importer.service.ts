@@ -5,8 +5,10 @@ import type {
   AdminProduct,
   CatalogFile,
   CatalogProduct,
+  CatalogReel,
   CatalogImportReport,
   OptionGroupView,
+  ProductFamily,
 } from '@forgea/types';
 import {
   SaveCategoryDto,
@@ -23,6 +25,8 @@ import { validate } from 'class-validator';
 import { CategoriesService } from '../categories/categories.service.js';
 import { UploadPurpose, UploadStatus } from '../generated/prisma/enums.js';
 import { MaterialsService } from '../materials/materials.service.js';
+import { StockService } from '../stock/stock.service.js';
+import { studioDay } from '../common/studio-day.js';
 import { PartsService } from '../parts/parts.service.js';
 import { ProductOptionsService } from '../product-options/product-options.service.js';
 import { ProductsService } from '../products/products.service.js';
@@ -62,6 +66,7 @@ export class CatalogImporter {
     private readonly uploads: UploadsService,
     private readonly fonts: FontsService,
     private readonly parts: PartsService,
+    private readonly stock: StockService,
   ) {}
 
   async import(
@@ -136,6 +141,16 @@ export class CatalogImporter {
       });
     }
 
+    // The shelf's filaments, for the colours printed from one (never made by a file).
+    const reels = new Map(
+      (await this.stock.filaments(studioDay())).map((f) => [
+        reelKey({ material: f.material, colour: f.colour }),
+        f.id,
+      ]),
+    );
+    const reelId = (r: CatalogReel | undefined, kept?: string | null) =>
+      (r && reels.get(reelKey(r))) ?? kept ?? undefined;
+
     const groups = new Map((await this.options.list()).map((g) => [g.name, g]));
     for (const [i, g] of catalog.optionGroups.entries()) {
       const path = `optionGroups[${i}] "${g.name}"`;
@@ -163,6 +178,7 @@ export class CatalogImporter {
             const found = group!.values.find((x) => x.label === v.label);
             if (found && mode === 'add') return void report.skipped++;
             const material = materialId(v.material, 'material');
+            const stockItemId = reelId(v.reel, found?.stockItemId);
             const dto = await valid(SaveOptionValueDto, {
               ...pick(v, [
                 'label',
@@ -174,6 +190,7 @@ export class CatalogImporter {
               ]),
               ...(v.swatchHex ? { swatchHex: v.swatchHex } : {}),
               ...(material ? { materialId: material } : {}),
+              ...(stockItemId ? { stockItemId } : {}),
             });
             group = found
               ? await this.options.updateValue(group!.id, found.id, dto)
@@ -313,6 +330,18 @@ export class CatalogImporter {
             name: f.name,
             key: await this.asset(f.file, UploadPurpose.PRODUCT_MODEL, actorId),
           });
+        // A size's own sliced file, when the file carries it (by the size's name).
+        const sizeFiles = new Map<string, string>();
+        for (const s of p.sizes ?? [])
+          if (s.printFile)
+            sizeFiles.set(
+              s.label,
+              await this.asset(
+                s.printFile,
+                UploadPurpose.PRODUCT_MODEL,
+                actorId,
+              ),
+            );
         const components = [];
         for (const c of p.components ?? []) components.push(await component(c));
         // What the file doesn't carry (an older one, or made without its print files) stays
@@ -349,17 +378,27 @@ export class CatalogImporter {
             ? { profitKind: p.profit.kind, profitValue: p.profit.value }
             : {}),
           ...(p.priceOverride ? { priceOverride: p.priceOverride } : {}),
-          colours: (p.colours ?? []).map((c) => ({
-            colour: c.colour,
-            hex: c.hex,
-            grams: c.grams,
-            ...reelOf(found, c),
-            ...(c.part ? { part: c.part } : {}),
-            ...(c.part && c.startsAs ? { startsAs: c.startsAs } : {}),
-          })),
+          colours: (p.colours ?? []).map((c) => {
+            const had = found?.colours.find(
+              (x) => x.colour === c.colour && x.hex === c.hex,
+            );
+            const stockItemId = reelId(c.reel, had?.stockItemId);
+            return {
+              colour: c.colour,
+              hex: c.hex,
+              grams: c.grams,
+              ...(stockItemId ? { stockItemId } : {}),
+              ...(c.part ? { part: c.part } : {}),
+              ...(c.part && c.startsAs ? { startsAs: c.startsAs } : {}),
+            };
+          }),
           ...(p.partColourGroup
             ? { partColourGroupId: groupId(p.partColourGroup) }
             : {}),
+          ...(p.maxColours === undefined
+            ? {}
+            : { maxColours: p.maxColours ?? undefined }),
+          ...(p.family === undefined ? {} : { family: familyOf(p.family) }),
           ...(p.text
             ? {
                 text: {
@@ -391,12 +430,14 @@ export class CatalogImporter {
               }
             : {}),
           sizes: (p.sizes ?? []).map((s) => {
-            // A variant keeps its sliced file here (files don't travel), and its material
-            // unless the file names one.
+            // A variant keeps its sliced file and its material here, unless the file
+            // carries one.
             const had = found?.sizes.find((x) => x.label === s.label);
             const material = s.material
               ? materialId(s.material, `size "${s.label}"`)
               : (had?.materialId ?? undefined);
+            const printFileKey =
+              sizeFiles.get(s.label) ?? had?.printFile?.fileKey;
             return {
               label: s.label,
               sizeXcm: s.size?.x,
@@ -406,9 +447,9 @@ export class CatalogImporter {
               printHours: s.printHours,
               isDefault: s.default === true,
               ...(material ? { materialId: material } : {}),
-              ...(had?.printFile
-                ? { printFileKey: had.printFile.fileKey }
-                : {}),
+              ...(s.finish ? { finish: s.finish } : {}),
+              ...(s.finishColour ? { finishColour: s.finishColour } : {}),
+              ...(printFileKey ? { printFileKey } : {}),
             };
           }),
         });
@@ -502,6 +543,8 @@ function keptFrom(p: AdminProduct | null) {
     priceLinesOff: p.priceLinesOff,
     printFiles: p.printFiles.map((f) => ({ key: f.fileKey, name: f.name })),
     slots: p.slots,
+    ...(p.maxColours ? { maxColours: p.maxColours } : {}),
+    family: familyOf(p.family),
     // Its light (what glows, its customers' panel, the reels it prints from) stays as set here.
     ...(p.light
       ? {
@@ -518,14 +561,12 @@ function keptFrom(p: AdminProduct | null) {
   };
 }
 
-/** The filament a colour is printed from here, when it already has that colour. */
-function reelOf(
-  p: AdminProduct | null,
-  c: { colour: string; hex: string },
-): { stockItemId?: string } {
-  const had = p?.colours.find((x) => x.colour === c.colour && x.hex === c.hex);
-  return had?.stockItemId ? { stockItemId: had.stockItemId } : {};
-}
+/** A product's family as the form sends it (a style without a group leaves it out). */
+const familyOf = (f: ProductFamily | null) =>
+  f && { name: f.name, label: f.label, ...(f.group ? { group: f.group } : {}) };
+
+const reelKey = (r: CatalogReel) =>
+  `${r.material}\u0000${r.colour}`.toLowerCase();
 
 function productOption(
   groups: ReadonlyMap<string, OptionGroupView>,

@@ -9,7 +9,8 @@ import {
   projectWith,
   threeMfInfo,
 } from './model-processing.js';
-import { printFrames, printReady } from './print-ready.js';
+import { printFrames, printReady, type Recolour } from './print-ready.js';
+import { recoloured } from './recolour.js';
 
 const job = workerData as
   | { task: 'variants'; data: Uint8Array; extension: string }
@@ -27,7 +28,12 @@ const job = workerData as
       data: Uint8Array;
       model: Uint8Array | null;
       extras: { label: string; hex: string | null; stl: Uint8Array }[];
-      recolours: { from: string; to: string }[];
+      recolours: readonly Recolour[];
+    }
+  | {
+      task: 'recolour';
+      data: Uint8Array;
+      recolours: readonly Recolour[];
     };
 
 const run = async () => {
@@ -40,6 +46,14 @@ const run = async () => {
     parentPort!.postMessage({ ok: true, project }, [
       project.buffer as ArrayBuffer,
     ]);
+    return;
+  }
+  if (job.task === 'recolour') {
+    const project = recoloured(job.data, job.recolours);
+    parentPort!.postMessage(
+      { ok: true, project: project ?? undefined },
+      project ? [project.buffer as ArrayBuffer] : [],
+    );
     return;
   }
   if (job.task === 'print-ready') {

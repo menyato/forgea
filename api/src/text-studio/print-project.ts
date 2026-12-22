@@ -1,3 +1,4 @@
+import { purgeTable } from '../uploads/purge-volumes.js';
 import { zipTextFiles } from '../common/zip-writer.js';
 import { X2D_FILAMENT_PRESETS } from './bambu-filaments.js';
 import { PER_FILAMENT, X2D_ONE_FILAMENT } from './bambu-x2d.js';
@@ -368,15 +369,7 @@ function bambuSettings(
   }
   settings.curr_bed_type = 'Textured PEI Plate';
   // One table per nozzle.
-  const table = colours.map((from, i) =>
-    colours.map((to, j) =>
-      i === j
-        ? 0
-        : Math.round(
-            (140 + 520 * Math.max(0, luminance(to) - luminance(from))) / 10,
-          ) * 10,
-    ),
-  );
+  const table = purgeTable(colours);
   for (const [from, to, mm3] of setup.purge ?? [])
     if (from !== to && table[from - 1]?.[to - 1] !== undefined)
       table[from - 1]![to - 1] = mm3;
@@ -420,13 +413,6 @@ function bambuSettings(
   );
   settings.inherits_group = Array<string>(n + 2).fill('');
   return settings;
-}
-
-function luminance(hex: string): number {
-  const [r, g, b] = [1, 3, 5].map(
-    (i) => parseInt(hex.slice(i, i + 2), 16) / 255,
-  );
-  return 0.2126 * r! + 0.7152 * g! + 0.0722 * b!;
 }
 
 const num = (x: number) => String(Number(x.toFixed(5)));

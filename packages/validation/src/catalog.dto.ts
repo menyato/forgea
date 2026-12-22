@@ -3,6 +3,7 @@ import {
   PRICE_LINES,
   type PriceLine,
   ProfitKind,
+  SizeFinish,
 } from '@forgea/types';
 import { Type } from 'class-transformer';
 import {
@@ -34,6 +35,7 @@ import {
   POSITIVE_MONEY_PATTERN,
   PRICE_PER_GRAM_PATTERN,
   PRODUCT_COLOURS_MAX,
+  PRODUCT_FAMILY_NAME_MAX_LENGTH,
   PRODUCT_PART_NAME_MAX_LENGTH,
   PRINT_FILE_NAME_MAX_LENGTH,
   PRODUCT_PRINT_FILES_MAX,
@@ -262,6 +264,38 @@ export class ProductSizeDto {
     message: 'Upload the variant’s sliced file again',
   })
   printFileKey?: string;
+
+  /** A finish of the same piece, chosen by its name: in the colours chosen, or all in one. */
+  @IsOptional()
+  @IsIn(Object.values(SizeFinish), { message: 'Choose the finish again' })
+  finish?: SizeFinish;
+
+  /** The one colour of a ONE_COLOUR finish: a choice of the product's part colours, by label. */
+  @ValidateIf((o: ProductSizeDto) => o.finish === SizeFinish.ONE_COLOUR)
+  @Trim()
+  @IsString({ message: 'Choose the colour it is all printed in' })
+  @MinLength(1, { message: 'Choose the colour it is all printed in' })
+  @MaxLength(PRODUCT_PART_NAME_MAX_LENGTH)
+  finishColour?: string;
+}
+
+/** The family a product is a style of ("Figure": "Woman", "Classic, round the face"). */
+export class ProductFamilyDto {
+  @Trim()
+  @IsString()
+  @MinLength(1, { message: 'Name the family, e.g. Figure' })
+  @MaxLength(PRODUCT_FAMILY_NAME_MAX_LENGTH)
+  name!: string;
+
+  /** Sorts its styles ("Woman", "Boy"). */
+  @OptionalText(PRODUCT_FAMILY_NAME_MAX_LENGTH)
+  group?: string;
+
+  @Trim()
+  @IsString()
+  @MinLength(1, { message: 'Name this style, e.g. Classic' })
+  @MaxLength(PRODUCT_FAMILY_NAME_MAX_LENGTH)
+  label!: string;
 }
 
 /** A multi-colour product: what one colour takes for one piece at the product's own size. */
@@ -542,6 +576,21 @@ export class SaveProductDto {
   @IsOptional()
   @IsUUID('all', { message: 'Choose the colours customers pick from' })
   partColourGroupId?: string;
+
+  /** The most colours one print takes, the unchanging ones counted; none: no limit. */
+  @IsOptional()
+  @Type(() => Number)
+  @IsInt({ message: 'Enter how many colours one print takes, e.g. 4' })
+  @Min(2)
+  @Max(PRODUCT_COLOURS_MAX)
+  maxColours?: number;
+
+  /** The family it is a style of; none: it stands alone. */
+  @IsOptional()
+  @ValidateNested()
+  @Type(() => ProductFamilyDto)
+  family?: ProductFamilyDto | null;
+
   /** Text and logos added to its model, and which ones customers may change. */
   @IsArray()
   @ArrayMaxSize(8)

@@ -10,6 +10,7 @@ import {
   formatSizeCm,
   type PriceLine,
   type ProductPart,
+  type SizeFinish,
 } from '@forgea/types';
 
 /** What the catalog says about a product, today. */
@@ -54,6 +55,8 @@ export interface CatalogProduct {
     grams: string;
     printHours: string;
     isDefault: boolean;
+    /** A finish printed all in one colour (a choice of the part colours): every colour is it. */
+    allIn?: string | null;
     /**
      * A variant (its own material or sliced file): what it prints in, each colour from its
      * reel. Its grams are its slicer's when it has its own file.
@@ -113,12 +116,14 @@ export const valueKey = (group: string, value: string) =>
 
 /**
  * A product's sizes as orders store them: by measurements; a variant (its own material or
- * sliced file) by its name, then its measurements (`ProductConfigurator` shows them so).
+ * sliced file) or a finish by its name, then its measurements (`ProductConfigurator` shows
+ * them so).
  */
 export const sizeLabel = (s: {
   label?: string;
   materialId?: string | null;
   printFile?: unknown;
+  finish?: SizeFinish | null;
   sizeXcm: { toString(): string };
   sizeYcm: { toString(): string };
   sizeZcm: { toString(): string };
@@ -128,10 +133,11 @@ export const sizeLabel = (s: {
     y: s.sizeYcm.toString(),
     z: s.sizeZcm.toString(),
   });
-  const variant =
+  const named =
+    !!s.finish ||
     (s.materialId !== undefined && s.materialId !== null) ||
     (s.printFile !== undefined && s.printFile !== null);
-  return variant && s.label ? `${s.label} · ${measured}` : measured;
+  return named && s.label ? `${s.label} · ${measured}` : measured;
 };
 
 /**
@@ -472,7 +478,7 @@ function estimateOwn(
   const reelOf = (
     c: CatalogProduct['colours'][number],
   ): { colour: string; filament: Filament | null } => {
-    const picked = chosen(c);
+    const picked = size?.allIn ?? chosen(c);
     if (picked) {
       const filament = product.partColourGroup
         ? (catalog.values.get(valueKey(product.partColourGroup, picked))

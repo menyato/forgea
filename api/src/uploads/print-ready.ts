@@ -1,5 +1,6 @@
 import { stlPositions } from '@forgea/pricing';
 import { zipTextFiles } from '../common/zip-writer.js';
+import { purgeTable } from './purge-volumes.js';
 import { zipEntries } from './zip-reader.js';
 import {
   projectStructure,
@@ -184,14 +185,7 @@ export function printReady(
   const files: { name: string; text: string }[] = [];
   for (const [path] of entries) {
     // The slicing results (G-code, its plate data and pictures) are left out: sliced again.
-    if (
-      /^Metadata\/plate_\d+/.test(path) ||
-      /^Metadata\/(top|pick)_\d+/.test(path) ||
-      path === 'Metadata/slice_info.config' ||
-      path === 'Metadata/_rels/model_settings.config.rels' ||
-      !/\.(model|config|rels|xml|json)$/.test(path)
-    )
-      continue;
+    if (isSlicingResult(path) || !isTextPart(path)) continue;
     let t: string;
     if (path === structure.rootPath) t = rootOut;
     else if (path === 'Metadata/model_settings.config') t = settings;
@@ -213,17 +207,56 @@ export function printReady(
 export interface Recolour {
   from: string;
   to: string;
+  /** What the new colour is called ("Gold silk"): its reel's kind sets how it prints. */
+  reel?: string;
 }
 
-const sameHex = (a: string, b: string) =>
+/** What the slicer wrote when it sliced: G-code, its plates' data and pictures. */
+export const isSlicingResult = (path: string) =>
+  /^Metadata\/plate_\d+/.test(path) ||
+  /^Metadata\/(top|pick)_\d+/.test(path) ||
+  path === 'Metadata/slice_info.config' ||
+  path === 'Metadata/_rels/model_settings.config.rels';
+
+/** The parts of a project that are text (its meshes, settings and links). */
+export const isTextPart = (path: string) =>
+  /\.(model|config|rels|xml|json)$/.test(path);
+
+export const sameHex = (a: string, b: string) =>
   a.replace('#', '').slice(0, 6).toLowerCase() ===
   b.replace('#', '').slice(0, 6).toLowerCase();
 
+/** New colours purge as they need: dark into light takes more than what was there. */
+function purgeFor(
+  settings: Record<string, unknown>,
+  before: readonly string[],
+  colours: readonly string[],
+): void {
+  const matrix = settings['flush_volumes_matrix'];
+  const n = colours.length;
+  // One n × n table per nozzle.
+  if (!Array.isArray(matrix) || matrix.length % (n * n) !== 0) return;
+  const known = colours.map((c) => /^#[0-9a-f]{6}/i.test(c));
+  const changed = colours.map((c, i) => known[i]! && !sameHex(c, before[i]!));
+  const table = purgeTable(colours);
+  settings['flush_volumes_matrix'] = matrix.map((mm3: unknown, k) => {
+    const [from, to] = [Math.floor(k / n) % n, k % n];
+    return from !== to &&
+      known[from] &&
+      known[to] &&
+      (changed[from] || changed[to])
+      ? String(table[from]![to])
+      : mm3;
+  });
+}
+
 /** The project settings with these filament colours (the slicer reads `filament_colour`). */
-function withColours(json: string, colours: readonly string[]): string {
+export function withColours(json: string, colours: readonly string[]): string {
   try {
     const settings = JSON.parse(json) as Record<string, unknown>;
-    if (!Array.isArray(settings['filament_colour'])) return json;
+    const before = settings['filament_colour'];
+    if (!Array.isArray(before)) return json;
+    purgeFor(settings, before.map(String), colours);
     settings['filament_colour'] = colours.map((c) =>
       /^#[0-9a-f]{6}$/i.test(c) ? c.toUpperCase() : c,
     );

@@ -1,6 +1,7 @@
 import { Worker } from 'node:worker_threads';
 import type { ModelVariant } from '@forgea/validation';
 import { Injectable } from '@nestjs/common';
+import type { Recolour } from './print-ready.js';
 import type { ThreeMfInfo } from './three-mf.js';
 
 /** A model that takes longer than this is refused (a real 100 MB model needs ~20 s). */
@@ -88,7 +89,7 @@ export class ModelOptimizer {
     load: Load,
     loadModel: Load | null,
     extras: { label: string; hex: string | null; stl: Uint8Array }[],
-    recolours: { from: string; to: string }[] = [],
+    recolours: readonly Recolour[] = [],
   ): Promise<Uint8Array | null> {
     const model = loadModel ? await loadModel() : null;
     const result = await this.run(load, (data) => ({
@@ -96,6 +97,19 @@ export class ModelOptimizer {
       data,
       model,
       extras,
+      recolours,
+    }));
+    return result.project ?? null;
+  }
+
+  /** A slicer project in an order's colours (recolour.ts); null when it isn't one. */
+  async recoloured(
+    load: Load,
+    recolours: readonly Recolour[],
+  ): Promise<Uint8Array | null> {
+    const result = await this.run(load, (data) => ({
+      task: 'recolour',
+      data,
       recolours,
     }));
     return result.project ?? null;

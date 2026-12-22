@@ -196,6 +196,7 @@ export class ProductionEstimator {
             grams: s.grams.toString(),
             printHours: s.printHours.toString(),
             isDefault: s.isDefault,
+            allIn: s.finishColour,
             ...(isVariant(s)
               ? {
                   variant: {

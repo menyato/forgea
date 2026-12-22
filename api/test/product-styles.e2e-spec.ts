@@ -1,0 +1,383 @@
+import {
+  type AdminProduct,
+  type CatalogFile,
+  type Page,
+  PRODUCT_SIZE_GROUP_ID,
+  type ProductDetail,
+  type ProductListItem,
+} from '@forgea/types';
+import type { NestExpressApplication } from '@nestjs/platform-express';
+import request from 'supertest';
+import { PrismaService } from '../src/database/prisma.service.js';
+import { Role } from '../src/generated/prisma/enums.js';
+import { threeMfEntries } from '../src/uploads/three-mf.js';
+import { CSRF, signedInAs } from './commerce-helpers.js';
+import { createApp } from './create-app.js';
+import {
+  createStudio,
+  moveOrder,
+  placeOrder,
+  type Studio,
+  useRoundPricing,
+} from './studio-helpers.js';
+import { bambuThreeMf } from './three-mf-file.js';
+
+const binary = (
+  res: request.Response,
+  done: (error: Error | null, body: Buffer) => void,
+) => {
+  const chunks: Buffer[] = [];
+  res.on('data', (c: Buffer) => chunks.push(c));
+  res.on('end', () => done(null, Buffer.concat(chunks)));
+};
+
+/**
+ * Styles of one family (a figure's hair, a hijab), each a product: their pages offer each
+ * other; customers colour the parts within what one print takes, or take it all in one colour;
+ * the order prints from the file in the colours chosen, and stock gives those colours.
+ */
+describe('Product styles, colours and finishes (e2e)', () => {
+  let app: NestExpressApplication;
+  let prisma: PrismaService;
+  let admin: Awaited<ReturnType<typeof signedInAs>>;
+  let restorePricing: () => Promise<void>;
+  let studio: Studio;
+  let group: { id: string; name: string; values: Record<string, string> };
+  let curly: AdminProduct;
+  let short: AdminProduct;
+  const http = () => request(app.getHttpServer());
+  const as = (cookie: string) => ({
+    get: (url: string) => http().get(url).set('Cookie', cookie),
+    post: (url: string, body: object = {}) =>
+      http().post(url).set(CSRF).set('Cookie', cookie).send(body),
+    put: (url: string, body: object) =>
+      http().put(url).set(CSRF).set('Cookie', cookie).send(body),
+  });
+  const upload = async (sliced: boolean) =>
+    (
+      await http()
+        .post('/uploads/product-model')
+        .set(CSRF)
+        .set('Cookie', admin.cookie)
+        .attach('file', bambuThreeMf({ sliced }), 'figure.3mf')
+        .expect(201)
+    ).body.key as string;
+  const page = async (slug: string) =>
+    (await http().get(`/products/${slug}`).expect(200)).body as ProductDetail;
+
+  const style = (label: string, model: string, extra: object = {}) => ({
+    slug: `figure-${label.toLowerCase()}-${studio.tag}`,
+    name: `${label} figure ${studio.tag}`,
+    description: 'A figure to colour.',
+    materialId: studio.material.id,
+    grams: '12.5',
+    printHours: '1.5',
+    modelFileKey: model,
+    isCustom: false,
+    active: true,
+    imageKeys: [],
+    options: [],
+    family: { name: `Figure ${studio.tag}`, group: 'Boy', label },
+    partColourGroupId: group.id,
+    maxColours: 2,
+    colours: [
+      { colour: 'Red', hex: '#aa2222', grams: '10.25', part: 'Hair' },
+      { colour: 'Copper silk', hex: '#b87333', grams: '2.25', part: 'Clothes' },
+    ],
+    sizes: [
+      {
+        label: 'Colour',
+        finish: 'AS_CHOSEN',
+        isDefault: true,
+        grams: '12.5',
+        printHours: '1.5',
+      },
+      {
+        label: 'White, to paint',
+        finish: 'ONE_COLOUR',
+        finishColour: 'White',
+        isDefault: false,
+        grams: '8',
+        printHours: '1',
+      },
+    ].map((s) => ({ ...s, sizeXcm: '5', sizeYcm: '4', sizeZcm: '7' })),
+    ...extra,
+  });
+  const choose = (p: ProductDetail, picks: Record<string, string>) =>
+    p.options.flatMap((o) => {
+      const label = picks[o.name];
+      const value = label
+        ? o.choices.find((c) => c.label.startsWith(label))!.id
+        : null;
+      return value ? [{ groupId: o.groupId, valueId: value }] : [];
+    });
+
+  beforeAll(async () => {
+    app = await createApp();
+    prisma = app.get(PrismaService);
+    admin = await signedInAs(app, Role.ADMIN);
+    restorePricing = await useRoundPricing(app, admin.cookie);
+    studio = await createStudio(app);
+    const made = await prisma.optionGroup.create({
+      data: {
+        name: `Figure colours ${studio.tag}`,
+        values: {
+          create: [
+            { label: 'White', swatchHex: '#f5f5f5' },
+            { label: 'Red', swatchHex: '#aa2222' },
+            { label: 'Copper silk', swatchHex: '#b87333' },
+            { label: 'Black', swatchHex: '#1c1c1c' },
+          ],
+        },
+      },
+      include: { values: true },
+    });
+    group = {
+      id: made.id,
+      name: made.name,
+      values: Object.fromEntries(made.values.map((v) => [v.label, v.id])),
+    };
+    await prisma.stockItem.createMany({
+      data: ['White', 'Black'].map((colour) => ({
+        materialId: studio.material.id,
+        colour,
+        lowStockGrams: 0,
+      })),
+    });
+    const model = await upload(false);
+    curly = (
+      await as(admin.cookie)
+        .post('/products', style('Curly', model))
+        .expect(201)
+    ).body as AdminProduct;
+    short = (
+      await as(admin.cookie)
+        .post('/products', style('Short', model))
+        .expect(201)
+    ).body as AdminProduct;
+  });
+  afterAll(async () => {
+    await restorePricing();
+    await app.close();
+  });
+
+  it('offers the styles of its family, and lists them under "Design yours"', async () => {
+    const p = await page(curly.slug);
+    expect(p.styles).toEqual([
+      { slug: curly.slug, group: 'Boy', label: 'Curly' },
+      { slug: short.slug, group: 'Boy', label: 'Short' },
+    ]);
+    expect(p.colouring).toEqual({
+      file: ['#aa2222', '#b87333'],
+      fixed: [],
+      max: 2,
+    });
+    const yours = (
+      await http().get('/products?design=yours&limit=48').expect(200)
+    ).body as Page<ProductListItem>;
+    expect(yours.items.map((i) => i.slug)).toContain(curly.slug);
+  });
+
+  it('offers its finishes by name, each at its own price', async () => {
+    const p = await page(curly.slug);
+    const size = p.options.find((o) => o.groupId === PRODUCT_SIZE_GROUP_ID)!;
+    expect(size.name).toBe('Version');
+    expect(size.choices.map((c) => [c.label, c.allIn ?? null])).toEqual([
+      ['Colour · 5 × 4 × 7 cm', null],
+      ['White, to paint · 5 × 4 × 7 cm', group.values['White']],
+    ]);
+    const price = async (picks: Record<string, string>) =>
+      Number(
+        (
+          await http()
+            .post(`/products/${curly.slug}/price`)
+            .set(CSRF)
+            .send({ options: choose(p, picks) })
+            .expect(200)
+        ).body.unitPrice,
+      );
+    expect(await price({ Version: 'White' })).toBeLessThan(
+      await price({ Version: 'Colour' }),
+    );
+  });
+
+  it('refuses set-ups that could not be ordered as they start', async () => {
+    const model = curly.modelFileKey!;
+    const refused = async (extra: object, message: RegExp) =>
+      expect(
+        (
+          await as(admin.cookie)
+            .post('/products', { ...style('Bad', model, extra) })
+            .expect(400)
+        ).body.message,
+      ).toMatch(message);
+    await refused(
+      {
+        colours: [
+          { colour: 'Red', hex: '#aa2222', grams: '6', part: 'Hair' },
+          { colour: 'Copper silk', hex: '#b87333', grams: '3', part: 'Top' },
+          { colour: 'Black', hex: '#111111', grams: '3.5' },
+        ],
+      },
+      /starts in 3 colours; one print takes 2/,
+    );
+    await refused(
+      {
+        sizes: style('Bad', model).sizes.map((s) =>
+          s.finish === 'ONE_COLOUR' ? { ...s, finishColour: 'Purple' } : s,
+        ),
+      },
+      /Purple isn't one of the colours/,
+    );
+  });
+
+  it('prints an order from the file in the colours chosen, and takes them from stock', async () => {
+    const customer = await signedInAs(app, Role.CUSTOMER);
+    const staff = await signedInAs(app, Role.STAFF);
+    const p = await page(curly.slug);
+    const order = await placeOrder(
+      app,
+      customer.cookie,
+      studio,
+      {
+        size: 'wide',
+        colour: 'red',
+        quantity: 1,
+        productId: curly.id,
+        options: choose(p, { Hair: 'Black', Clothes: 'Black' }),
+      },
+      { paymentMethod: 'COD', delivery: false },
+    );
+    const line = await prisma.orderItem.findFirstOrThrow({
+      where: { orderId: order.id },
+    });
+    const file = await as(staff.cookie)
+      .get(`/orders/${order.id}/items/${line.id}/project`)
+      .buffer(true)
+      .parse(binary)
+      .expect(200);
+    const entries = threeMfEntries(new Uint8Array(file.body as Buffer));
+    const read = (name: string) => entries.get(name)!.read().toString('utf8');
+    expect(
+      (
+        JSON.parse(read('Metadata/project_settings.config')) as {
+          filament_colour: string[];
+        }
+      ).filament_colour,
+    ).toEqual(['#1C1C1C', '#1C1C1C']);
+    // Both parts from one reel.
+    expect(read('Metadata/model_settings.config')).not.toContain(
+      'key="extruder" value="2"',
+    );
+    await moveOrder(app, staff.cookie, order.id, [
+      'CONFIRMED',
+      'IN_PRODUCTION',
+    ]);
+    const taken = await prisma.stockMovement.findMany({
+      where: { orderItemId: line.id, kind: 'ORDER' },
+      include: { stockItem: true },
+    });
+    expect(taken.map((m) => m.stockItem.colour)).toEqual(['Black']);
+  });
+
+  it('prints one ordered all in one colour in that colour', async () => {
+    const customer = await signedInAs(app, Role.CUSTOMER);
+    const staff = await signedInAs(app, Role.STAFF);
+    const p = await page(curly.slug);
+    const order = await placeOrder(
+      app,
+      customer.cookie,
+      studio,
+      {
+        size: 'wide',
+        colour: 'red',
+        quantity: 1,
+        productId: curly.id,
+        options: choose(p, { Version: 'White' }),
+      },
+      { paymentMethod: 'COD', delivery: false },
+    );
+    const line = await prisma.orderItem.findFirstOrThrow({
+      where: { orderId: order.id },
+    });
+    expect(line.options).toEqual([
+      { group: 'Version', value: 'White, to paint · 5 × 4 × 7 cm' },
+    ]);
+    await moveOrder(app, staff.cookie, order.id, [
+      'CONFIRMED',
+      'IN_PRODUCTION',
+    ]);
+    const taken = await prisma.stockMovement.findMany({
+      where: { orderItemId: line.id, kind: 'ORDER' },
+      include: { stockItem: true },
+    });
+    expect(taken.map((m) => [m.stockItem.colour, m.grams])).toEqual([
+      ['White', -8],
+    ]);
+  });
+
+  it('moves to another installation with its family, finishes, limit and reels', async () => {
+    const file = (
+      await as(admin.cookie).get('/catalog-transfer/export').expect(200)
+    ).body as CatalogFile;
+    const mine = file.products.find((x) => x.slug === short.slug)!;
+    expect(mine).toMatchObject({
+      maxColours: 2,
+      family: { name: `Figure ${studio.tag}`, group: 'Boy', label: 'Short' },
+    });
+    expect(mine.sizes!.map((s) => [s.finish, s.finishColour ?? null])).toEqual([
+      ['AS_CHOSEN', null],
+      ['ONE_COLOUR', 'White'],
+    ]);
+    const slug = `figure-moved-${studio.tag}`;
+    const reel = { material: studio.material.code, colour: 'Red' };
+    const moved: CatalogFile = {
+      ...file,
+      materials: [],
+      categories: [],
+      optionGroups: [],
+      fonts: [],
+      parts: [],
+      products: [
+        {
+          ...mine,
+          slug,
+          colours: mine.colours!.map((c) =>
+            c.colour === 'Red' ? { ...c, reel } : c,
+          ),
+          sizes: mine.sizes!.map((s) =>
+            s.finish === 'ONE_COLOUR'
+              ? {
+                  ...s,
+                  printFile: {
+                    name: 'white.gcode.3mf',
+                    base64: bambuThreeMf({ sliced: true }).toString('base64'),
+                  },
+                }
+              : s,
+          ),
+        },
+      ],
+    };
+    await http()
+      .post('/catalog-transfer/import')
+      .set(CSRF)
+      .set('Cookie', admin.cookie)
+      .attach('file', Buffer.from(JSON.stringify(moved)), 'catalog.json')
+      .expect(200);
+    const saved = await prisma.product.findUniqueOrThrow({
+      where: { slug },
+      include: {
+        colours: { include: { stockItem: true } },
+        sizes: { orderBy: { sortOrder: 'asc' } },
+      },
+    });
+    expect(saved).toMatchObject({ maxColours: 2, familyLabel: 'Short' });
+    expect(
+      saved.colours.find((c) => c.colour === 'Red')!.stockItem!.colour,
+    ).toBe('Red');
+    // The white version prints from its own sliced file: its grams are the file's.
+    expect(saved.sizes[1]!.printFile).not.toBeNull();
+    expect(Number(saved.sizes[1]!.grams)).toBe(12.5);
+  });
+});

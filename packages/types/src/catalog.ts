@@ -1,4 +1,8 @@
-import type { OptionKind, ProfitKind } from './generated/prisma/enums.js';
+import type {
+  OptionKind,
+  ProfitKind,
+  SizeFinish,
+} from './generated/prisma/enums.js';
 import type { PriceLine } from './custom-requests.js';
 import type { PriceBreakdown } from './dashboard.js';
 import type { ShownColour } from './parts.js';
@@ -89,8 +93,12 @@ export interface ProductOption {
     id: string;
     label: string;
     swatchHex: string | null;
+    /** A finish that prints the whole piece in one colour: that part colour's value. */
+    allIn?: string;
   }[];
   defaultValueId: string | null;
+  /** A small part (eyes, lips): it follows the other parts' colours when a print is full. */
+  detail?: boolean;
   /**
    * A part of a multi-colour (3MF) product the customer recolours: the file's colour of that
    * part (#rrggbb), which the 3D view swaps for the chosen swatch.
@@ -126,6 +134,35 @@ export interface ProductDetail extends ProductListItem {
   slots: ProductSlotsOffer | null;
   /** It lights up: what glows, and the customer's own panel when it takes one. */
   light: ProductLightView | null;
+  /** Its parts' colours, when customers choose them: the file's, and how many one print takes. */
+  colouring: ProductColouring | null;
+  /** The styles of its family, this one among them; empty when it has none. */
+  styles: ProductStyle[];
+}
+
+/** How a product with parts to recolour is coloured (see `fitColours`). */
+export interface ProductColouring {
+  /** Every colour of its file (#rrggbb), the parts' and those that never change. */
+  file: string[];
+  /** The part colours' values that are always in the print (the whites of the eyes). */
+  fixed: string[];
+  /** The most colours one print takes; null = any number. */
+  max: number | null;
+}
+
+/** One style of a product family, as its pages offer it. */
+export interface ProductStyle {
+  slug: string;
+  /** Sorts the styles ("Woman", "Boy"); null = not sorted. */
+  group: string | null;
+  label: string;
+}
+
+/** What makes a product a style of a family ("Figure": "Woman", "Classic"). */
+export interface ProductFamily {
+  name: string;
+  group: string | null;
+  label: string;
 }
 
 /** How a product offers one option group (dashboard). */
@@ -178,6 +215,10 @@ export interface AdminProduct {
   colours: ProductColourView[];
   /** The colours customers recolour its named parts in (an option group); null = none. */
   partColourGroupId: string | null;
+  /** The most colours one print takes, the unchanging ones counted; null = no limit. */
+  maxColours: number | null;
+  /** The family it is a style of; null = none. */
+  family: ProductFamily | null;
   /** Its grams and time are its sliced 3MF's own: purge, prime tower and supports included. */
   slicedFile: boolean;
   /** Its sliced print files, when it is printed from other files than its model. */
@@ -382,6 +423,9 @@ export interface ProductSizeView {
   materialId?: string | null;
   /** A variant: its own sliced file, as the API read it (null: the product's files). */
   printFile?: PrintFile | null;
+  /** A finish of the same piece: in the colours chosen, or all in `finishColour` (a label). */
+  finish?: SizeFinish | null;
+  finishColour?: string | null;
   /** A variant: its colours and the reel each prints from (its price per gram comes from them). */
   colours?: {
     colour: string;

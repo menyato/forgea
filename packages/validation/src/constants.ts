@@ -123,6 +123,8 @@ export const SIZE_CM_PATTERN = /^(?!0+(\.0)?$)\d{1,4}(\.\d)?$/;
 export const PRODUCT_SIZES_MAX = 10;
 /** Filament colours one product may print in (a multi-colour 3MF). */
 export const PRODUCT_COLOURS_MAX = 16;
+/** A family's, its group's and a style's name. */
+export const PRODUCT_FAMILY_NAME_MAX_LENGTH = 40;
 /** What customers call a part they recolour ("Body", "Ears"). */
 export const PRODUCT_PART_NAME_MAX_LENGTH = 40;
 /** Sliced print files one product is printed from, and what each may be called. */

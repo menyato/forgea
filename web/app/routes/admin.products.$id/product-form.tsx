@@ -60,7 +60,8 @@ import { ShownColours } from '~/features/admin/shown-colours';
 import { LightEditor, type LightSetting, lightSettingOf } from './light-editor';
 import { ModelField } from './model-field';
 import { OptionsConfig } from './options-config';
-import { NO_SIZE, SizesEditor } from './sizes-editor';
+import { FamilyFields } from './family-fields';
+import { NO_SIZE, SizesEditor, sizeValues } from './sizes-editor';
 
 const slugify = (s: string) =>
   s
@@ -158,6 +159,12 @@ export function ProductForm({
   const [partGroupId, setPartGroupId] = useState(
     product?.partColourGroupId ?? '',
   );
+  const [maxColours, setMaxColours] = useState(
+    product?.maxColours?.toString() ?? '',
+  );
+  const partValuesOffered = groups
+    .find((g) => g.id === partGroupId)
+    ?.values.filter((v) => v.active && v.swatchHex);
   const [pricing, setPricing] = useState(false);
   // Clicked while a price was on its way: saved as soon as it is back (never lost).
   const [saveWhenPriced, setSaveWhenPriced] = useState(false);
@@ -334,12 +341,7 @@ export function ProductForm({
             <div className="mt-3 grid gap-1">
               <p className="text-sm font-medium">Shown in</p>
               <ShownColours
-                colours={shownColours(
-                  colours,
-                  groups
-                    .find((g) => g.id === partGroupId)
-                    ?.values.filter((v) => v.active && v.swatchHex),
-                )}
+                colours={shownColours(colours, partValuesOffered)}
                 className="text-sm"
               />
             </div>
@@ -458,21 +460,7 @@ export function ProductForm({
         <input
           type="hidden"
           name="sizes"
-          value={JSON.stringify(
-            sizes.map((s) => ({
-              // An emptied name: the size goes by its measurements.
-              label: s.label.trim() || formatSizeCm(s.size),
-              sizeXcm: s.size.x,
-              sizeYcm: s.size.y,
-              sizeZcm: s.size.z,
-              grams: s.grams,
-              printHours: s.printHours,
-              isDefault: s.isDefault,
-              // A variant: its own material and sliced file (the API reads the file again).
-              ...(s.materialId ? { materialId: s.materialId } : {}),
-              ...(s.printFile ? { printFileKey: s.printFile.fileKey } : {}),
-            })),
-          )}
+          value={JSON.stringify(sizeValues(sizes))}
         />
 
         <NotebookPage notebook={nb} name="general" first={false}>
@@ -529,6 +517,7 @@ export function ProductForm({
                 </option>
               ))}
             </SelectField>
+            <FamilyFields family={product?.family ?? null} errors={errors} />
             <CheckboxField
               label="Visible in the shop"
               name="active"
@@ -610,6 +599,8 @@ export function ProductForm({
                 onChange={setColours}
                 partGroupId={partGroupId}
                 onPartGroupId={setPartGroupId}
+                maxColours={maxColours}
+                onMaxColours={setMaxColours}
                 filaments={filaments}
                 groups={groups}
                 errors={errors}
@@ -799,6 +790,11 @@ export function ProductForm({
               errors={errors}
               materials={materials}
               productMaterialId={materialId}
+              partColours={
+                colours.some((c) => c.part)
+                  ? (partValuesOffered ?? []).map((v) => v.label)
+                  : []
+              }
             />
           </Panel>
 

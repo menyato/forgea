@@ -6,7 +6,7 @@ import {
 } from '@forgea/types';
 import { PRODUCT_PART_NAME_MAX_LENGTH } from '@forgea/validation/constants';
 import { Button } from '~/components/ui/button';
-import { SelectField } from '~/components/ui/field';
+import { Field, SelectField } from '~/components/ui/field';
 import { Swatch } from '~/components/ui/swatch';
 
 /** A filament on the shelf, as bought: its material, name, look and cost per gram. */
@@ -25,6 +25,8 @@ export function ColoursEditor({
   onChange,
   partGroupId,
   onPartGroupId,
+  maxColours,
+  onMaxColours,
   filaments,
   groups,
   errors,
@@ -33,6 +35,9 @@ export function ColoursEditor({
   onChange: (next: ProductColourView[]) => void;
   partGroupId: string;
   onPartGroupId: (id: string) => void;
+  /** The most colours one print takes, as typed; empty: any number. */
+  maxColours: string;
+  onMaxColours: (max: string) => void;
   /** The filaments on the shelf a colour may be printed from. */
   filaments: readonly Filament[];
   groups: readonly OptionGroupView[];
@@ -299,6 +304,18 @@ export function ColoursEditor({
             </option>
           ))}
         </SelectField>
+      )}
+      {parted && (
+        <Field
+          label="Colours one print takes (optional)"
+          name="maxColours"
+          inputMode="numeric"
+          autoComplete="off"
+          value={maxColours}
+          onChange={(e) => onMaxColours(e.currentTarget.value)}
+          error={errors['maxColours']}
+          hint="The reels your printer holds, colours that never change counted: customers can't choose more. Empty: any number"
+        />
       )}
       {listError && <p className="text-sm text-danger">{listError}</p>}
     </fieldset>

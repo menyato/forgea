@@ -6,10 +6,18 @@ import {
   OptionKind,
   type OptionSelection,
   type ProductDetail,
+  type ProductOption,
 } from '@forgea/types';
 import { ProductPriceDto } from '@forgea/validation';
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { data, useFetcher, useRouteLoaderData } from 'react-router';
+import {
+  data,
+  NavigationType,
+  useFetcher,
+  useLocation,
+  useNavigationType,
+  useRouteLoaderData,
+} from 'react-router';
 import { PAGE_WIDTH } from '~/components/layout/page-width';
 import { Money } from '~/components/money';
 import { buttonClass } from '~/components/ui/button';
@@ -40,7 +48,15 @@ import {
 } from '~/features/light-maker/use-light-panel';
 import { LightSwitch, ViewToggle } from '~/features/model-viewer/light-switch';
 import { AddToCartForm, ProductHeading } from './product-parts';
+import {
+  choose,
+  modelColours,
+  named,
+  optionsFor,
+  startingWith,
+} from './part-colours';
 import { ProductMedia, viewSize } from './product-media';
+import { StylePicker } from './style-picker';
 
 export function meta({ loaderData: d, matches }: Route.MetaArgs) {
   if (!d) return [{ title: 'Product not found — Forgea' }];
@@ -102,27 +118,8 @@ export async function action({ request, params, context }: Route.ActionArgs) {
     : data({ error: r.message }, { status: r.status });
 }
 
-const initialChoices = (product: ProductDetail): Choices =>
-  Object.fromEntries(
-    product.options.flatMap((o) =>
-      o.defaultValueId ? [[o.groupId, o.defaultValueId]] : [],
-    ),
-  );
-
-/** A 3MF product's parts in the colours chosen: file colour → swatch; none without parts. */
-const partColours = (product: ProductDetail, choices: Choices) => {
-  const parts = product.options.filter((o) => o.recolours);
-  if (parts.length === 0) return undefined;
-  return Object.fromEntries(
-    parts.flatMap((o) => {
-      const hex = o.choices.find((c) => c.id === choices[o.groupId])?.swatchHex;
-      return o.recolours && hex ? [[o.recolours, hex]] : [];
-    }),
-  );
-};
-
-const toSelections = (product: ProductDetail, choices: Choices) =>
-  product.options.flatMap((o): OptionSelection[] => {
+const toSelections = (options: readonly ProductOption[], choices: Choices) =>
+  options.flatMap((o): OptionSelection[] => {
     const v = choices[o.groupId]?.trim();
     if (!v) return [];
     return [
@@ -151,7 +148,8 @@ export default function ProductPage({ loaderData }: Route.ComponentProps) {
         offer={loaderData.product.text}
       />
     );
-  return <CatalogProduct {...loaderData} />;
+  // Keyed: another style of its family is another piece, with its own model and choices.
+  return <CatalogProduct key={loaderData.product.id} {...loaderData} />;
 }
 
 function CatalogProduct({
@@ -165,16 +163,25 @@ function CatalogProduct({
   // page; a text-studio piece sends its design from its own form, not offered free yet).
   const freeOffer =
     root?.offer?.product.id === product.id && !product.text ? root.offer : null;
+  // Coming from another style of its family, the choices made there come along (only on a
+  // click: a page loaded afresh starts as the server drew it).
+  const brought = (useLocation().state as { choices?: unknown } | null)
+    ?.choices;
+  const clicked = useNavigationType() !== NavigationType.Pop;
   const [choices, setChoices] = useState<Choices>(() =>
-    initialChoices(product),
+    startingWith(product, clicked ? brought : null),
+  );
+  const options = useMemo(
+    () => optionsFor(product, choices),
+    [product, choices],
   );
   const pricing = useFetcher<typeof action>();
 
   const selections = useMemo(
-    () => toSelections(product, choices),
-    [product, choices],
+    () => toSelections(options, choices),
+    [options, choices],
   );
-  const missing = product.options.filter(
+  const missing = options.filter(
     (o) => o.required && !choices[o.groupId]?.trim(),
   );
   const optionsJson = JSON.stringify(selections);
@@ -327,7 +334,7 @@ function CatalogProduct({
       (c) => c.swatchHex && Object.values(choices).includes(c.id),
     )?.swatchHex;
   const recolour = useMemo(
-    () => partColours(product, choices),
+    () => modelColours(product, choices),
     [product, choices],
   );
   const { modelKey } = product;
@@ -403,14 +410,31 @@ function CatalogProduct({
           )}
         </ProductHeading>
 
-        {product.options.map((o) => (
+        <StylePicker
+          styles={product.styles}
+          current={product.slug}
+          choices={named(product, choices)}
+        />
+
+        {options.map((o) => (
           <OptionPicker
             key={o.groupId}
             option={o}
             value={choices[o.groupId]}
-            onChange={(v) => setChoices((c) => ({ ...c, [o.groupId]: v }))}
+            onChange={(v) => setChoices((c) => choose(product, c, o, v) ?? c)}
+            full={
+              o.recolours
+                ? (v) => choose(product, choices, o, v) === null
+                : undefined
+            }
           />
         ))}
+        {product.colouring?.max && options.some((o) => o.recolours) && (
+          <p className="text-sm text-text-muted">
+            One print takes up to {product.colouring.max} colours. A colour that
+            is greyed out fits once two parts share one.
+          </p>
+        )}
 
         {slotsOffer && (
           <SlotInputs

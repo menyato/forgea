@@ -4,11 +4,12 @@ import {
   type ProductSizeView,
   scaledSize,
   type SizeCm,
+  SizeFinish,
 } from '@forgea/types';
 import { PRODUCT_SIZES_MAX } from '@forgea/validation/constants';
 import { useState } from 'react';
 import { Button } from '~/components/ui/button';
-import { Field } from '~/components/ui/field';
+import { Field, SelectField } from '~/components/ui/field';
 import { VariantFile } from './variant-file';
 
 const AXES = [
@@ -16,6 +17,25 @@ const AXES = [
   ['y', 'Depth'],
   ['z', 'Height'],
 ] as const;
+
+/** The sizes as saving sends them (the API reads a variant's own file again). */
+export const sizeValues = (sizes: readonly ProductSizeView[]) =>
+  sizes.map((s) => ({
+    // An emptied name: the size goes by its measurements.
+    label: s.label.trim() || formatSizeCm(s.size),
+    sizeXcm: s.size.x,
+    sizeYcm: s.size.y,
+    sizeZcm: s.size.z,
+    grams: s.grams,
+    printHours: s.printHours,
+    isDefault: s.isDefault,
+    ...(s.materialId ? { materialId: s.materialId } : {}),
+    ...(s.printFile ? { printFileKey: s.printFile.fileKey } : {}),
+    ...(s.finish ? { finish: s.finish } : {}),
+    ...(s.finish === SizeFinish.ONE_COLOUR && s.finishColour
+      ? { finishColour: s.finishColour }
+      : {}),
+  }));
 
 const EMPTY: SizeCm = { x: '', y: '', z: '' };
 
@@ -46,9 +66,12 @@ export function SizesEditor({
   errors,
   materials,
   productMaterialId,
+  partColours,
 }: {
   materials: readonly MaterialView[];
   productMaterialId: string;
+  /** The colours customers pick its parts in, by name; empty when they recolour nothing. */
+  partColours: readonly string[];
   measured: SizeCm;
   onMeasured: (size: SizeCm) => void;
   sizes: ProductSizeView[];
@@ -169,7 +192,9 @@ export function SizesEditor({
             {/* Stacked, so a row fits the narrow form column on any screen. */}
             <Field
               label={
-                isVariant(s, i) ? 'Name (customers see it)' : 'Name (for you)'
+                isVariant(s, i) || s.finish
+                  ? 'Name (customers see it)'
+                  : 'Name (for you)'
               }
               name={`sizes-${i}-label`}
               value={s.label}
@@ -225,6 +250,46 @@ export function SizesEditor({
               >
                 Make it a variant (own material or file)
               </Button>
+            )}
+            {partColours.length > 0 && (
+              <SelectField
+                label="Its parts' colours"
+                name={`sizes-${i}-finish`}
+                value={
+                  s.finish === SizeFinish.ONE_COLOUR
+                    ? `one:${s.finishColour ?? ''}`
+                    : (s.finish ?? '')
+                }
+                onChange={(e) => {
+                  const v = e.currentTarget.value;
+                  change(
+                    i,
+                    v.startsWith('one:')
+                      ? {
+                          finish: SizeFinish.ONE_COLOUR,
+                          finishColour: v.slice('one:'.length),
+                        }
+                      : {
+                          finish:
+                            v === SizeFinish.AS_CHOSEN
+                              ? SizeFinish.AS_CHOSEN
+                              : null,
+                          finishColour: null,
+                        },
+                  );
+                }}
+                hint="A finish is chosen by its name, e.g. Colour, or White, to paint"
+              >
+                <option value="">Customers choose them</option>
+                <option value={SizeFinish.AS_CHOSEN}>
+                  Customers choose them (a finish, shown by its name)
+                </option>
+                {partColours.map((c) => (
+                  <option key={c} value={`one:${c}`}>
+                    All in {c} (a finish, shown by its name)
+                  </option>
+                ))}
+              </SelectField>
             )}
             <div className="flex flex-wrap items-center justify-between gap-3 text-sm">
               <label className="flex items-center gap-1">

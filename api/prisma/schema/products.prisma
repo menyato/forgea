@@ -89,6 +89,16 @@ model Product {
   designSlots       Json         @default("[]")
   partColourGroupId String?      @db.Uuid
   partColourGroup   OptionGroup? @relation("PartColours", fields: [partColourGroupId], references: [id], onDelete: Restrict)
+  /// One print takes at most this many filaments (the reels its printer holds): customers'
+  /// part colours are kept within it, the colours that never change counted. Null = no limit.
+  /// 2-16 (CHECK).
+  maxColours        Int?
+  /// One of a family of products made alike ("Figure"), each a style of it: their pages offer
+  /// each other, the colours chosen kept. `familyGroup` sorts the styles ("Woman", "Boy"),
+  /// `familyLabel` names this one. Family and label together, a group only with them (CHECK).
+  family            String?
+  familyGroup       String?
+  familyLabel       String?
   /// It lights up (ProductLight in @forgea/types): the model parts that glow, and where it
   /// takes a customer's own panel and how that is made. Null: it doesn't light up. Validated
   /// by the API (ProductLightDto); the panel's reels are in `lightFilaments`.
@@ -135,6 +145,7 @@ model Product {
 
   @@index([active, id])
   @@index([categoryId])
+  @@index([family])
   // Every model a visitor loads is checked against its product.
   @@index([modelFileKey])
   @@map("products")
@@ -165,6 +176,11 @@ model ProductSize {
   /// the API): its grams and hours are the slicer's, and an order of it prints from this file.
   /// Null = printed from the product's files. An object (CHECK).
   printFile      Json?
+  /// A finish of the same piece, chosen by its name: AS_CHOSEN prints the parts in the colours
+  /// chosen, ONE_COLOUR all of it in `finishColour` (a choice of the product's part colours, by
+  /// label; set for it alone, CHECK): "White, to paint". Null = a plain size or a variant.
+  finish         SizeFinish?
+  finishColour   String?
   /// A variant's colours, linked to the reels that print them (`reelForColour`, set by the API
   /// when it is saved): what each gram of it costs.
   colours        ProductSizeColour[]
@@ -172,6 +188,11 @@ model ProductSize {
 
   @@unique([productId, label])
   @@map("product_sizes")
+}
+
+enum SizeFinish {
+  AS_CHOSEN
+  ONE_COLOUR
 }
 
 /// What one colour of a variant takes (from its print file) and the reel it prints from: its
@@ -224,7 +245,8 @@ model ProductColour {
   stockItem   StockItem? @relation(fields: [stockItemId], references: [id], onDelete: SetNull)
   sortOrder   Int        @default(0)
 
-  @@unique([productId, colour])
+  // Two parts may start in one colour ("White" clothes on a "White" stand), told apart in the file.
+  @@unique([productId, colour, hex])
   @@map("product_colours")
 }
 

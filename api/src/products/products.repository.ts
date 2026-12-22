@@ -59,6 +59,8 @@ export class ProductsRepository {
                 { textStyle: { not: null } },
                 // A slot customers may change (jsonb containment: any element with it).
                 { designSlots: { array_contains: [{ editable: true }] } },
+                // A style of a family (a figure): made theirs by its style and colours.
+                { family: { not: null } },
               ],
             }
           : {}),
@@ -86,6 +88,16 @@ export class ProductsRepository {
     return this.prisma.product.findFirst({
       where: { slug, active: true },
       include: withConfiguration,
+    });
+  }
+
+  /** The styles of a family the shop shows, sorted by their group, then oldest first. */
+  styles(family: string) {
+    return this.prisma.product.findMany({
+      where: { family, active: true },
+      orderBy: [{ familyGroup: 'desc' }, { createdAt: 'asc' }, { id: 'asc' }],
+      select: { slug: true, familyGroup: true, familyLabel: true },
+      take: 60,
     });
   }
 
@@ -234,7 +246,7 @@ export class ProductsRepository {
       select: {
         values: {
           where: { active: true, swatchHex: { not: null } },
-          select: { label: true },
+          select: { label: true, swatchHex: true, stockItemId: true },
         },
       },
     });
@@ -516,6 +528,11 @@ const fields = (dto: SaveProductDto) => ({
     dto.colours.some((c) => c.part) || dto.slots.length > 0
       ? (dto.partColourGroupId ?? null)
       : null,
+  // The reels one print takes: only where customers choose its colours.
+  maxColours: dto.colours.some((c) => c.part) ? (dto.maxColours ?? null) : null,
+  family: dto.family?.name ?? null,
+  familyGroup: dto.family?.group || null,
+  familyLabel: dto.family?.label ?? null,
   // As checked by DesignSlots.check (ProductsService).
   designSlots: dto.slots as unknown as Prisma.InputJsonValue,
   // As checked by ProductsService.checkLight; its reels are rows (lightFilaments).
@@ -594,6 +611,8 @@ const sizeRow = (s: VariantSize, sortOrder: number) => ({
   isDefault: s.isDefault,
   sortOrder,
   materialId: s.materialId ?? null,
+  finish: s.finish ?? null,
+  finishColour: s.finish === 'ONE_COLOUR' ? (s.finishColour ?? null) : null,
   printFile: s.printFile
     ? (s.printFile as unknown as Prisma.InputJsonValue)
     : Prisma.DbNull,

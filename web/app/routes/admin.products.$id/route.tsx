@@ -32,7 +32,9 @@ import { buttonClass } from '~/components/ui/button';
 import { useCan } from '~/features/admin/access';
 import { AdminHeader, ViewOnly } from '~/features/admin/admin-ui';
 import { checked, saveNew, text } from '~/features/admin/staff.server';
+import { PRODUCT_FAMILY_NAME_MAX_LENGTH } from '@forgea/validation/constants';
 import { lightSettingOf } from './light-editor';
+import { sizeValues } from './sizes-editor';
 import { jsonField, validateForm } from '~/lib/forms.server';
 import type { ApiClient } from '~/lib/api-client.server';
 import { allPages } from '~/lib/all-pages.server';
@@ -301,6 +303,8 @@ export async function action({ request, params, context }: Route.ActionArgs) {
       colours: jsonField(form, 'colours') ?? [],
       printFiles: jsonField(form, 'printFiles') ?? [],
       partColourGroupId: text(form, 'partColourGroupId'),
+      maxColours: text(form, 'maxColours'),
+      family: jsonField(form, 'family') ?? null,
       slots: jsonField(form, 'slots') ?? [],
       // Absent or null: it doesn't light up.
       light: jsonField(form, 'light') ?? null,
@@ -359,19 +363,25 @@ async function duplicate(api: ApiClient, id: string) {
       ...(p.size
         ? { sizeXcm: p.size.x, sizeYcm: p.size.y, sizeZcm: p.size.z }
         : {}),
-      sizes: p.sizes.map((s) => ({
-        label: s.label,
-        sizeXcm: s.size.x,
-        sizeYcm: s.size.y,
-        sizeZcm: s.size.z,
-        grams: s.grams,
-        printHours: s.printHours,
-        isDefault: s.isDefault,
-      })),
+      sizes: sizeValues(p.sizes),
       colours: p.colours,
       printFiles: p.printFiles.map((f) => ({ key: f.fileKey, name: f.name })),
       ...(p.partColourGroupId
         ? { partColourGroupId: p.partColourGroupId }
+        : {}),
+      ...(p.maxColours ? { maxColours: p.maxColours } : {}),
+      // Another style of its family, to be named.
+      ...(p.family
+        ? {
+            family: {
+              name: p.family.name,
+              ...(p.family.group ? { group: p.family.group } : {}),
+              label: `${p.family.label} (copy)`.slice(
+                0,
+                PRODUCT_FAMILY_NAME_MAX_LENGTH,
+              ),
+            },
+          }
         : {}),
       slots: p.slots,
       // Its light: what glows, its customers' panel and the reels that panel prints from.

@@ -36,14 +36,17 @@ import type {
 } from '@forgea/validation';
 import {
   PRODUCT_SIZE_GROUP_ID,
+  coloursUsed,
   reelForColour,
   shownColours,
+  startingChoice,
 } from '@forgea/types';
 import { toPage } from '../common/pagination/keyset.js';
 import { Prisma } from '../generated/prisma/client.js';
 import {
   OptionKind,
   ProfitKind,
+  SizeFinish,
   UploadPurpose,
 } from '../generated/prisma/enums.js';
 import { PricingService } from '../pricing/pricing.service.js';
@@ -55,6 +58,7 @@ import {
   componentCost,
   type CostedComponent,
   extraCostOf,
+  fixedChoice,
   priceLinesOffOf,
   ProductConfigurator,
   profitOf,
@@ -158,6 +162,14 @@ export class ProductsService {
       text: await this.studio.offer(p),
       slots: await this.slots.offer(p),
       light: lightView(p.light, p.lightFilaments),
+      colouring: this.configurator.colouring(p),
+      styles: p.family
+        ? (await this.products.styles(p.family)).map((s) => ({
+            slug: s.slug,
+            group: s.familyGroup,
+            label: s.familyLabel!,
+          }))
+        : [],
     };
   }
 
@@ -795,9 +807,9 @@ export class ProductsService {
       throw new BadRequestException('Two sizes have the same name');
     }
     // Customers tell sizes apart by their measurements alone; variants (their own material or
-    // file) by their name, so two of them may share a size.
+    // file) and finishes by their name, so two of them may share a size.
     const measures = dto.sizes
-      .filter((s) => !s.materialId && !s.printFileKey)
+      .filter((s) => !s.materialId && !s.printFileKey && !s.finish)
       .map(
         (s) => `${Number(s.sizeXcm)}×${Number(s.sizeYcm)}×${Number(s.sizeZcm)}`,
       );
@@ -807,7 +819,10 @@ export class ProductsService {
     if (dto.sizes.filter((s) => s.isDefault).length > 1) {
       throw new BadRequestException('Only one size can be the default');
     }
-    const colours = dto.colours.map((c) => c.colour.toLowerCase());
+    // Two parts customers recolour may start in one colour; any other colour is listed once.
+    const colours = dto.colours
+      .filter((c) => !c.part)
+      .map((c) => c.colour.toLowerCase());
     if (new Set(colours).size !== colours.length) {
       throw new BadRequestException('A colour is listed twice');
     }
@@ -932,7 +947,13 @@ export class ProductsService {
         'Name each colour customers choose (e.g. Body)',
       );
     const parts = dto.colours.filter((c) => c.part);
-    if (parts.length === 0) return;
+    if (parts.length === 0) {
+      if (dto.sizes.some((s) => s.finish))
+        throw new BadRequestException(
+          'A finish needs parts customers recolour: name one on the colours first',
+        );
+      return;
+    }
     const names = parts.map((c) => c.part!.toLowerCase());
     if (new Set(names).size !== names.length)
       throw new BadRequestException('Two parts have the same name');
@@ -963,6 +984,16 @@ export class ProductsService {
         `"${clash.part}" is already an option of this product: name the part differently`,
       );
     const offered = new Set(group.values.map((v) => v.label.toLowerCase()));
+    const finish = dto.sizes.find(
+      (s) =>
+        s.finish === SizeFinish.ONE_COLOUR &&
+        !group.values.some((v) => v.label === s.finishColour),
+    );
+    if (finish)
+      throw new BadRequestException(
+        `${finish.label}: ${finish.finishColour} isn't one of the colours customers pick from`,
+      );
+    this.checkStart(dto, group.values);
     // A part printed from a filament on the shelf goes by that filament's name: customers
     // then start at the first colour offered.
     const outside = parts.find(
@@ -971,6 +1002,34 @@ export class ProductsService {
     if (outside)
       throw new BadRequestException(
         `${outside.part} starts in ${outside.colour}, which isn't one of the colours customers pick from`,
+      );
+  }
+
+  /** The colours it starts in fit one print, so the page opens on one that can be ordered. */
+  private checkStart(
+    dto: SaveProductDto,
+    values: readonly {
+      label: string;
+      swatchHex: string | null;
+      stockItemId: string | null;
+    }[],
+  ): void {
+    if (!dto.maxColours) return;
+    const row = (c: SaveProductDto['colours'][number]) => ({
+      ...c,
+      stockItemId: c.stockItemId ?? null,
+    });
+    const used = coloursUsed(
+      dto.colours
+        .filter((c) => c.part)
+        .map((c) => ({ value: startingChoice(values, row(c))!.label })),
+      dto.colours
+        .filter((c) => !c.part)
+        .map((c) => fixedChoice(values, row(c))?.label ?? c.hex.toLowerCase()),
+    );
+    if (used > dto.maxColours)
+      throw new BadRequestException(
+        `It starts in ${used} colours; one print takes ${dto.maxColours}`,
       );
   }
 
@@ -1030,6 +1089,11 @@ export class ProductsService {
         stockItemId: c.stockItemId,
       })),
       partColourGroupId: p.partColourGroupId,
+      maxColours: p.maxColours,
+      family:
+        p.family && p.familyLabel
+          ? { name: p.family, group: p.familyGroup, label: p.familyLabel }
+          : null,
       slicedFile: p.slicedFile,
       printFiles: p.printFiles.map(printFileView),
       size: productSize(p),
@@ -1046,6 +1110,8 @@ export class ProductsService {
         isDefault: s.isDefault,
         materialId: s.materialId,
         printFile: (s.printFile as unknown as PrintFile | null) ?? null,
+        finish: s.finish,
+        finishColour: s.finishColour,
         colours: s.colours.map((c) => ({
           colour: c.colour,
           hex: c.hex,
@@ -1075,9 +1141,12 @@ export class ProductsService {
   }
 
   private summary(p: ConfigurableProduct) {
-    // Designed on its page: a text studio piece, or one with a text or logo place customers fill.
+    // Designed on its page: a text studio piece, one with a text or logo place customers fill,
+    // or a style of a family (a figure).
     const personalised =
-      p.textStyle !== null || this.slots.of(p).some((s) => s.editable);
+      p.textStyle !== null ||
+      p.family !== null ||
+      this.slots.of(p).some((s) => s.editable);
     return {
       id: p.id,
       slug: p.slug,

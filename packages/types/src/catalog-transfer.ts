@@ -1,8 +1,9 @@
 import type { PriceLine } from './custom-requests.js';
-import type { ProductPart } from './catalog.js';
+import type { ProductFamily, ProductPart } from './catalog.js';
 import type {
   OptionKind,
   ProfitKind,
+  SizeFinish,
   TextDecor,
   TextStyle,
 } from './generated/prisma/enums.js';
@@ -79,9 +80,18 @@ export interface CatalogOptionGroup {
     extraPrice: string;
     /** Material code the value switches to (e.g. "PETG"), if any. */
     material: string | null;
+    /** The filament it is printed from (absent: kept, or none). */
+    reel?: CatalogReel;
     sortOrder: number;
     active: boolean;
   }[];
+}
+
+/** A filament on the shelf, by what it is called there; left out where it isn't on one. */
+export interface CatalogReel {
+  /** Material code. */
+  material: string;
+  colour: string;
 }
 
 /** A file carried inside the catalog: its bytes, base64-encoded. */
@@ -150,9 +160,15 @@ export interface CatalogProduct {
     part?: string | null;
     /** The part colours' choice it starts in (a label); none = automatic. */
     startsAs?: string | null;
+    /** The filament it is printed from (absent: kept, or none). */
+    reel?: CatalogReel;
   }[];
   /** The option group customers recolour named parts from (by name). */
   partColourGroup?: string | null;
+  /** The most colours one print takes (absent: kept, or no limit). */
+  maxColours?: number | null;
+  /** The family it is a style of (absent: kept, or none). */
+  family?: ProductFamily | null;
   /** Printed here; false: bought or put together (absent in older files: true). */
   printed?: boolean;
   /** The prints one piece is made in (absent: kept, or none). */
@@ -175,6 +191,11 @@ export interface CatalogProduct {
     default: boolean;
     /** A variant's own material, by code (optional; its sliced file stays as it is here). */
     material?: string | null;
+    /** A finish of the same piece; `finishColour` (a part colour's label) for ONE_COLOUR. */
+    finish?: SizeFinish | null;
+    finishColour?: string | null;
+    /** Its own sliced file: only when the export was asked for the print files. */
+    printFile?: CatalogAsset;
   }[];
 }
 

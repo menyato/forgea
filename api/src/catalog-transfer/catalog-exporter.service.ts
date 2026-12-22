@@ -3,10 +3,17 @@ import {
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
-import type { CatalogAsset, CatalogFile, ProductPart } from '@forgea/types';
+import type {
+  CatalogAsset,
+  CatalogFile,
+  PrintFile,
+  ProductPart,
+} from '@forgea/types';
 import { CategoriesService } from '../categories/categories.service.js';
 import { MaterialsService } from '../materials/materials.service.js';
 import { ProductOptionsService } from '../product-options/product-options.service.js';
+import { StockService } from '../stock/stock.service.js';
+import { studioDay } from '../common/studio-day.js';
 import { PartsService } from '../parts/parts.service.js';
 import { priceLinesOffOf, profitOf } from '../products/product-configurator.js';
 import { ProductsRepository } from '../products/products.repository.js';
@@ -28,6 +35,7 @@ export class CatalogExporter {
     private readonly uploads: UploadsService,
     private readonly fonts: FontsService,
     private readonly parts: PartsService,
+    private readonly stock: StockService,
   ) {}
 
   /**
@@ -70,6 +78,16 @@ export class CatalogExporter {
     const usedCategories = new Set(
       products.flatMap((p) => (p.category ? [p.category.slug] : [])),
     );
+    const shelf = new Map(
+      (await this.stock.filaments(studioDay())).map((f) => [
+        f.id,
+        { material: f.material, colour: f.colour },
+      ]),
+    );
+    const reelOf = (stockItemId: string | null) => {
+      const reel = stockItemId ? shelf.get(stockItemId) : undefined;
+      return reel ? { reel } : {};
+    };
     const categories = textOnly
       ? allCategories.filter((c) => usedCategories.has(c.slug))
       : allCategories;
@@ -113,6 +131,7 @@ export class CatalogExporter {
           material: v.materialId
             ? (materialCode.get(v.materialId) ?? null)
             : null,
+          ...reelOf(v.stockItemId),
           sortOrder: v.sortOrder,
           active: v.active,
         })),
@@ -176,10 +195,16 @@ export class CatalogExporter {
             colour: c.colour,
             hex: c.hex,
             grams: c.grams.toString(),
+            ...reelOf(c.stockItemId),
             ...(c.part ? { part: c.part } : {}),
             ...(c.part && c.startsAs ? { startsAs: c.startsAs } : {}),
           })),
           partColourGroup: p.partColourGroup?.name ?? null,
+          maxColours: p.maxColours,
+          family:
+            p.family && p.familyLabel
+              ? { name: p.family, group: p.familyGroup, label: p.familyLabel }
+              : null,
           text:
             p.textStyle && p.textColourGroup
               ? {
@@ -239,18 +264,30 @@ export class CatalogExporter {
                 ),
               }
             : {}),
-          sizes: p.sizes.map((s) => ({
-            label: s.label,
-            size: {
-              x: s.sizeXcm.toString(),
-              y: s.sizeYcm.toString(),
-              z: s.sizeZcm.toString(),
-            },
-            grams: s.grams.toString(),
-            printHours: s.printHours.toString(),
-            default: s.isDefault,
-            ...(s.material ? { material: s.material.code } : {}),
-          })),
+          sizes: await Promise.all(
+            p.sizes.map(async (s) => ({
+              label: s.label,
+              size: {
+                x: s.sizeXcm.toString(),
+                y: s.sizeYcm.toString(),
+                z: s.sizeZcm.toString(),
+              },
+              grams: s.grams.toString(),
+              printHours: s.printHours.toString(),
+              default: s.isDefault,
+              ...(s.material ? { material: s.material.code } : {}),
+              ...(s.finish ? { finish: s.finish } : {}),
+              ...(s.finishColour ? { finishColour: s.finishColour } : {}),
+              ...(withPrintFiles && s.printFile
+                ? {
+                    printFile: await this.asset(
+                      (s.printFile as unknown as PrintFile).fileKey,
+                      p.slug,
+                    ),
+                  }
+                : {}),
+            })),
+          ),
         })),
       ),
     };

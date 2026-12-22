@@ -17,10 +17,16 @@ import {
   PRICE_LINES,
   type PriceLine,
   type PrintFile,
+  coloursUsed,
+  type ProductColouring,
   startingChoice,
 } from '@forgea/types';
 import { Prisma } from '../generated/prisma/client.js';
-import { OptionKind, type ProfitKind } from '../generated/prisma/enums.js';
+import {
+  OptionKind,
+  type ProfitKind,
+  SizeFinish,
+} from '../generated/prisma/enums.js';
 // How customers see a size and orders store it: one rule, kept with the estimates.
 import { sizeLabel } from '../stock/production-estimate.js';
 export { sizeLabel };
@@ -213,6 +219,7 @@ export class ProductConfigurator {
   private partOptions(product: ConfigurableProduct): ProductOption[] {
     const group = product.partColourGroup;
     if (!group?.active || group.values.length === 0) return [];
+    const all = product.colours.reduce((n, c) => n + Number(c.grams), 0);
     return product.colours.flatMap((c): ProductOption[] => {
       if (!c.part) return [];
       const start = startingChoice(group.values, c) ?? group.values[0]!;
@@ -230,9 +237,47 @@ export class ProductConfigurator {
           })),
           defaultValueId: start.id,
           recolours: c.hex.toLowerCase(),
+          ...(Number(c.grams) < all * DETAIL_SHARE ? { detail: true } : {}),
         },
       ];
     });
+  }
+
+  /**
+   * How its parts are coloured: every colour of its file, those that never change, and how many
+   * one print takes. Null when customers recolour nothing.
+   */
+  colouring(product: ConfigurableProduct): ProductColouring | null {
+    if (this.partOptions(product).length === 0) return null;
+    return {
+      file: product.colours.map((c) => c.hex.toLowerCase()),
+      fixed: this.fixedColours(product),
+      max: product.maxColours,
+    };
+  }
+
+  /**
+   * The colours that never change, as the part colours' values: the one printed from the same
+   * reel or named like it, so a part in that colour adds none. Any other counts by its look.
+   */
+  private fixedColours(product: ConfigurableProduct): string[] {
+    const values = product.partColourGroup?.values ?? [];
+    return product.colours
+      .filter((c) => !c.part)
+      .map((c) => fixedChoice(values, c)?.id ?? c.hex.toLowerCase());
+  }
+
+  /** The one colour a chosen finish prints everything in; null when the parts keep theirs. */
+  private oneColour(
+    product: ConfigurableProduct,
+    size: ConfigurableSize | undefined,
+  ) {
+    if (size?.finish !== SizeFinish.ONE_COLOUR) return null;
+    return (
+      product.partColourGroup?.values.find(
+        (v) => v.label === size.finishColour,
+      ) ?? null
+    );
   }
 
   /**
@@ -241,23 +286,29 @@ export class ProductConfigurator {
    * their name, then their measurements.
    */
   private sizeOption(product: ConfigurableProduct): ProductOption[] {
-    if (product.sizes.length === 0) return [];
+    // A finish whose colour is switched off can't be printed now.
+    const sizes = product.sizes.filter(
+      (s) => s.finish !== SizeFinish.ONE_COLOUR || this.oneColour(product, s),
+    );
+    if (sizes.length === 0) return [];
     return [
       {
         groupId: PRODUCT_SIZE_GROUP_ID,
-        // Variants (their own material or file) are versions of it, chosen by name.
-        name: product.sizes.some(isVariant) ? 'Version' : 'Size',
+        // Variants (their own material or file) and finishes are versions of it, chosen by name.
+        name: sizes.some((s) => isVariant(s) || s.finish) ? 'Version' : 'Size',
         kind: 'SIZE',
         required: true,
         maxLength: null,
-        choices: product.sizes.map((s) => ({
-          id: s.id,
-          label: sizeLabel(s),
-          swatchHex: null,
-        })),
-        defaultValueId: (
-          product.sizes.find((s) => s.isDefault) ?? product.sizes[0]!
-        ).id,
+        choices: sizes.map((s) => {
+          const allIn = this.oneColour(product, s);
+          return {
+            id: s.id,
+            label: sizeLabel(s),
+            swatchHex: null,
+            ...(allIn ? { allIn: allIn.id } : {}),
+          };
+        }),
+        defaultValueId: (sizes.find((s) => s.isDefault) ?? sizes[0]!).id,
       },
     ];
   }
@@ -317,11 +368,17 @@ export class ProductConfigurator {
       effects: [],
       configKey: '',
     };
+    // A finish in one colour: the parts have none of their own to choose.
+    const size = offered.get(PRODUCT_SIZE_GROUP_ID);
+    const allIn = size?.choices.find(
+      (c) => c.id === (given.get(size.groupId)?.valueId ?? size.defaultValueId),
+    )?.allIn;
     for (const option of offered.values()) {
       const selection = given.get(option.groupId);
       if (option.kind === 'SIZE') {
         this.applySize(product, option, selection, result);
       } else if (option.recolours) {
+        if (allIn) continue;
         this.applyPart(product, option, selection, result);
       } else if (option.kind === OptionKind.TEXT) {
         this.applyText(product, option, selection, result);
@@ -329,10 +386,32 @@ export class ProductConfigurator {
         this.applyChoice(product, option, selection, result);
       }
     }
+    this.checkColours(product, offered, result);
     result.configKey = JSON.stringify(
       [...result.selections].sort((a, b) => a.groupId.localeCompare(b.groupId)),
     );
     return result;
+  }
+
+  /** No more colours than one print takes (the page keeps within it; this is the rule). */
+  private checkColours(
+    product: ConfigurableProduct,
+    offered: ReadonlyMap<string, ProductOption>,
+    { selections }: Configuration,
+  ): void {
+    if (product.maxColours === null) return;
+    const parts = selections.flatMap((s) =>
+      offered.get(s.groupId)?.recolours && s.valueId
+        ? [{ value: s.valueId }]
+        : [],
+    );
+    if (
+      parts.length > 0 &&
+      coloursUsed(parts, this.fixedColours(product)) > product.maxColours
+    )
+      throw new BadRequestException(
+        `One print takes up to ${product.maxColours} colours: give two parts the same one`,
+      );
   }
 
   /**
@@ -542,6 +621,19 @@ export function partGroupId(productId: string, hex: string): string {
 }
 
 type ConfigurableSize = ConfigurableProduct['sizes'][number];
+
+/** A part under this share of the print's grams is a small one (eyes, lips). */
+const DETAIL_SHARE = 0.03;
+
+/** The part colour a colour that never changes prints as: from its reel, or named like it. */
+export const fixedChoice = <
+  T extends { label: string; stockItemId: string | null },
+>(
+  values: readonly T[],
+  c: { colour: string; stockItemId: string | null },
+): T | undefined =>
+  values.find((v) => v.stockItemId && v.stockItemId === c.stockItemId) ??
+  values.find((v) => v.label.toLowerCase() === c.colour.toLowerCase());
 
 /** A size that is a variant: its own material or its own print file. */
 export const isVariant = (

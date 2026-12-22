@@ -532,7 +532,16 @@ export class StockRepository {
         material: { select: { code: true } },
         modelFileKey: true,
         sizes: {
-          select: { sizeXcm: true, sizeYcm: true, sizeZcm: true },
+          // What names it (sizeLabel): a variant or a finish goes by its name.
+          select: {
+            label: true,
+            materialId: true,
+            printFile: true,
+            finish: true,
+            sizeXcm: true,
+            sizeYcm: true,
+            sizeZcm: true,
+          },
           orderBy: { sortOrder: 'asc' },
         },
         optionValues: {

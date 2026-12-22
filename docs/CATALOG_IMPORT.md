@@ -177,6 +177,15 @@ Newer files may also carry (all optional, so older files still import):
 - `profit` on a product: `{ "kind": "PERCENT" | "FIXED", "value": "50" }`, its own profit rule;
 - `fonts`: `[{ "name", "active", "sortOrder", "file": { "name", "base64" } }]`, matched by name,
   each file read like an upload (it must write English or Arabic);
+- `maxColours` on a product: the most colours one print takes (2 to 16);
+- `family` on a product: `{ "name", "group": "…" | null, "label" }`, the styles that offer each
+  other on their pages;
+- `finish` on a size: `"AS_CHOSEN"` or `"ONE_COLOUR"`, with `finishColour` (a label in the
+  product's part colours) for the second; and `printFile`: `{ "name", "base64" }`, the size's own
+  sliced file, whose grams and time replace the typed ones;
+- `reel` on an option value or a product colour: `{ "material", "colour" }`, the filament it is
+  printed from. It is linked only when that filament is on this installation's shelf; an import
+  never adds one;
 - `text` on a product (personalised): `{ "style": "KEYCHAIN" | "NAME" | "MONOGRAM" | "LETTERS" |
 "INITIAL_NAME" | "COUPLE", "maxChars", "letterHeightMm", "letterDepthMm", "baseDepthMm", "maxWidthMm",
 "colourGroup" (an option group's name), "extraColourPrice" }`, and optionally `"sizesMm"` (more

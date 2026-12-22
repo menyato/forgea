@@ -158,9 +158,13 @@ describe('The shelf, and prints in parts (e2e)', () => {
       await ordered(),
     );
     const making = async () =>
-      ((await me.get('/pieces/making').expect(200)).body as MakingView[]).find(
-        (l) => l.orderNumber === o.orderNumber,
-      );
+      (
+        (
+          await me
+            .get(`/pieces/making?productId=${studio.product.id}`)
+            .expect(200)
+        ).body as MakingView[]
+      ).find((l) => l.orderNumber === o.orderNumber);
     expect(await making()).toMatchObject({ done: 0, hoursLeft: '4.50' });
 
     // The base done at exactly its grams: no correction, and it isn't whole yet.

@@ -273,6 +273,26 @@ piece made only for clients as **Made to order**: the quotation builder lists th
 **Custom orders**. A product's page shows how often it was quoted (sent, accepted, declined), per
 variant, with its latest quotations and how each looks to the customer.
 
+**One piece in several styles** (a figure's hijab or hair): make each style its own product, then on
+each one's form give the same **Family** name (e.g. "Figure"), a group ("Woman", "Boy") and what the
+style is called ("Classic"). Each one's page then offers the others, and the colours a customer has
+picked come along where the other style has the same part and colour.
+
+**Colours one print takes** (on **Colours**): the most colours a customer may use at once (5 on the
+X2D: four reels in the AMS and the outside spool). At the limit, the shop greys out new colours and
+says to give two parts the same one; an order over it is refused.
+
+**Finishes**: under **Sizes and variants**, a variant's **Its parts' colours** is either as the
+customer picks them, or all in one colour (a white one to paint). In one colour there are no parts
+to choose, and stock takes all of its grams from that colour's reel.
+
+**An order in the customer's colours**: the order's 3MF comes with those colours already set (parts
+of one colour share a reel, and purging follows the new colours). Check that each filament matches
+the reel you loaded, slice and print. A variant with its own sliced file prints from that file.
+
+**The figures** come from Figurine Maker on the studio's computer, one catalogue file each: import
+them under **Import & export**.
+
 **Custom requests by outcome**: Orders → Custom requests filters **New**, **Quote sent**,
 **Accepted**, **Declined** and **Cancelled**; a request's Quotations panel counts its quotations
 (sent, accepted, declined) and opens each **As the customer sees it**. Customers sort theirs the

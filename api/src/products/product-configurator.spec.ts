@@ -63,6 +63,10 @@ function product(): ConfigurableProduct {
     category: null,
     imageKeys: [],
     modelFileKey: null,
+    maxColours: null,
+    family: null,
+    familyGroup: null,
+    familyLabel: null,
     plateOrder: null,
     grams: D(10),
     printHours: D(1),
@@ -317,6 +321,8 @@ describe('ProductConfigurator', () => {
       materialId: null,
       material: null,
       printFile: null,
+      finish: null,
+      finishColour: null,
       colours: [],
     });
     // Real sizes replace the old shared Size option on this product.
@@ -485,6 +491,108 @@ describe('ProductConfigurator', () => {
       expect(
         configurator.unitPrice(calculator, p, configurator.starting(p)),
       ).toBe('2.20');
+    });
+
+    describe('within the colours one print takes', () => {
+      const ears = partGroupId('p', '#000000');
+      const choose = (max: number | null, bodyIs: string, earsAre: string) =>
+        configurator.configure({ ...parted(), maxColours: max }, [
+          { groupId: body, valueId: bodyIs },
+          { groupId: ears, valueId: earsAre },
+        ]);
+
+      it('counts the colours that never change', () => {
+        expect(() => choose(2, 'white', 'black')).toThrow(
+          'One print takes up to 2 colours',
+        );
+        expect(choose(2, 'white', 'white').chosen).toHaveLength(2);
+        expect(choose(3, 'copper', 'black').chosen).toHaveLength(2);
+        expect(choose(null, 'copper', 'black').chosen).toHaveLength(2);
+      });
+
+      it('counts one that never changes once with a part in the same colour', () => {
+        const p = { ...parted(), maxColours: 2 };
+        p.colours[2] = colour('White', '#808080', 1, null);
+        expect(configurator.colouring(p)).toEqual({
+          file: ['#ffffff', '#000000', '#808080'],
+          fixed: ['white'],
+          max: 2,
+        });
+        expect(
+          configurator.configure(p, [{ groupId: body, valueId: 'white' }])
+            .chosen,
+        ).toHaveLength(2);
+      });
+    });
+
+    describe('with finishes', () => {
+      const finish = (
+        id: string,
+        label: string,
+        kind: 'AS_CHOSEN' | 'ONE_COLOUR',
+        finishColour: string | null,
+        grams: number,
+      ) => ({
+        id,
+        productId: 'p',
+        label,
+        sizeXcm: D(6),
+        sizeYcm: D(5),
+        sizeZcm: D(8),
+        grams: D(grams),
+        printHours: D(1),
+        isDefault: kind === 'AS_CHOSEN',
+        sortOrder: 0,
+        materialId: null,
+        material: null,
+        printFile: null,
+        finish: kind,
+        finishColour,
+        colours: [],
+      });
+      const finished = (): ConfigurableProduct => ({
+        ...parted(),
+        sizes: [
+          finish('colour', 'Colour', 'AS_CHOSEN', null, 10),
+          finish('plain', 'White, to paint', 'ONE_COLOUR', 'White', 4),
+        ],
+      });
+
+      it('offers them by name, one in one colour saying which', () => {
+        expect(configurator.offered(finished())[0]).toMatchObject({
+          name: 'Version',
+          defaultValueId: 'colour',
+          choices: [
+            { id: 'colour', label: 'Colour · 6 × 5 × 8 cm' },
+            {
+              id: 'plain',
+              label: 'White, to paint · 6 × 5 × 8 cm',
+              allIn: 'white',
+            },
+          ],
+        });
+      });
+
+      it('takes no part colours for the one in one colour', () => {
+        const plain = configurator.configure(finished(), [
+          { groupId: PRODUCT_SIZE_GROUP_ID, valueId: 'plain' },
+          { groupId: body, valueId: 'copper' },
+        ]);
+        expect(plain.chosen).toEqual([
+          { group: 'Version', value: 'White, to paint · 6 × 5 × 8 cm' },
+        ]);
+        expect(plain.selections).toHaveLength(1);
+      });
+
+      it('leaves out a finish whose colour is switched off', () => {
+        const p = finished();
+        p.partColourGroup!.values = p.partColourGroup!.values.filter(
+          (v) => v.label !== 'White',
+        );
+        expect(configurator.offered(p)[0]!.choices.map((c) => c.id)).toEqual([
+          'colour',
+        ]);
+      });
     });
 
     it('offers no parts once the colour group is switched off', () => {

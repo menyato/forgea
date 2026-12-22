@@ -1,11 +1,20 @@
+import type { ChosenOption } from '@forgea/types';
 import { Injectable, NotFoundException } from '@nestjs/common';
 import { PrismaService } from '../database/prisma.service.js';
 import { Prisma } from '../generated/prisma/client.js';
+import {
+  forOrderedColours,
+  orderedColours,
+} from '../products/ordered-colours.js';
 import { ModelOptimizer } from '../uploads/model-optimizer.js';
 import { UploadsService } from '../uploads/uploads.service.js';
 import { DesignSlots, type OrderedSlot } from './design-slots.js';
 import { printProject } from './print-project.js';
 import { TextStudio, type Measurement } from './text-studio.service.js';
+
+/** An order line's choices, as it stores them. */
+const optionsOf = (item: { options: unknown }) =>
+  (item.options as Partial<ChosenOption>[] | null) ?? [];
 
 /**
  * A personalised order line's print file in one colour: made again from the design as it was
@@ -46,11 +55,7 @@ export class PrintFiles {
               orderBy: { sortOrder: 'asc' },
               select: { fileKey: true },
             },
-            // Parts customers recolour: a colour row named for its part, choices from this group
-            colours: { select: { hex: true, part: true } },
-            partColourGroup: {
-              select: { values: { select: { label: true, swatchHex: true } } },
-            },
+            ...forOrderedColours,
           },
         },
       },
@@ -89,17 +94,9 @@ export class PrintFiles {
         stl: f.bytes,
       };
     });
-    // The parts recoloured on the order ("Base: White"): their file colour -> the chosen swatch.
-    const chosen =
-      (item.options as { group?: string; value?: string }[] | null) ?? [];
-    const recolours = (item.product?.colours ?? []).flatMap((c) => {
-      if (!c.part) return [];
-      const label = chosen.find((o) => o.group === c.part)?.value;
-      const to = item.product?.partColourGroup?.values.find(
-        (v) => v.label === label,
-      )?.swatchHex;
-      return to ? [{ from: c.hex, to }] : [];
-    });
+    const recolours = item.product
+      ? orderedColours(item.product, optionsOf(item)).recolours
+      : [];
     // Ready to print: the print file with the text on its parts (the model's frames place it),
     // or the model itself when it is the slicer project.
     if (key.endsWith('.3mf')) {
@@ -180,7 +177,8 @@ export class PrintFiles {
   /**
    * A line made from a 3MF (a quotation line, a custom request), or a catalog line whose
    * product has one: that file as it was uploaded (its colours, plates and slicer settings),
-   * named after the order. Null for any other line.
+   * named after the order; one ordered in other colours than the file's, that file in the
+   * colours ordered, to slice (recolour.ts). Null for any other line.
    */
   private async productProject(
     orderId: string,
@@ -190,8 +188,11 @@ export class PrintFiles {
       where: { id: itemId, orderId, design: { equals: Prisma.DbNull } },
       select: {
         printFile: true,
+        options: true,
         order: { select: { orderNumber: true } },
-        product: { select: { slug: true, modelFileKey: true } },
+        product: {
+          select: { slug: true, modelFileKey: true, ...forOrderedColours },
+        },
       },
     });
     if (!item) return null;
@@ -201,11 +202,21 @@ export class PrintFiles {
     if (!key || !/\.(3mf|stl|glb)$/.test(key)) return null;
     if (typeof own !== 'string' && !key.endsWith('.3mf')) return null;
     const extension = key.slice(key.lastIndexOf('.'));
-    const name = item.product?.slug ?? 'print';
-    return {
-      name: `${item.order.orderNumber}-${name}${extension}`,
-      bytes: await this.uploads.read(key),
-    };
+    const name = `${item.order.orderNumber}-${item.product?.slug ?? 'print'}`;
+    const load = () => this.uploads.read(key);
+    if (typeof own !== 'string' && item.product) {
+      const { recolours, asMade } = orderedColours(
+        item.product,
+        optionsOf(item),
+      );
+      // A limit on its colours says the file has a filament for each part, more than the
+      // printer holds: its alike ones are always brought together.
+      if (!asMade || item.product.maxColours !== null) {
+        const bytes = await this.optimizer.recoloured(load, recolours);
+        if (bytes) return { name: `${name}-in-its-colours.3mf`, bytes };
+      }
+    }
+    return { name: `${name}${extension}`, bytes: await load() };
   }
 
   /**

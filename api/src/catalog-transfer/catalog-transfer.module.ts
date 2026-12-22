@@ -4,6 +4,7 @@ import { MaterialsModule } from '../materials/materials.module.js';
 import { PartsModule } from '../parts/parts.module.js';
 import { ProductOptionsModule } from '../product-options/product-options.module.js';
 import { ProductsModule } from '../products/products.module.js';
+import { StockModule } from '../stock/stock.module.js';
 import { TextStudioModule } from '../text-studio/text-studio.module.js';
 import { UploadsModule } from '../uploads/uploads.module.js';
 import { CatalogExporter } from './catalog-exporter.service.js';
@@ -18,6 +19,7 @@ import { CatalogTransferController } from './catalog-transfer.controller.js';
     PartsModule,
     ProductOptionsModule,
     ProductsModule,
+    StockModule,
     TextStudioModule,
     UploadsModule,
   ],

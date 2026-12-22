@@ -9,10 +9,13 @@ export function OptionPicker({
   option,
   value,
   onChange,
+  full,
 }: {
   option: ProductOption;
   value: string | undefined;
   onChange: (value: string) => void;
+  /** Whether a choice can't be made now: the print already holds all the colours it takes. */
+  full?: (value: string) => boolean;
 }) {
   const id = useId();
   const legend = (
@@ -59,13 +62,16 @@ export function OptionPicker({
       <div className="flex flex-wrap gap-2" role="radiogroup">
         {option.choices.map((c) => {
           const selected = value === c.id;
+          const off = !selected && (full?.(c.id) ?? false);
           return (
             <label
               key={c.id}
-              className={`flex cursor-pointer items-center gap-2 rounded-pill border px-3 py-1.5 text-sm has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-focus-ring ${
+              className={`flex items-center gap-2 rounded-pill border px-3 py-1.5 text-sm has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-focus-ring ${
                 selected
-                  ? 'border-accent bg-accent/10 font-semibold'
-                  : 'border-border hover:border-text-muted'
+                  ? 'cursor-pointer border-accent bg-accent/10 font-semibold'
+                  : off
+                    ? 'cursor-not-allowed border-border opacity-40'
+                    : 'cursor-pointer border-border hover:border-text-muted'
               }`}
             >
               <input
@@ -73,6 +79,7 @@ export function OptionPicker({
                 name={`option-${option.groupId}`}
                 value={c.id}
                 checked={selected}
+                disabled={off}
                 onChange={() => onChange(c.id)}
                 className="sr-only"
               />
