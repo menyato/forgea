@@ -22,6 +22,32 @@ async function addPhoneStandToCart(page: Page) {
   ).toBeVisible();
 }
 
+test('the header counts the cart even when a price answers while it is being counted', async ({
+  page,
+}) => {
+  await page.goto('/products/twist-vase');
+  // The page's data comes slowly: a new price answers before the cart is counted.
+  await page.route(/\/products\/twist-vase\.data/, async (route) => {
+    if (route.request().method() === 'GET')
+      await new Promise((done) => setTimeout(done, 1_500));
+    await route.continue().catch(() => undefined);
+  });
+  const sizes = page.getByRole('radiogroup').first().getByRole('radio');
+  const answered = (path: RegExp) =>
+    page.waitForResponse(
+      (r) => r.request().method() === 'POST' && path.test(r.url()),
+    );
+  const added = answered(/\/cart/);
+  await page.getByRole('button', { name: 'Add to cart' }).click();
+  await added;
+  const priced = answered(/twist-vase/);
+  await sizes.last().check({ force: true });
+  await priced;
+  await expect(page.getByRole('link', { name: /^Cart, 1 item$/ })).toBeVisible({
+    timeout: 10_000,
+  });
+});
+
 test('a visitor browses without an account, signs up at checkout and pays by transfer', async ({
   page,
 }) => {

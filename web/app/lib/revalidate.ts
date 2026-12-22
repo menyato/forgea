@@ -8,8 +8,6 @@ import type { ShouldRevalidateFunctionArgs } from 'react-router';
  */
 const ASKS = new Set([
   'preview',
-  // A product's live price for the choices, design or light panel on its page.
-  'live-price',
   'model-info',
   'print-files',
   'print-file',

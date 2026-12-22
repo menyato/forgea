@@ -17,6 +17,7 @@ import {
   useLocation,
   useNavigationType,
   useRouteLoaderData,
+  type ShouldRevalidateFunctionArgs,
 } from 'react-router';
 import { PAGE_WIDTH } from '~/components/layout/page-width';
 import { Money } from '~/components/money';
@@ -26,6 +27,7 @@ import { ModelViewer } from '~/features/model-viewer/model-viewer';
 import { productJsonLd, seoMeta, siteOrigin } from '~/features/seo/seo';
 import { jsonField, validateForm } from '~/lib/forms.server';
 import { apiContext } from '~/lib/request.server';
+import { unlessAsking } from '~/lib/revalidate';
 import type { loader as rootLoader } from '~/root';
 import type { Route } from './+types/route';
 import { type Choices, OptionPicker } from './option-picker';
@@ -74,7 +76,17 @@ export function meta({ loaderData: d, matches }: Route.MetaArgs) {
   ];
 }
 
-export { unlessAsking as shouldRevalidate } from '~/lib/revalidate';
+/**
+ * A live price never loads the product again: it did not change, and a light panel would be made
+ * and priced again. Only here, not in `unlessAsking`: the shell still loads after a price, or one
+ * that answers while the cart is being counted would leave the header's old count (the router
+ * drops an older reload when a newer post ends).
+ */
+export function shouldRevalidate(args: ShouldRevalidateFunctionArgs) {
+  return args.formData?.get('intent') === 'live-price'
+    ? false
+    : unlessAsking(args);
+}
 
 export async function loader({ params, context }: Route.LoaderArgs) {
   const api = context.get(apiContext);
