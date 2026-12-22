@@ -27,7 +27,20 @@ export interface ProductListItem {
   modelKey: string | null;
   /** Colour to show the model in: the default (or first) colour option's swatch. */
   previewColor: string | null;
+  /** Made in several styles (a figure's hair): what they are together; null for any other. */
+  piece: ProductPiece | null;
   createdAt: string;
+}
+
+/**
+ * One piece made in several styles, each its own product: the shop shows it once, under this
+ * name, from its lowest price; the style is chosen on its page.
+ */
+export interface ProductPiece {
+  /** "Boy figure". */
+  name: string;
+  /** Its styles in order ("Short", "Curly"). */
+  styles: string[];
 }
 
 /** GET /products/plate — the home page's print bed. */

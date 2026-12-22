@@ -41,7 +41,7 @@ import {
   paint,
   recolourable,
   showLooks,
-  studioEnvironment,
+  studioLook,
   uprightStl,
 } from './model-assets.client';
 import type { MovableSlot } from '@forgea/text3d';
@@ -93,7 +93,7 @@ export interface SceneProps {
 }
 
 /** How much of the studio's light is left in the room with a piece's own light on. */
-const LIT_ROOM = 0.1;
+const LIT_ROOM = 0.2;
 /** The lamp's strength for its size (it lights what is within about its reach). */
 const LAMP_STRENGTH = 0.12;
 
@@ -149,7 +149,7 @@ function Stl({
     onMeasured?.(measure(mesh, 1));
   }, [mesh, onMeasured]);
   return (
-    <Framed object={mesh} spin={spin} controlsRef={controls}>
+    <Framed object={mesh} spin={spin} lit={lit} controlsRef={controls}>
       <mesh geometry={geometry} onClick={picker(onPick, 1)} {...drag}>
         <meshStandardMaterial
           color={new Color(color ?? STL_COLOUR)}
@@ -243,7 +243,7 @@ function Glb({
   }, [model, onMeasured]);
   const compiled = useCompiled(model);
   return (
-    <Framed object={model} spin={spin} controlsRef={controls}>
+    <Framed object={model} spin={spin} lit={lit} controlsRef={controls}>
       {compiled && (
         <primitive object={model} onClick={picker(onPick, 1000)} {...drag} />
       )}
@@ -675,12 +675,11 @@ function fileTriangles(root: Object3D, toMm: number): Float32Array {
   return new Float32Array(out);
 }
 
-/** Reflections from a generated studio, so materials read as plastic; `dim` with a light on. */
+/** The studio's look (its reflections, true colours); `dim` with a piece's own light on. */
 export function StudioLight({ dim = 1 }: { dim?: number }) {
   const { gl, scene, invalidate } = useThree();
   useEffect(() => {
-    scene.environment = studioEnvironment(gl);
-    scene.environmentIntensity = 0.6 * dim;
+    studioLook(gl, scene, 0.6 * dim);
     invalidate();
   }, [gl, scene, invalidate, dim]);
   return null;
@@ -694,7 +693,8 @@ export function Plate({ radius, y }: { radius: number; y: number }) {
   return (
     <mesh position={[0, y - radius * 0.002, 0]} rotation={[-Math.PI / 2, 0, 0]}>
       <circleGeometry args={[radius, 64]} />
-      <meshStandardMaterial color={plate} roughness={0.85} side={FrontSide} />
+      {/* The theme's colour as it is, whatever the lights: lit, it would vanish into the page. */}
+      <meshBasicMaterial color={plate} side={FrontSide} toneMapped={false} />
     </mesh>
   );
 }
@@ -703,11 +703,13 @@ export function Plate({ radius, y }: { radius: number; y: number }) {
 function Framed({
   object,
   spin,
+  lit,
   controlsRef,
   children,
 }: {
   object: Object3D;
   spin: boolean;
+  lit: boolean;
   /** Where the turntable controls are kept, so a drag on the model can hold them still. */
   controlsRef?: MutableRefObject<OrbitControls | null>;
   children: React.ReactNode;
@@ -756,7 +758,8 @@ function Framed({
 
   return (
     <>
-      <Plate radius={radius * 0.95} y={bottom} />
+      {/* In the dark room it would only be a grey disc. */}
+      {!lit && <Plate radius={radius * 0.95} y={bottom} />}
       <group position={[-center.x, -center.y, -center.z]}>{children}</group>
     </>
   );

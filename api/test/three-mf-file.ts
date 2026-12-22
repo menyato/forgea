@@ -49,10 +49,13 @@ export function bambuThreeMf({
   sliced,
   doctored = false,
   types = ['PLA', 'PLA'],
+  object = 'piece',
 }: {
   sliced: boolean;
   /** The filament each of its two filaments was sliced for (a PLA piece with PETG parts…). */
   types?: readonly [string, string];
+  /** What its object is called on the plate. */
+  object?: string;
   /** Its slicer's numbers edited down by hand (a minute, a hundredth of a gram). */
   doctored?: boolean;
 }): Buffer {
@@ -83,7 +86,7 @@ export function bambuThreeMf({
       },
       {
         name: 'Metadata/model_settings.config',
-        text: '<?xml version="1.0"?><config><object id="3"><metadata key="name" value="piece"/><metadata key="extruder" value="1"/><part id="1" subtype="normal_part"><metadata key="extruder" value="1"/></part><part id="2" subtype="normal_part"><metadata key="extruder" value="2"/></part></object></config>',
+        text: `<?xml version="1.0"?><config><object id="3"><metadata key="name" value="${object}"/><metadata key="extruder" value="1"/><part id="1" subtype="normal_part"><metadata key="extruder" value="1"/></part><part id="2" subtype="normal_part"><metadata key="extruder" value="2"/></part></object></config>`,
       },
       {
         name: 'Metadata/project_settings.config',

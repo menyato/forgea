@@ -98,7 +98,7 @@ at the bottom of the screen on every tab and saves all of them.
 6. Leave **Visible in the shop** off until it is ready; a product not in the shop can still be
    sold on a quotation. Tick **Studio only (never sold)** for private pieces and tests (the car
    logos): they are printed and costed, but never shown, quoted or ordered.
-7. **A name or a logo on it** (any product with an STL or 3MF model): the **Text and logos**
+7. **A name or a logo on it** (any product with a model): the **Text and logos**
    section. Choose **Colours they print in** (a colour option with swatches), then **Add text**
    or **Add a logo**. Put each one on a side (**Front**, **Back**, **Left**, **Right**, **Top**)
    or press **Place it on the model**, then press on the model and drag it where you want it
@@ -127,6 +127,8 @@ at the bottom of the screen on every tab and saves all of them.
    several parts (the trophies), the shop model must carry its print frames
    (`make_trophy_3mf.py` writes them); without them, or for a model that isn't a slicer
    project, the download is the model with the text in place, a part per colour, as before.
+   A piece printed from several files (the light box and its name plate) gives that download
+   for the one file its text goes on, and the others under it to print as they are.
 
 8. **A light box** (a piece with a light inside, the **Light** tab): press **It lights up**.
    **What glows with the light on**: add the model's parts by name (the list offers the
@@ -153,6 +155,9 @@ at the bottom of the screen on every tab and saves all of them.
    Then **Download their panel (3MF)**: that exact panel, one body per filament, face down,
    with its X2D and filament settings. Open it in Bambu Studio, **Slice**, print it with the
    product's other plates. A colour you never printed lit is an estimate: print a small piece first.
+   The name on its base is two **Text and logos** places (step 7) customers type into: the order's
+   **Download ready to print (3MF)** is the name plate with their words on it, printed instead of the
+   blank name plate listed under it.
 
 **Logos** (Catalog → Configuration → **Logos**): add a logo as an SVG file (export it from
 Illustrator, Inkscape, Canva or Figma). Everything drawn prints solid; shapes inside shapes are
@@ -281,8 +286,10 @@ variant, with its latest quotations and how each looks to the customer.
 
 **One piece in several styles** (a figure's hijab or hair): make each style its own product, then on
 each one's form give the same **Family** name (e.g. "Figure"), a group ("Woman", "Boy") and what the
-style is called ("Classic"). Each one's page then offers the others, and the colours a customer has
-picked come along where the other style has the same part and colour.
+style is called ("Classic"). The shop shows each group once ("Boy figure", from its lowest price, as
+its oldest style); customers choose the style on its page, and the colours they picked come along
+where the other style has the same part and colour. The cart and the order name the style. Your
+product list still shows every style.
 
 **Colours one print takes** (on **Colours**): the most colours a customer may use at once (5 on the
 X2D: four reels in the AMS and the outside spool). At the limit, the shop greys out new colours and

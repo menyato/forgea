@@ -80,7 +80,8 @@ const MAX_DECLARED_BYTES = 1024 * 1024 * 1024;
 const GLB_MAGIC = 0x46546c67; // "glTF"
 const JSON_CHUNK = 0x4e4f534a; // "JSON"
 
-function glbJson(data: Uint8Array): Record<string, unknown> | null {
+/** A GLB's table of contents (its JSON chunk), or null when it isn't one. */
+export function glbJson(data: Uint8Array): Record<string, unknown> | null {
   if (data.byteLength < 20) return null;
   const view = new DataView(data.buffer, data.byteOffset, data.byteLength);
   if (view.getUint32(0, true) !== GLB_MAGIC || view.getUint32(4, true) !== 2)

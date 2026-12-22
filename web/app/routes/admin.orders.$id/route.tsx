@@ -507,10 +507,17 @@ export default function OrderPage({ loaderData }: Route.ComponentProps) {
                         </a>
                       </span>
                     )}
-                    {/* With text or logos, the ready-to-print download above carries them; the
-                        sliced files without them would only print the piece blank. */}
-                    {i.printFiles.length > 0 && i.slots.length === 0 && (
+                    {/* With text or logos, the ready-to-print download above carries them: a
+                        piece of one file would only print blank from that file. */}
+                    {i.printFiles.length > (i.slots.length > 0 ? 1 : 0) && (
                       <span className="mt-1 flex flex-wrap gap-2">
+                        {i.slots.length > 0 && (
+                          <span className="w-full text-sm text-text-muted">
+                            The ready-to-print file above stands in for the one
+                            its text goes on, which is blank below. Print the
+                            others as they are.
+                          </span>
+                        )}
                         {i.printFiles.map((f) => (
                           <a
                             key={f.id}

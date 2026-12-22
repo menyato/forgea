@@ -1,5 +1,6 @@
 import { stlPositions } from '@forgea/pricing';
 import { zipTextFiles } from '../common/zip-writer.js';
+import { glbJson } from './glb-check.js';
 import { purgeTable } from './purge-volumes.js';
 import { zipEntries } from './zip-reader.js';
 import {
@@ -10,7 +11,9 @@ import {
 
 /**
  * Where a print part sits on the assembled piece: written by the studio's build scripts into the
- * shop model (`Metadata/forgea_print_frames.json`, profession-trophies/cad/make_trophy_3mf.py).
+ * shop model: a 3MF's `Metadata/forgea_print_frames.json` (profession-trophies/cad/
+ * make_trophy_3mf.py), or a GLB's `asset.extras.forgea_print_frames` (led-logo-showcase/cad/
+ * make_print_3mf.py).
  * `rotation` turns the part from the assembled piece to how it lies on its plate; `min`/`max` are
  * its box on the assembled piece, in the coordinates the site reads that model in.
  */
@@ -35,6 +38,9 @@ const IDENTITY_4X4 = '1 0 0 0 0 1 0 0 0 0 1 0 0 0 0 1';
 
 /** The print frames a shop model carries, or null when it has none (or they don't read). */
 export function printFrames(model: Uint8Array): PrintFrame[] | null {
+  const asset = glbJson(model)?.['asset'] as
+    { extras?: { forgea_print_frames?: unknown } } | undefined;
+  if (asset) return framesFrom(asset.extras?.forgea_print_frames);
   let text: string | null = null;
   try {
     for (const e of zipEntries(model, {
@@ -51,7 +57,16 @@ export function printFrames(model: Uint8Array): PrintFrame[] | null {
   }
   if (text === null) return null;
   try {
-    const json = JSON.parse(text) as { version?: unknown; objects?: unknown };
+    return framesFrom(JSON.parse(text));
+  } catch {
+    return null;
+  }
+}
+
+/** The frames as written, or null unless every one of them reads. */
+function framesFrom(written: unknown): PrintFrame[] | null {
+  try {
+    const json = written as { version?: unknown; objects?: unknown };
     if (json.version !== 1 || !Array.isArray(json.objects)) return null;
     const finite = (v: unknown, n: number): v is number[] =>
       Array.isArray(v) &&

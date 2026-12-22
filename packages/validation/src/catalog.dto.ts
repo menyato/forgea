@@ -287,7 +287,7 @@ export class ProductFamilyDto {
   @MaxLength(PRODUCT_FAMILY_NAME_MAX_LENGTH)
   name!: string;
 
-  /** Sorts its styles ("Woman", "Boy"). */
+  /** The piece of the family it is a style of ("Woman", "Boy"): the shop shows each once. */
   @OptionalText(PRODUCT_FAMILY_NAME_MAX_LENGTH)
   group?: string;
 

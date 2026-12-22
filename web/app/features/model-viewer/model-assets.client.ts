@@ -5,9 +5,11 @@ import {
   type Matrix4,
   Mesh,
   MeshStandardMaterial,
+  NeutralToneMapping,
   type Object3D,
   PMREMGenerator,
   PropertyBinding,
+  type Scene,
   type Texture,
   Vector3,
   type WebGLRenderer,
@@ -280,7 +282,7 @@ function softwareRendered(renderer: WebGLRenderer): boolean {
  * CPU: generating them there takes seconds per scene (about 6 s on two cores), during which
  * the model stays hidden; the scene's own lights still show it.
  */
-export function studioEnvironment(renderer: WebGLRenderer): Texture | null {
+function studioEnvironment(renderer: WebGLRenderer): Texture | null {
   if (environments.has(renderer)) return environments.get(renderer) ?? null;
   let texture: Texture | null = null;
   if (!softwareRendered(renderer)) {
@@ -290,4 +292,20 @@ export function studioEnvironment(renderer: WebGLRenderer): Texture | null {
   }
   environments.set(renderer, texture);
   return texture;
+}
+
+/**
+ * Every scene's look: the studio's reflections, and colours shown as they are. The film curve
+ * canvases start with (ACES) fades bright colours: a yellow filament turned cream and a green one
+ * pale, so what was picked was not what was shown. The neutral one keeps a colour's own hue
+ * and strength, and only softens highlights.
+ */
+export function studioLook(
+  renderer: WebGLRenderer,
+  scene: Scene,
+  reflections: number,
+): void {
+  renderer.toneMapping = NeutralToneMapping;
+  scene.environment = studioEnvironment(renderer);
+  scene.environmentIntensity = reflections;
 }

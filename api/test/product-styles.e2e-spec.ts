@@ -164,9 +164,13 @@ describe('Product styles, colours and finishes (e2e)', () => {
   it('offers the styles of its family, and lists them under "Design yours"', async () => {
     const p = await page(curly.slug);
     expect(p.styles).toEqual([
-      { slug: curly.slug, group: 'Boy', label: 'Curly' },
-      { slug: short.slug, group: 'Boy', label: 'Short' },
+      { slug: curly.slug, label: 'Curly' },
+      { slug: short.slug, label: 'Short' },
     ]);
+    expect(p.piece).toEqual({
+      name: `Boy figure ${studio.tag}`,
+      styles: ['Curly', 'Short'],
+    });
     expect(p.colouring).toEqual({
       file: ['#aa2222', '#b87333'],
       fixed: [],
@@ -176,6 +180,40 @@ describe('Product styles, colours and finishes (e2e)', () => {
       await http().get('/products?design=yours&limit=48').expect(200)
     ).body as Page<ProductListItem>;
     expect(yours.items.map((i) => i.slug)).toContain(curly.slug);
+  });
+
+  it('shows a piece in several styles once in the shop, from its lowest price', async () => {
+    const shop = async (q: string) =>
+      (
+        await http()
+          .get(`/products?limit=48&q=${encodeURIComponent(q)}`)
+          .expect(200)
+      ).body as Page<ProductListItem>;
+    const prices = await Promise.all(
+      [curly, short].map(async (p) => Number((await page(p.slug)).price)),
+    );
+    const once = (await shop(studio.tag)).items.filter((i) =>
+      [curly.slug, short.slug].includes(i.slug),
+    );
+    expect(once).toHaveLength(1);
+    expect(once[0]).toMatchObject({
+      slug: curly.slug,
+      piece: { name: `Boy figure ${studio.tag}`, styles: ['Curly', 'Short'] },
+    });
+    expect(Number(once[0]!.price)).toBe(Math.min(...prices));
+    // A search only one style answers opens that one.
+    expect((await shop(short.name)).items.map((i) => i.slug)).toEqual([
+      short.slug,
+    ]);
+    // The dashboard still lists every style.
+    const all = (
+      await as(admin.cookie)
+        .get(`/products/manage?limit=48&q=${encodeURIComponent(studio.tag)}`)
+        .expect(200)
+    ).body as Page<{ slug: string }>;
+    expect(all.items.map((i) => i.slug)).toEqual(
+      expect.arrayContaining([curly.slug, short.slug]),
+    );
   });
 
   it('offers its finishes by name, each at its own price', async () => {

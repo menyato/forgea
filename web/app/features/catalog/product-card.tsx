@@ -20,6 +20,7 @@ export function ProductCard({
   lbp: CurrencyQuote | null | undefined;
 }) {
   const [active, setActive] = useState(false);
+  const name = product.piece?.name ?? product.name;
   const lbpPrice = lbp
     ? new CurrencyConverter(lbp, lbp.rate).convert(product.price)
     : null;
@@ -55,7 +56,7 @@ export function ProductCard({
               to={`/products/${product.slug}`}
               className="rounded-sm after:absolute after:inset-0 focus-visible:outline-2 focus-visible:outline-focus-ring group-hover:underline"
             >
-              {product.name}
+              {name}
             </Link>
           </h2>
           {product.category && (
@@ -77,7 +78,9 @@ export function ProductCard({
         </p>
       </div>
       <p className="line-clamp-2 text-sm text-text-muted">
-        {product.description}
+        {product.piece
+          ? `${product.piece.styles.length} styles to choose from: ${product.piece.styles.join(', ')}.`
+          : product.description}
       </p>
       {/* Above the card-wide link, so it stays clickable. */}
       <div className="relative mt-auto">
@@ -85,7 +88,7 @@ export function ProductCard({
           <Link
             to={`/products/${product.slug}`}
             className={buttonClass('secondary', 'w-full')}
-            aria-label={`${product.personalised ? 'Design your' : 'Choose options for'} ${product.name}`}
+            aria-label={`${product.personalised ? 'Design your' : 'Choose options for'} ${name}`}
           >
             {product.personalised ? 'Design yours' : 'Choose options'}
           </Link>

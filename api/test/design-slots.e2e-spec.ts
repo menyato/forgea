@@ -15,7 +15,9 @@ import { PrismaService } from '../src/database/prisma.service.js';
 import { Role } from '../src/generated/prisma/enums.js';
 import { CSRF, signedInAs, signedInCustomer } from './commerce-helpers.js';
 import { createApp } from './create-app.js';
+import { sampleGlb } from '../src/text-studio/sample-glb.js';
 import { zipEntries } from '../src/uploads/zip-reader.js';
+import { bambuThreeMf } from './three-mf-file.js';
 
 const fontFile = (file: string) =>
   readFileSync(new URL(`../prisma/example-fonts/${file}`, import.meta.url));
@@ -23,6 +25,29 @@ const fontFile = (file: string) =>
 /** A badge: a square with a square hole (a logo is any SVG drawing). */
 const BADGE =
   '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100"><path d="M0 0 H100 V100 H0 Z M30 30 V70 H70 V30 Z"/></svg>';
+
+/** A GLB saying where its print parts sit, as the studio's build scripts write it. */
+function withFrames(glb: Uint8Array, objects: object[]): Buffer {
+  const file = Buffer.from(glb);
+  const length = file.readUInt32LE(12);
+  const json = JSON.parse(file.toString('utf8', 20, 20 + length)) as {
+    asset: object;
+  };
+  json.asset = {
+    ...json.asset,
+    extras: { forgea_print_frames: { version: 1, objects } },
+  };
+  const text = Buffer.from(JSON.stringify(json));
+  const padded = Buffer.concat([
+    text,
+    Buffer.alloc((4 - (text.length % 4)) % 4, ' '),
+  ]);
+  const head = Buffer.from(file.subarray(0, 20));
+  const rest = file.subarray(20 + length);
+  head.writeUInt32LE(20 + padded.length + rest.length, 8);
+  head.writeUInt32LE(padded.length, 12);
+  return Buffer.concat([head, padded, rest]);
+}
 
 /** A product as the dashboard sends it back when saving (its slots given by the test). */
 const editable = (p: AdminProduct) => ({
@@ -434,6 +459,107 @@ describe('Text and logo slots (e2e)', () => {
     expect(model).toContain('name="Model"');
     expect(model).toContain('name="Name: Sara (White)"');
     expect(model).toContain(`name="Logo: Badge ${tag} (White)"`);
+  });
+
+  it('a piece printed from several files (a light box) gets the name on the file of its plate', async () => {
+    const upload = async (bytes: Buffer, name: string) =>
+      (
+        await http()
+          .post('/uploads/product-model')
+          .set(CSRF)
+          .set('Cookie', admin.cookie)
+          .attach('file', bytes, name)
+          .expect(201)
+      ).body.key as string;
+    const plate = {
+      name: 'plaque',
+      rotation: [
+        [1, 0, 0],
+        [0, 1, 0],
+        [0, 0, 1],
+      ],
+      min: [0, 0, 0],
+      max: [40, 40, 40],
+    };
+    const files = [
+      { object: 'shell', name: 'Shell' },
+      { object: 'plaque', name: 'Name plate' },
+    ];
+    const p = (
+      await as(admin.cookie)
+        .post('/products', {
+          ...editable(product),
+          slug: `light-box-${tag}`,
+          name: `Light box ${tag}`,
+          modelFileKey: await upload(
+            withFrames(sampleGlb([{ bytes: cube(40), hex: '#1c1c1c' }], true), [
+              plate,
+            ]),
+            'light-box.glb',
+          ),
+          printFiles: await Promise.all(
+            files.map(async ({ object, name }) => ({
+              key: await upload(
+                bambuThreeMf({ sliced: true, object }),
+                `${object}.gcode.3mf`,
+              ),
+              name,
+            })),
+          ),
+          slots: [slots()[0]],
+        })
+        .expect(201)
+    ).body as AdminProduct;
+    const customer = await signedInCustomer(app);
+    await as(customer.cookie)
+      .post('/cart/items', {
+        productId: p.id,
+        quantity: 1,
+        options: [],
+        slots: [{ slotId: 'name', text: 'Nour' }],
+      })
+      .expect(201);
+    const placed = await as(customer.cookie)
+      .post('/orders/checkout', {
+        idempotencyKey: randomUUID(),
+        name: 'Nour Haddad',
+        phone: '70 123 456',
+        paymentMethod: 'COD',
+        delivery: false,
+      })
+      .expect(201);
+    const order = await prisma.order.findUniqueOrThrow({
+      where: { orderNumber: placed.body.orderNumber },
+      include: { items: true },
+    });
+    // Both files are still there to print; the one with the plate also comes with the name on.
+    const staff = (
+      await as(admin.cookie).get(`/orders/${order.id}`).expect(200)
+    ).body as StaffOrder;
+    expect(staff.items[0]!.printFiles.map((f) => f.name)).toEqual([
+      'Shell',
+      'Name plate',
+    ]);
+    const file = await as(admin.cookie)
+      .get(`/orders/${order.id}/items/${order.items[0]!.id}/slots-project`)
+      .buffer(true)
+      .parse((res, done) => {
+        const chunks: Buffer[] = [];
+        res.on('data', (c: Buffer) => chunks.push(c));
+        res.on('end', () => done(null, Buffer.concat(chunks)));
+      })
+      .expect(200);
+    const settings = zipEntries(new Uint8Array(file.body as Buffer), {
+      maxEntries: 20,
+      maxEntryBytes: 50 * 1024 * 1024,
+      maxTotalBytes: 50 * 1024 * 1024,
+    })
+      .find((e) => e.name === 'Metadata/model_settings.config')!
+      .read()
+      .toString('utf8');
+    expect(settings).toContain('value="plaque"');
+    expect(settings).not.toContain('value="shell"');
+    expect(settings).toContain('value="Name: Nour (White)"');
   });
 
   it('a name keychain takes a shape and a logo among the ones its product offers', async () => {

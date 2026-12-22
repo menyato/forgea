@@ -19,6 +19,7 @@ import type {
   PrintSetup,
   ProductDetail,
   ProductListItem,
+  ProductPiece,
   ProductPrintFileView,
   QuotableProduct,
   QuotableSize,
@@ -37,6 +38,7 @@ import type {
 import {
   PRODUCT_SIZE_GROUP_ID,
   coloursUsed,
+  pieceName,
   reelForColour,
   shownColours,
   startingChoice,
@@ -75,6 +77,25 @@ import { studioDay } from '../common/studio-day.js';
 /** The home page's bed: a centre and four corners. */
 const PLATE_SIZE = 5;
 
+type Styled = Pick<
+  ConfigurableProduct,
+  'family' | 'familyGroup' | 'familyLabel'
+>;
+
+const samePiece = (a: Styled, b: Styled) =>
+  a.family !== null && a.family === b.family && a.familyGroup === b.familyGroup;
+
+/** What several styles of one piece are together; one alone is a product like any other. */
+const pieceOf = (styles: readonly Styled[]): ProductPiece | null => {
+  const [first] = styles;
+  return first?.family && styles.length > 1
+    ? {
+        name: pieceName({ name: first.family, group: first.familyGroup }),
+        styles: styles.map((s) => s.familyLabel!),
+      }
+    : null;
+};
+
 @Injectable()
 export class ProductsService {
   constructor(
@@ -95,14 +116,20 @@ export class ProductsService {
       this.products.list(query, true),
       this.pricing.costCalculator(),
     ]);
-    return toPage(page, (p) => ({
-      ...this.summary(p),
-      price: this.configurator.unitPrice(
-        calculator,
-        p,
-        this.configurator.starting(p),
-      ),
-    }));
+    const styles = await this.products.styles(page.rows);
+    const priceOf = (p: ConfigurableProduct) =>
+      this.configurator.unitPrice(calculator, p, this.configurator.starting(p));
+    return toPage(page, (p) => {
+      const its = styles.filter((s) => samePiece(s, p));
+      return {
+        ...this.summary(p),
+        piece: pieceOf(its),
+        // A piece in several styles starts at the lowest of their prices.
+        price: its
+          .map(priceOf)
+          .reduce((a, b) => (Number(b) < Number(a) ? b : a), priceOf(p)),
+      };
+    });
   }
 
   /** The home page's bed: the owner's choice, or the newest models until there is one. */
@@ -145,9 +172,13 @@ export class ProductsService {
   async detail(slug: string): Promise<ProductDetail> {
     const p = await this.products.findActiveBySlug(slug);
     if (!p) throw new NotFoundException('Product not found');
-    const calculator = await this.pricing.costCalculator();
+    const [calculator, styles] = await Promise.all([
+      this.pricing.costCalculator(),
+      this.products.styles([p]),
+    ]);
     return {
       ...this.summary(p),
+      piece: pieceOf(styles),
       price: this.configurator.unitPrice(
         calculator,
         p,
@@ -163,13 +194,7 @@ export class ProductsService {
       slots: await this.slots.offer(p),
       light: lightView(p.light, p.lightFilaments),
       colouring: this.configurator.colouring(p),
-      styles: p.family
-        ? (await this.products.styles(p.family)).map((s) => ({
-            slug: s.slug,
-            group: s.familyGroup,
-            label: s.familyLabel!,
-          }))
-        : [],
+      styles: styles.map((s) => ({ slug: s.slug, label: s.familyLabel! })),
     };
   }
 
@@ -1158,6 +1183,7 @@ export class ProductsService {
             ) ?? p.textColourGroup?.values[0]
           )?.swatchHex ?? null)
         : this.configurator.previewColor(p),
+      piece: null,
       createdAt: p.createdAt.toISOString(),
     };
   }

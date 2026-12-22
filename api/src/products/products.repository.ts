@@ -17,6 +17,12 @@ import {
   withConfiguration,
 } from './product-configurator.js';
 
+/** A piece's styles as its page lists them: oldest first. */
+const STYLE_ORDER: Prisma.ProductOrderByWithRelationInput[] = [
+  { createdAt: 'asc' },
+  { id: 'asc' },
+];
+
 @Injectable()
 export class ProductsRepository {
   constructor(private readonly prisma: PrismaService) {}
@@ -28,9 +34,12 @@ export class ProductsRepository {
     });
   }
 
-  /** The public catalog (active only), or every product for the dashboard. */
-  list(query: ProductListQuery, activeOnly: boolean) {
-    const where: Prisma.ProductWhereInput = {
+  /**
+   * The public catalog (active only, a piece made in several styles once, as the first of them
+   * that matches), or every product for the dashboard.
+   */
+  async list(query: ProductListQuery, activeOnly: boolean) {
+    const asked: Prisma.ProductWhereInput = {
       ...(activeOnly
         ? { active: true }
         : query.active !== undefined
@@ -65,6 +74,19 @@ export class ProductsRepository {
             }
           : {}),
     };
+    const where: Prisma.ProductWhereInput = activeOnly
+      ? {
+          AND: [
+            asked,
+            {
+              OR: [
+                { family: null },
+                { id: { in: await this.firstStyles(asked) } },
+              ],
+            },
+          ],
+        }
+      : asked;
     return keysetPage<ConfigurableProduct>(
       {
         sortField: query.sort,
@@ -91,13 +113,29 @@ export class ProductsRepository {
     });
   }
 
-  /** The styles of a family the shop shows, sorted by their group, then oldest first. */
-  styles(family: string) {
+  /** The first style of each piece among the products asked for. */
+  private async firstStyles(asked: Prisma.ProductWhereInput) {
+    const first = await this.prisma.product.findMany({
+      where: { AND: [asked, { family: { not: null } }] },
+      orderBy: STYLE_ORDER,
+      distinct: ['family', 'familyGroup'],
+      select: { id: true },
+    });
+    return first.map((p) => p.id);
+  }
+
+  /** The styles the shop shows of these pieces (a family's group each), in their order. */
+  async styles(
+    pieces: readonly { family: string | null; familyGroup: string | null }[],
+  ): Promise<ConfigurableProduct[]> {
+    const of = pieces.flatMap(({ family, familyGroup }) =>
+      family === null ? [] : [{ family, familyGroup }],
+    );
+    if (of.length === 0) return [];
     return this.prisma.product.findMany({
-      where: { family, active: true },
-      orderBy: [{ familyGroup: 'desc' }, { createdAt: 'asc' }, { id: 'asc' }],
-      select: { slug: true, familyGroup: true, familyLabel: true },
-      take: 60,
+      where: { OR: of, active: true },
+      orderBy: STYLE_ORDER,
+      include: withConfiguration,
     });
   }
 

@@ -178,8 +178,8 @@ Newer files may also carry (all optional, so older files still import):
 - `fonts`: `[{ "name", "active", "sortOrder", "file": { "name", "base64" } }]`, matched by name,
   each file read like an upload (it must write English or Arabic);
 - `maxColours` on a product: the most colours one print takes (2 to 16);
-- `family` on a product: `{ "name", "group": "…" | null, "label" }`, the styles that offer each
-  other on their pages;
+- `family` on a product: `{ "name", "group": "…" | null, "label" }`, the styles of one piece
+  (a family's group), shown once in the shop and chosen on its page;
 - `finish` on a size: `"AS_CHOSEN"` or `"ONE_COLOUR"`, with `finishColour` (a label in the
   product's part colours) for the second; and `printFile`: `{ "name", "base64" }`, the size's own
   sliced file, whose grams and time replace the typed ones;

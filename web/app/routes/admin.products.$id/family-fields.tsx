@@ -14,8 +14,8 @@ const familyValue = (f: { name: string; group: string; label: string }) =>
     : null;
 
 /**
- * The family a product is a style of ("Figure": "Woman", "Classic"). Products of one family
- * offer each other on their pages, and customers keep the colours they chose.
+ * The family a product is a style of ("Figure": "Woman", "Classic"). The shop shows a family's
+ * group once, its styles chosen on its page, the colours kept.
  */
 export function FamilyFields({
   family,
@@ -53,10 +53,14 @@ export function FamilyFields({
       {field(
         'name',
         'Family (optional)',
-        'The same word on every style of it, e.g. Figure: their pages offer each other',
+        'The same word on every style of it, e.g. Figure: the shop shows them as one product',
       )}
       {value.name.trim() !== '' &&
-        field('group', 'Group (optional)', 'Sorts the styles, e.g. Woman')}
+        field(
+          'group',
+          'Group (optional)',
+          'When a family has more than one piece, e.g. Woman: the shop shows each once, as “Woman figure”',
+        )}
       {value.name.trim() !== '' &&
         field('label', 'This style', 'What customers pick, e.g. Classic')}
       {error && <p className="text-sm text-danger">{error}</p>}

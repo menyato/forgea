@@ -62,7 +62,7 @@ export class PrintFiles {
     });
     const ordered = (item?.slots as OrderedSlot[] | null | undefined) ?? [];
     const key = item?.product?.modelFileKey;
-    if (!item || ordered.length === 0 || !key || !/\.(3mf|stl)$/.test(key))
+    if (!item || ordered.length === 0 || !key || !/\.(3mf|stl|glb)$/.test(key))
       throw new NotFoundException('No such print file');
     const slots = ordered.map((o) => o.slot);
     const choices = Object.fromEntries(
@@ -98,12 +98,13 @@ export class PrintFiles {
       ? orderedColours(item.product, optionsOf(item)).recolours
       : [];
     // Ready to print: the print file with the text on its parts (the model's frames place it),
-    // or the model itself when it is the slicer project.
-    if (key.endsWith('.3mf')) {
+    // or the model itself when it is the slicer project. One piece printed from several files
+    // (a light box): the file whose part carries the text; the others print as they are.
+    if (!key.endsWith('.stl')) {
       const prints = item.product?.printFiles ?? [];
       const projects = prints.length
         ? prints.map((p) => p.fileKey).filter((k) => k.endsWith('.3mf'))
-        : [key];
+        : [key].filter((k) => k.endsWith('.3mf'));
       for (const project of projects) {
         const ready = await this.optimizer.printReady(
           () => this.uploads.read(project),
@@ -114,6 +115,10 @@ export class PrintFiles {
         if (ready) return { name: `${number}-${slug}.3mf`, bytes: ready };
       }
     }
+    if (key.endsWith('.glb'))
+      throw new NotFoundException(
+        'This model does not say which print file its text goes on',
+      );
     const bytes = await this.optimizer.project(
       () => this.uploads.read(key),
       key.slice(key.lastIndexOf('.') + 1),

@@ -123,7 +123,14 @@ test('a figure comes in styles, colours and a white version, all from one catalo
     timeout: 30_000,
   });
 
-  await page.goto(`/products/figure-curly-${tag}`);
+  // The shop shows the figure once; its hair is chosen on its page.
+  const name = `Boy figure ${tag}`;
+  await page.goto(`/shop?q=${encodeURIComponent(tag)}`);
+  const cards = page.getByRole('article');
+  await expect(cards).toHaveCount(1);
+  await expect(cards).toContainText('2 styles to choose from: Curly, Short.');
+  await cards.getByRole('link', { name, exact: true }).click();
+  await expect(page).toHaveURL(new RegExp(`figure-curly-${tag}$`));
   const part = (name: string) => page.getByRole('group', { name, exact: true });
   const colour = (name: string, label: string) =>
     part(name).locator('label').filter({ hasText: label });
@@ -142,9 +149,11 @@ test('a figure comes in styles, colours and a white version, all from one catalo
   // The other style opens in the colours picked.
   await styles.getByRole('link', { name: 'Short' }).click();
   await expect(page).toHaveURL(new RegExp(`figure-short-${tag}$`));
-  await expect(
-    page.getByRole('heading', { name: `Figure Short ${tag}` }),
-  ).toBeVisible();
+  await expect(page.getByRole('heading', { name })).toBeVisible();
+  await expect(styles.getByRole('link', { name: 'Short' })).toHaveAttribute(
+    'aria-current',
+    'page',
+  );
   await expect(colour('Hair', 'Black').getByRole('radio')).toBeChecked();
   await expect(colour('Clothes', 'Copper').getByRole('radio')).toBeChecked();
   const price = page.locator('p.text-3xl');

@@ -1,3 +1,4 @@
+import type { ProductPiece } from '@forgea/types';
 import { CART_QUANTITY_MAX } from '@forgea/validation/constants';
 import { type ReactNode, useState } from 'react';
 import { Link, useFetcher } from 'react-router';
@@ -9,13 +10,14 @@ import { Button, buttonClass } from '~/components/ui/button';
  * designed freely): its breadcrumb and title, and the cart form's quantity, button and answer.
  */
 
-/** The breadcrumb, the product's name and description; `children` add to the header. */
+/** The breadcrumb, the product's name (a style's piece's) and description; `children` add to the header. */
 export function ProductHeading({
   product,
   children,
 }: {
   product: {
     name: string;
+    piece: ProductPiece | null;
     description: string;
     category: { slug: string; name: string } | null;
   };
@@ -41,7 +43,7 @@ export function ProductHeading({
       </nav>
       <header className="grid gap-2">
         <h1 className="font-display text-[clamp(2.25rem,4vw,3.5rem)] leading-none font-extrabold tracking-tight text-balance">
-          {product.name}
+          {product.piece?.name ?? product.name}
         </h1>
         <p className="max-w-[60ch] text-lg text-text-muted">
           {product.description}

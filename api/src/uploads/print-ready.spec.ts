@@ -194,6 +194,46 @@ describe("printReady: an order's text added to the print project", () => {
       ),
     ).toBeNull();
     expect(printFrames(model('not json'))).toBeNull();
+    // A GLB (a light box) says it in its own table of contents.
+    const plaque = {
+      name: 'plaque',
+      rotation: [
+        [-1, 0, 0],
+        [0, 0, 1],
+        [0, 1, 0],
+      ],
+      min: [-58, -42, 6],
+      max: [58, -36, 32],
+    };
+    const glb = (extras: object) => {
+      const json = Buffer.from(
+        JSON.stringify({ asset: { version: '2.0', extras } }),
+      );
+      const body = Buffer.concat([
+        json,
+        Buffer.alloc((4 - (json.length % 4)) % 4, ' '),
+      ]);
+      const head = Buffer.alloc(20);
+      head.write('glTF');
+      head.writeUInt32LE(2, 4);
+      head.writeUInt32LE(20 + body.length, 8);
+      head.writeUInt32LE(body.length, 12);
+      head.write('JSON', 16);
+      return new Uint8Array(Buffer.concat([head, body]));
+    };
+    expect(
+      printFrames(
+        glb({ forgea_print_frames: { version: 1, objects: [plaque] } }),
+      ),
+    ).toEqual([plaque]);
+    expect(printFrames(glb({}))).toBeNull();
+    expect(
+      printFrames(
+        glb({
+          forgea_print_frames: { version: 1, objects: [{ name: 'plaque' }] },
+        }),
+      ),
+    ).toBeNull();
     expect(
       printFrames(zipTextFiles([{ name: 'other.txt', text: '' }])),
     ).toBeNull();

@@ -8,7 +8,7 @@ import type { Route } from './+types/route';
 /** At most this many pages of products (a sitemap holds 50,000 addresses). */
 const MAX_PAGES = 100;
 
-/** /sitemap.xml — the public pages and every product in the shop, for search engines. */
+/** /sitemap.xml — the public pages and every product in the shop (a piece in several styles once, as the shop shows it), for search engines. */
 export async function loader({ context }: Route.LoaderArgs) {
   const api = context.get(apiContext);
   const slugs: string[] = [];

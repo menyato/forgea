@@ -20,7 +20,7 @@ import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import {
   loadModel,
   paint,
-  studioEnvironment,
+  studioLook,
 } from '~/features/model-viewer/model-assets.client';
 import { useSceneColors } from '~/features/model-viewer/theme-colors';
 
@@ -144,8 +144,7 @@ function PrintClock({ onDone }: { onDone: () => void }) {
 function Studio() {
   const { gl, scene } = useThree();
   useEffect(() => {
-    scene.environment = studioEnvironment(gl);
-    scene.environmentIntensity = 0.55;
+    studioLook(gl, scene, 0.55);
   }, [gl, scene]);
   return null;
 }

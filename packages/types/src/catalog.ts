@@ -136,7 +136,7 @@ export interface ProductDetail extends ProductListItem {
   light: ProductLightView | null;
   /** Its parts' colours, when customers choose them: the file's, and how many one print takes. */
   colouring: ProductColouring | null;
-  /** The styles of its family, this one among them; empty when it has none. */
+  /** The styles of its piece, this one among them; empty when it has none. */
   styles: ProductStyle[];
 }
 
@@ -150,17 +150,16 @@ export interface ProductColouring {
   max: number | null;
 }
 
-/** One style of a product family, as its pages offer it. */
+/** One style of a piece, as its pages offer it. */
 export interface ProductStyle {
   slug: string;
-  /** Sorts the styles ("Woman", "Boy"); null = not sorted. */
-  group: string | null;
   label: string;
 }
 
 /** What makes a product a style of a family ("Figure": "Woman", "Classic"). */
 export interface ProductFamily {
   name: string;
+  /** The piece of the family it is a style of; null = the family is one piece. */
   group: string | null;
   label: string;
 }
@@ -489,4 +488,17 @@ export interface UploadedFile {
   mimeType: string;
   sizeBytes: number;
   originalName: string;
+}
+
+/**
+ * What customers call the piece a style belongs to: a family's group is one piece ("Boy" of
+ * "Figure" is the "Boy figure"), a family without groups is one itself.
+ */
+export function pieceName(family: Pick<ProductFamily, 'name' | 'group'>) {
+  if (!family.group) return family.name;
+  // "Figure" → "figure", but "LED sign" stays.
+  const name = /^\p{Lu}\p{Ll}/u.test(family.name)
+    ? family.name[0]!.toLowerCase() + family.name.slice(1)
+    : family.name;
+  return `${family.group} ${name}`;
 }

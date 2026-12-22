@@ -3,14 +3,14 @@ import {
   CylinderGeometry,
   DirectionalLight,
   Mesh,
-  MeshStandardMaterial,
+  MeshBasicMaterial,
   type Object3D,
   PerspectiveCamera,
   Scene,
   Vector3,
   WebGLRenderer,
 } from 'three';
-import { loadModel, paint, studioEnvironment } from './model-assets.client';
+import { loadModel, paint, studioLook } from './model-assets.client';
 import type { SceneColors } from './theme-colors';
 
 export interface PreparedModel {
@@ -35,14 +35,13 @@ export class ThumbnailRenderer {
   private readonly camera = new PerspectiveCamera(30, 4 / 3, 1, 10_000);
   private readonly plate = new Mesh(
     new CylinderGeometry(1, 1, 0.04, 64),
-    // Dimmer reflections than the model, so the plate stays visible on a white card.
-    new MeshStandardMaterial({ roughness: 0.9, envMapIntensity: 0.35 }),
+    // The theme's colour as it is, whatever the lights: lit, it would vanish into the card.
+    new MeshBasicMaterial({ toneMapped: false }),
   );
   private readonly prepared = new Map<string, Promise<PreparedModel>>();
 
   constructor() {
-    this.scene.environment = studioEnvironment(this.renderer);
-    this.scene.environmentIntensity = 0.6;
+    studioLook(this.renderer, this.scene, 0.6);
     const key = new DirectionalLight('#ffffff', 1.4);
     key.position.set(2, 4, 3);
     const rim = new DirectionalLight('#ffffff', 0.9);
@@ -96,7 +95,7 @@ export class ThumbnailRenderer {
     this.camera.lookAt(p.center);
     this.camera.updateProjectionMatrix();
 
-    (this.plate.material as MeshStandardMaterial).color.set(colors.plate);
+    this.plate.material.color.set(colors.plate);
     this.plate.scale.set(p.radius * 0.95, p.radius, p.radius * 0.95);
     this.plate.position.set(p.center.x, p.bottom - p.radius * 0.02, p.center.z);
 
