@@ -18,6 +18,8 @@ overrides:
   effect: ^3.22.1
   # cross-spawn < 7.1.0 (critical, command injection on Windows), through Prisma's dev tools.
   cross-spawn: ^7.1.0
+  # GHSA-f763-mv98-7rv9 (high, SQL injection). Prisma's dev tools bring it; Forgea is on PostgreSQL.
+  mysql2: ^3.25.0
 
 # One version of each shared tool across the monorepo; packages reference these as "catalog:".
 catalog:

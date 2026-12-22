@@ -240,6 +240,12 @@ test('a customer drags and sizes a logo on the model: it never leaves its face, 
           await page.mouse.move(x + 30, y - 10, { steps: 4 });
           await page.mouse.up();
           if (await back.isEnabled()) return;
+          // A miss turned the model instead: turned back, or a few would face the logo away.
+          await page.mouse.move(x + 30, y - 10);
+          await page.mouse.down();
+          await page.mouse.move(x, y, { steps: 4 });
+          await page.mouse.up();
+          if (await back.isEnabled()) return;
         }
       expect(await back.isEnabled()).toBe(true);
     }).toPass({ timeout: 30_000 });

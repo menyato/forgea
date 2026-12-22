@@ -30,8 +30,10 @@ export interface LightPanelState {
   /** What it takes to print (the live price). */
   measure: PanelMeasure | null;
   problem: string | null;
-  /** Being made again: what shows is a moment old. */
+  /** Still being made from what is set now: what shows is a moment old, or not there yet. */
   working: boolean;
+  /** Changes with every panel made in full: which one was put in the cart. */
+  version: number;
   /** The panel to send with the order: a picture panel's map, gzipped, once it is made. */
   mapNow: () => Promise<Uint8Array | null>;
 }
@@ -51,12 +53,17 @@ export function useLightPanel(
     result: LightResult;
     extra: ModelExtra;
   } | null>(null);
-  const [working, setWorking] = useState(false);
-  const serial = useRef(0);
-  const running = useRef(false);
-  const waiting = useRef<{ task: Task; serial: number; full: boolean } | null>(
+  // The input whose full pass has ended (made, or failed), as the `at`th change.
+  const [done, setDone] = useState<{ input: PanelInput; at: number } | null>(
     null,
   );
+  const serial = useRef(0);
+  const running = useRef(false);
+  const waiting = useRef<{
+    task: Task;
+    serial: number;
+    of: PanelInput | null;
+  } | null>(null);
   // The full pass of the current input, and who waits for it.
   const full = useRef<{ serial: number; map: Uint8Array | null } | null>(null);
   const waiters = useRef<((map: Uint8Array | null) => void)[]>([]);
@@ -66,13 +73,13 @@ export function useLightPanel(
   const colours = useMemo(() => (light ? roleColoursOf(light) : {}), [light]);
 
   const run = useCallback(
-    (task: Task, at: number, isFull: boolean) => {
+    // `fullOf`: the input this is the full pass of; null for a quick one.
+    (task: Task, at: number, fullOf: PanelInput | null) => {
       if (running.current) {
-        waiting.current = { task, serial: at, full: isFull };
+        waiting.current = { task, serial: at, of: fullOf };
         return;
       }
       running.current = true;
-      setWorking(true);
       void text3d(task as Extract<Task, { kind: 'light' }>)
         .then(async (result) => {
           if (at !== serial.current) return;
@@ -85,25 +92,30 @@ export function useLightPanel(
             old?.extra.geometry.dispose();
             return { serial: at, result, extra };
           });
-          if (isFull) {
+          if (fullOf) {
+            setDone({ input: fullOf, at });
             full.current = { serial: at, map: result.map };
             for (const w of waiters.current.splice(0)) w(result.map);
           }
         })
         .catch((error: unknown) => {
-          if (at === serial.current)
+          if (at === serial.current) {
             setMade((old) => {
               old?.extra.geometry.dispose();
               return null;
             });
+            if (fullOf) {
+              setDone({ input: fullOf, at });
+              for (const w of waiters.current.splice(0)) w(null);
+            }
+          }
           console.warn('Light panel preview failed', error);
         })
         .finally(() => {
           running.current = false;
           const next = waiting.current;
           waiting.current = null;
-          if (next) run(next.task, next.serial, next.full);
-          else setWorking(false);
+          if (next) run(next.task, next.serial, next.of);
         });
     },
     [colours],
@@ -140,7 +152,7 @@ export function useLightPanel(
               },
             },
             at,
-            true,
+            input,
           ),
         60,
       );
@@ -158,12 +170,12 @@ export function useLightPanel(
       };
     };
     void make(true).then((task) => {
-      if (at === serial.current) run(task, at, false);
+      if (at === serial.current) run(task, at, null);
     });
     const timer = setTimeout(
       () =>
         void make(false).then((task) => {
-          if (at === serial.current) run(task, at, true);
+          if (at === serial.current) run(task, at, input);
         }),
       SETTLED_MS,
     );
@@ -193,7 +205,8 @@ export function useLightPanel(
     extra: current?.extra ?? null,
     measure: current?.result.measure ?? null,
     problem: current?.result.problem ?? null,
-    working,
+    working: input !== null && done?.input !== input,
+    version: input ? (done?.at ?? 0) : 0,
     mapNow,
   };
 }

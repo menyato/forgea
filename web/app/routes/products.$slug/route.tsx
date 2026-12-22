@@ -58,6 +58,8 @@ export function meta({ loaderData: d, matches }: Route.MetaArgs) {
   ];
 }
 
+export { unlessAsking as shouldRevalidate } from '~/lib/revalidate';
+
 export async function loader({ params, context }: Route.LoaderArgs) {
   const api = context.get(apiContext);
   const [product, currencies, settings] = await Promise.all([
@@ -211,10 +213,25 @@ function CatalogProduct({
     problem: slotProblem,
   } = useSlotExtras(slotsOffer, slotChoices);
   // Its light: on or off, its panel taken out to see its back, the customer's own panel.
-  const light = product.light;
+  // The same object until its settings change: product data loaded again (after adding to the
+  // cart, say) must not make the customer's panel again.
+  const lightSettings = JSON.stringify(product.light);
+  const light = useMemo(
+    () => JSON.parse(lightSettings) as typeof product.light,
+    [lightSettings],
+  );
   const [lit, setLit] = useState(false);
   const [out, setOut] = useState(false);
   const [panelInput, setPanelInput] = useState<PanelInput | null>(null);
+  // A picture chosen that can't be made into a panel yet: why.
+  const [panelWaiting, setPanelWaiting] = useState<string | null>(null);
+  const onPanel = useCallback(
+    (input: PanelInput | null, waiting: string | null) => {
+      setPanelInput(input);
+      setPanelWaiting(waiting);
+    },
+    [],
+  );
   const ownPanel = useLightPanel(light, panelInput);
   const lightJson = ownPanel.measure
     ? JSON.stringify({
@@ -282,6 +299,7 @@ function CatalogProduct({
       () =>
         void requestPrice(
           {
+            intent: 'live-price',
             options: optionsJson,
             slots: slotsJson,
             ...(lightJson ? { light: lightJson } : {}),
@@ -410,7 +428,7 @@ function CatalogProduct({
             light={light}
             working={ownPanel.working}
             problem={ownPanel.problem}
-            onInput={setPanelInput}
+            onInput={onPanel}
           />
         )}
 
@@ -449,14 +467,17 @@ function CatalogProduct({
             options: optionsJson,
             slots: slotsJson,
           }}
-          sameAs={optionsJson + slotsJson + lightJson}
+          sameAs={`${optionsJson}${slotsJson}${ownPanel.version}`}
           prepare={preparePanel}
           waiting={
             missing.length > 0
               ? `Choose ${missing.map((o) => o.name).join(' and ')}`
-              : null
+              : (panelWaiting ??
+                (ownPanel.working ? 'Making your panel…' : null))
           }
-          blocked={missing.length > 0}
+          blocked={
+            missing.length > 0 || panelWaiting !== null || ownPanel.working
+          }
         />
         {store && (
           <WhatsAppLink

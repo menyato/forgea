@@ -31,12 +31,16 @@ function png(
   ]);
 }
 
-/** A photo: soft shades of grey with a lighter disc in the middle. */
+/**
+ * A photo: shades of grey with a lighter disc in the middle, and fine grain as a real one has
+ * (the quick and the full pass over it measure a little differently).
+ */
 const PHOTO = png(160, 200, (x, y) => {
   const v = Math.round(
     60 + 150 * Math.max(0, 1 - Math.hypot(x - 80, y - 100) / 110),
   );
-  return [v, v, v];
+  const grain = ((x * 7 + y * 13) % 11) * 4 - 20;
+  return [v + grain, v + grain, v + grain];
 });
 /** A logo: a black ring on white, two flat colours. */
 const LOGO = png(120, 120, (x, y) => {
@@ -80,6 +84,10 @@ test('a light box: the owner sets it up, a visitor switches its light and makes 
   await studio.close();
 
   await page.goto('/products/forgea-logo');
+  let asked = 0;
+  page.on('request', (r) => {
+    if (new URL(r.url()).pathname.startsWith('/products/forgea-logo')) asked++;
+  });
   // The light switches on and off on the 3D view, from the keyboard too.
   const light = page.getByRole('switch', { name: /Light/ });
   await expect(light).toHaveAttribute('aria-checked', 'false');
@@ -104,6 +112,12 @@ test('a light box: the owner sets it up, a visitor switches its light and makes 
   await expect(maker.getByText('Making your panel')).toHaveCount(0, {
     timeout: 30_000,
   });
+  // Made and priced, the page rests: no price asked, no panel made, until something changes.
+  await page.waitForTimeout(2_000);
+  const settled = asked;
+  await page.waitForTimeout(3_000);
+  expect(asked).toBe(settled);
+  await expect(maker.getByText('Your panel is on the 3D view.')).toBeVisible();
   await page.getByRole('button', { name: 'Add to cart' }).click();
   await expect(page.getByText('In your cart.')).toBeVisible({
     timeout: 15_000,
@@ -115,18 +129,27 @@ test('a light box: the owner sets it up, a visitor switches its light and makes 
     mimeType: 'image/png',
     buffer: LOGO,
   });
+  // Pressed at once: the cart waits for the panel, never taking the one shown instead.
+  await page.getByRole('button', { name: 'Add to cart' }).click();
+  await expect(page.getByText('In your cart.')).toBeVisible({
+    timeout: 30_000,
+  });
   const flat = maker.getByRole('radio', { name: /^Logo in flat colours/ });
   await expect(flat).toHaveAccessibleName(/Suggested for this picture/, {
     timeout: 20_000,
   });
   await expect(flat).toBeChecked();
-  await expect(maker.getByText('Making your panel')).toHaveCount(0, {
-    timeout: 30_000,
-  });
-  await page.getByRole('button', { name: 'Add to cart' }).click();
-  await expect(page.getByText('In your cart.')).toBeVisible({
-    timeout: 15_000,
-  });
+  // A long reel name in the logo's colour choices never widens the page.
+  const wider = await maker
+    .locator('select[name*="-role-"]')
+    .first()
+    .evaluate((select: HTMLSelectElement) => {
+      select.options[0]!.text =
+        'Elegoo PLA Matte (White) (left out: the panel is white), a reel with a long name';
+      const page = document.documentElement;
+      return page.scrollWidth - page.clientWidth;
+    });
+  expect(wider).toBeLessThanOrEqual(0);
 
   await page.goto('/cart');
   const lines = page

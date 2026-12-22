@@ -56,7 +56,8 @@ export function LightMaker({
   light: ProductLightView;
   working: boolean;
   problem: string | null;
-  onInput: (input: PanelInput | null) => void;
+  /** `waiting`: a picture was chosen, but nothing can be made from it yet, and why. */
+  onInput: (input: PanelInput | null, waiting: string | null) => void;
 }) {
   const id = useId();
   const panel = light.panel!;
@@ -176,8 +177,6 @@ export function LightMaker({
       return { mode, picture, place };
     return null;
   }, [mode, logo, roles, flatPlace, picture, place]);
-  useEffect(() => onInput(input), [input, onInput]);
-
   const flatShape = useMemo(() => {
     if (!logo || !flatPlace) return [];
     const drawn = logoAt(logo, { ...flatPlace, x: 0, y: 0 });
@@ -192,6 +191,14 @@ export function LightMaker({
   const room = useMemo(() => logoArea(shape), [shape]);
 
   const busy = reading || own.busy;
+  // Until it can be made, the cart waits: it must never take the panel shown instead unasked.
+  const waiting =
+    !file || (input && !busy)
+      ? null
+      : busy
+        ? 'Making your panel…'
+        : 'Change the picture, or use the panel shown';
+  useEffect(() => onInput(input, waiting), [input, waiting, onInput]);
   const error = readProblem ?? own.error ?? problem;
   const modes = panel.modes;
 
@@ -322,7 +329,10 @@ export function LightMaker({
           <div className="grid gap-2 sm:grid-cols-2">
             {(logo.inks?.length ? logo.inks : [{ hex: '#000000' }]).map(
               (ink, i) => (
-                <label key={i} className="grid gap-1 text-sm">
+                <label
+                  key={i}
+                  className="grid min-w-0 grid-cols-1 gap-1 text-sm"
+                >
                   <span className="flex items-center gap-2">
                     <span
                       aria-hidden="true"
@@ -342,7 +352,7 @@ export function LightMaker({
                       next[i] = e.currentTarget.value as LightRole;
                       setRoles(next);
                     }}
-                    className="rounded-md border border-border bg-surface px-2 py-1.5"
+                    className="w-full min-w-0 rounded-md border border-border bg-surface px-2 py-1.5"
                   >
                     {light.filaments.map((f) => (
                       <option key={f.role} value={f.role}>
@@ -363,7 +373,7 @@ export function LightMaker({
       {file && (
         <div className="flex flex-wrap items-center gap-3 text-sm">
           <span aria-live="polite" className="text-text-muted">
-            {working
+            {working || busy
               ? 'Making your panel…'
               : input
                 ? 'Your panel is on the 3D view.'

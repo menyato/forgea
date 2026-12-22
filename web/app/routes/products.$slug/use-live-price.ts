@@ -32,6 +32,7 @@ export function useLivePrice(designJson: string, ready: boolean) {
         setPricedFor(designJson);
         void requestPrice(
           {
+            intent: 'live-price',
             options: '[]',
             design: designJson,
             ...(measuredJson ? { measured: measuredJson } : {}),
