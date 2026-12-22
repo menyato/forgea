@@ -280,7 +280,8 @@ export interface PrintFile {
 /**
  * GET /orders/:id/filaments: an order's lines made from a 3MF, each colour of the file and the
  * reel the team picked to print it from (null: not picked yet; the order can't go into
- * production until every colour has one).
+ * production until every colour has one); and lines with their own light panel (`panel`), each
+ * colour the customer chose for it.
  */
 export interface OrderFilaments {
   /** The reels may still change (until the order is ready). */
@@ -291,6 +292,8 @@ export interface OrderFilaments {
     orderItemId: string;
     name: string;
     quantity: number;
+    /** Its own light panel's colours, not a print file's. */
+    panel?: true;
     colours: {
       colour: string;
       hex: string;
@@ -301,7 +304,7 @@ export interface OrderFilaments {
       /** The client sends it themselves: nothing to pick, and stock gives none of it. */
       client?: true;
       stockItemId: string | null;
-      /** A reel that matches by material and name, offered first. */
+      /** A reel that matches by material and name (a panel's colour: by its look), offered first. */
       suggestedId: string | null;
     }[];
   }[];

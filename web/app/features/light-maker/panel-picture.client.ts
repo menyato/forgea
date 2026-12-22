@@ -1,3 +1,4 @@
+import { mainInk } from '@forgea/text3d/trace';
 import {
   adviseFor,
   LIGHT_PRINT,
@@ -28,6 +29,8 @@ export interface PanelPicture {
   /** To draw it on the page (revoked by `dropPicture`). */
   url: string;
   advice: PictureAdvice;
+  /** The colour it has most of on its background: a logo in one colour's own. */
+  ink: string | null;
   name: string;
 }
 
@@ -58,8 +61,29 @@ export async function readPicture(file: File): Promise<PanelPicture> {
     bitmap,
     url: URL.createObjectURL(file),
     advice: adviseFor(small, w, h),
+    ink: mainInk(small, w, h),
     name: file.name,
   };
+}
+
+/** The main colour of a drawing (SVG), read as the browser draws it; null when it can't. */
+export async function drawingInk(file: File): Promise<string | null> {
+  const url = URL.createObjectURL(file);
+  try {
+    const img = new Image();
+    img.src = url;
+    await img.decode();
+    const side = ADVICE_SIDE;
+    return mainInk(
+      pixels(side, side, (ctx) => ctx.drawImage(img, 0, 0, side, side)),
+      side,
+      side,
+    );
+  } catch {
+    return null;
+  } finally {
+    URL.revokeObjectURL(url);
+  }
 }
 
 /** The picture's size on the panel at a place (mm). */

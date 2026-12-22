@@ -16,6 +16,7 @@ const withItems = {
           productId: true,
           mode: true,
           logo: true,
+          colours: true,
           measure: true,
         },
       },

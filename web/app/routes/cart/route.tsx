@@ -112,7 +112,7 @@ export async function action({ request, context }: Route.ActionArgs) {
 /**
  * The customer's own light panel sent with "Add to cart", stored by the API for the line: a
  * picture panel's map (gzipped; the picture itself never leaves their browser), or their logo
- * placed in flat colours. Null when the line has none.
+ * placed in flat colours; with the colours they chose. Null when the line has none.
  */
 async function lightPanelOf(
   api: ApiClient,
@@ -125,6 +125,12 @@ async function lightPanelOf(
     const upload = new FormData();
     upload.set('productId', productId);
     upload.set('mode', mode);
+    const mixed = jsonField(form, 'lightColours');
+    if (mixed && typeof mixed === 'object') {
+      // The two colours a blended panel is mixed from (the API checks them).
+      if ('MAGENTA' in mixed) upload.set('firstColour', String(mixed.MAGENTA));
+      if ('GOLD' in mixed) upload.set('secondColour', String(mixed.GOLD));
+    }
     upload.set('file', map, 'panel.gz');
     const r = await api.postForm<LightPanelView>('/light-panels', upload);
     return r.ok ? { id: r.data.id } : { error: r.message, status: r.status };

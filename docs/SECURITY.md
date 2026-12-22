@@ -431,7 +431,8 @@ For the owner (outside the code):
   unpacked and checked in the `TextShaper` worker (never the API's main thread), with a cap on
   its unpacked size: the panel's own cell count, every value within its limits, nothing
   outside the panel, no colours in a white-only panel (`cleanMap`); anything else is refused.
-  A logo panel takes only a logo id and its place: the outline was read as for any customer logo.
+  A logo panel takes only a logo id, its place and its colours: the outline was read as for any
+  customer logo. Colours are plain `#rrggbb` values, checked by the shared DTOs.
 - **They don't pile up.** A panel no cart line or order line uses is deleted a day later
   (`UnusedLightPanelsCleaner`), as customers' own logos are.
 - **Print files stay the team's.** Only `orders.view` downloads an ordered panel's 3MF; the cart

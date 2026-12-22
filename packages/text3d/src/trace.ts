@@ -136,6 +136,34 @@ export function traceLogoSvg(
   return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${width} ${height}"><path fill-rule="evenodd" d="${outline}"/>${inks}</svg>`;
 }
 
+/** The colour a logo has most of (#rrggbb), or null when there is no logo in the picture. */
+export function mainInk(
+  rgba: ArrayLike<number>,
+  width: number,
+  height: number,
+): string | null {
+  const mask = inkMask(rgba, width, height);
+  const bins = new Map<number, { n: number; sum: [number, number, number] }>();
+  for (let i = 0; i < mask.length; i++) {
+    if (!mask[i]) continue;
+    const c: Rgb = [rgba[i * 4]!, rgba[i * 4 + 1]!, rgba[i * 4 + 2]!];
+    const bin = bins.get(coarse(c)) ?? { n: 0, sum: [0, 0, 0] };
+    bin.n++;
+    c.forEach((v, k) => (bin.sum[k]! += v));
+    bins.set(coarse(c), bin);
+  }
+  const most = [...bins.values()].sort((a, b) => b.n - a.n)[0];
+  return most
+    ? `#${most.sum
+        .map((v) =>
+          Math.round(v / most.n)
+            .toString(16)
+            .padStart(2, '0'),
+        )
+        .join('')}`
+    : null;
+}
+
 /** Colours closer than this (RGB distance) are one colour of the logo. */
 const SAME_COLOUR = 48;
 /** A colour covering less than this share of the logo joins its nearest neighbour. */

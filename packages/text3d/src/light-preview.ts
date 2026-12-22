@@ -6,7 +6,6 @@
  */
 import type { LogoShape } from './design.js';
 import {
-  type Absorption,
   type LayerMap,
   type LightPanelShape,
   type LightRole,
@@ -18,6 +17,7 @@ import {
   type RoleColours,
   flatLook,
 } from './light.js';
+import { absorptionOfColours, type PanelColours } from './light-colours.js';
 import {
   FLAT_TOO_SMALL,
   type FlatPlace,
@@ -41,11 +41,15 @@ export type PanelMake =
       rgba: ArrayLike<number>;
       /** While it is being moved: no printability pass, a coarser relief, no map kept. */
       quick: boolean;
+      /** The two colours it is mixed from (blended); without, the product's own. */
+      colours?: PanelColours;
     }
   | {
       mode: 'FLAT';
       logo: LogoShape;
       roles: readonly LightRole[];
+      /** The colour each role shows; without, the product's own. */
+      colours?: PanelColours;
       place: FlatPlace;
     };
 
@@ -65,9 +69,10 @@ const PREVIEW_STEP = { quick: 4, still: 2 } as const;
 export function panelPreview(
   make: PanelMake,
   shape: LightPanelShape,
-  colours: RoleColours,
-  own?: Absorption,
+  reels: RoleColours,
 ): PanelPreview {
+  const colours = { ...reels, ...make.colours };
+  const own = absorptionOfColours(make.colours);
   if (make.mode === 'FLAT') {
     const regions = flatRegions(make.logo, make.roles, make.place, shape);
     return {

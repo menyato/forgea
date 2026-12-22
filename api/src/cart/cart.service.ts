@@ -26,7 +26,11 @@ import {
   type PricedPanel,
   pricedPanel,
 } from '../light-panels/light-panels.service.js';
-import { filamentsOf, orderedLight } from '../light-panels/product-light.js';
+import {
+  filamentsOf,
+  orderedLight,
+  shownColour,
+} from '../light-panels/product-light.js';
 import { ProductsRepository } from '../products/products.repository.js';
 import {
   type Measurement,
@@ -75,13 +79,15 @@ function lightSummary(
   panel: PricedPanel,
   reels: Parameters<typeof filamentsOf>[0],
 ): LightSummary {
-  const names = new Map(filamentsOf(reels).map((f) => [f.role, f.name]));
+  const looks = new Map(filamentsOf(reels).map((f) => [f.role, f.hex]));
   return {
     panelId: panel.panelId!,
     mode: panel.estimate.mode,
-    colours: panel.estimate.filaments.flatMap((f) =>
-      names.has(f.role) ? [names.get(f.role)!] : [],
-    ),
+    colours: panel.estimate.filaments.flatMap(({ role }) => {
+      const wanted = role === 'WHITE' ? undefined : panel.colours?.[role];
+      const hex = wanted ?? looks.get(role);
+      return hex ? [shownColour(role, hex, wanted)] : [];
+    }),
   };
 }
 
@@ -313,6 +319,7 @@ export class CartService {
         line.panel.estimate,
         filamentsOf(item.product.lightFilaments),
         line.panel.logo,
+        line.panel.colours,
       );
     }
     // A free piece stays free while its offer runs (checkout checks the offer again).

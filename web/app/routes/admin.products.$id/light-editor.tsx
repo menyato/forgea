@@ -6,7 +6,6 @@ import {
   LIGHT_PRINT,
   LIGHT_ROLE_LABELS,
   LIGHT_ROLES,
-  type LightMode,
   type LightRole,
   PANEL_SHAPE_LIMITS,
 } from '@forgea/text3d/light';
@@ -89,13 +88,6 @@ const GLOWS_LIKE: {
     label: 'Black, face layer only (glows grey)',
   },
 ];
-
-/** Which filaments each way of making a panel needs. */
-const NEEDS: Readonly<Record<LightMode, LightRole[]>> = {
-  WHITE: ['WHITE'],
-  BLENDED: ['WHITE', 'MAGENTA', 'GOLD'],
-  FLAT: ['WHITE'],
-};
 
 const SHAPE_FIELDS: {
   key:
@@ -343,7 +335,6 @@ export function LightEditor({
         (a, b) => LIGHT_ROLES.indexOf(a.role) - LIGHT_ROLES.indexOf(b.role),
       ),
     });
-  const needed = new Set(panel ? panel.modes.flatMap((m) => NEEDS[m]) : []);
   const startPanel = (): ProductLightPanel => {
     const b = box;
     const mid = (axis: 0 | 1 | 2) => (b ? (b.min[axis] + b.max[axis]) / 2 : 0);
@@ -626,15 +617,20 @@ export function LightEditor({
               )}
             </fieldset>
 
+            <p className="text-sm text-text-muted">
+              Customers choose the panel’s colours, starting from those of their
+              own logo or picture. A colour that looks like one of these reels
+              prints from it; for any other, you pick the reel on the order.
+            </p>
             <div className="grid gap-3 sm:grid-cols-2">
               {LIGHT_ROLES.map((role) => (
                 <SelectField
                   key={role}
-                  label={`${LIGHT_ROLE_LABELS[role]} printed from${needed.has(role) ? '' : ' (if a logo uses it)'}`}
+                  label={`${LIGHT_ROLE_LABELS[role]} printed from${role === 'WHITE' ? '' : ' (when it is their colour)'}`}
                   name={`light-reel-${role}`}
                   value={reel(role)}
                   hint={
-                    needed.has(role) && !reel(role)
+                    role === 'WHITE' && !reel(role)
                       ? 'Needed: choose the reel'
                       : undefined
                   }

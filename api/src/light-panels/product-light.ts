@@ -1,9 +1,14 @@
 import {
+  COLOUR_ROLES,
+  colourName,
   LIGHT_PRINT,
+  LIGHT_ROLE_LABELS,
   LIGHT_ROLES,
   type LightMode,
   type LightPanelShape,
   type LightRole,
+  looksSame,
+  type PanelColours,
   panelEstimate,
   type PanelMeasure,
   ROLE_HEX,
@@ -13,6 +18,7 @@ import type {
   LightSummary,
   LightPanelMeasure,
   OrderedLight,
+  OrderedLightFilament,
   ProductLight,
   ProductLightPanel,
   ProductLightView,
@@ -82,12 +88,15 @@ export function lightView(
   return light ? { ...light, filaments: filamentsOf(rows) } : null;
 }
 
-/** The filaments each way of making a panel needs. */
-export const ROLES_NEEDED: Readonly<Record<LightMode, readonly LightRole[]>> = {
-  WHITE: ['WHITE'],
-  BLENDED: ['WHITE', 'MAGENTA', 'GOLD'],
-  FLAT: ['WHITE'],
-};
+/** The colours a customer chose for a stored panel, read defensively; null: none. */
+export function coloursOf(json: unknown): PanelColours | null {
+  if (!json || typeof json !== 'object') return null;
+  const given = json as Record<string, unknown>;
+  const colours: PanelColours = {};
+  for (const role of COLOUR_ROLES)
+    if (typeof given[role] === 'string') colours[role] = given[role];
+  return Object.keys(colours).length > 0 ? colours : null;
+}
 
 /** The filaments a way of making a panel may use. */
 export const ROLES_ALLOWED: Readonly<Record<LightMode, readonly LightRole[]>> =
@@ -192,20 +201,44 @@ export function measureOf(json: unknown): PanelMeasure | null {
     : null;
 }
 
-/** An order line's panel as ordered: its colours with their reels, grams and time. */
+/** A colour the customer chose, as the team reads it until its reel is picked. */
+export const wantedName = (hex: string) => `${colourName(hex)} ${hex}`;
+
+/**
+ * An order line's panel as ordered: its colours with their grams and reels. A colour the
+ * customer chose prints from the product's reel that looks the same; with none, the team picks
+ * its reel on the order (`stockItemId` null until then).
+ */
 export function orderedLight(
   panelId: string,
   panel: ProductLightPanel,
   estimate: LightPanelMeasure,
   filaments: readonly LightFilament[],
   logo: OrderedLight['logo'],
+  colours: PanelColours | null,
 ): OrderedLight {
   return {
     panelId,
     mode: estimate.mode,
-    filaments: estimate.filaments.flatMap((f) => {
-      const reel = filaments.find((r) => r.role === f.role);
-      return reel ? [{ ...reel, grams: f.grams }] : [];
+    filaments: estimate.filaments.flatMap((f): OrderedLightFilament[] => {
+      const wanted = f.role === 'WHITE' ? undefined : colours?.[f.role];
+      if (!wanted) {
+        const reel = filaments.find((r) => r.role === f.role);
+        return reel ? [{ ...reel, grams: f.grams }] : [];
+      }
+      const same = filaments.find(
+        (r) => r.role !== 'WHITE' && looksSame(r.hex, wanted),
+      );
+      return [
+        {
+          role: f.role,
+          stockItemId: same?.stockItemId ?? null,
+          name: same?.name ?? wantedName(wanted),
+          hex: same?.hex ?? wanted,
+          grams: f.grams,
+          wanted,
+        },
+      ];
     }),
     grams: estimate.grams,
     printHours: estimate.printHours,
@@ -224,6 +257,16 @@ export function orderedLightOf(json: unknown): OrderedLight | null {
     : null;
 }
 
+/** A panel's colour as customers read it: in plain words, never the shelf's reel. */
+export const shownColour = (
+  role: LightRole,
+  hex: string,
+  wanted: string | undefined,
+): { name: string; hex: string } =>
+  wanted
+    ? { name: colourName(wanted), hex: wanted }
+    : { name: LIGHT_ROLE_LABELS[role], hex };
+
 /** An order line's panel as the customer's order shows it. */
 export function orderedSummary(json: unknown): LightSummary | null {
   const light = orderedLightOf(json);
@@ -231,7 +274,9 @@ export function orderedSummary(json: unknown): LightSummary | null {
     ? {
         panelId: light.panelId,
         mode: light.mode,
-        colours: light.filaments.map((f) => f.name),
+        colours: light.filaments.map((f) =>
+          shownColour(f.role, f.hex, f.wanted),
+        ),
       }
     : null;
 }

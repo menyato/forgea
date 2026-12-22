@@ -36,7 +36,7 @@ export class LightPanelsController {
   @UseInterceptors(
     UploadSlots,
     FileInterceptor('file', {
-      limits: { fileSize: LIGHT_MAP_MAX_BYTES, files: 1, fields: 2 },
+      limits: { fileSize: LIGHT_MAP_MAX_BYTES, files: 1, fields: 4 },
     }),
   )
   picture(

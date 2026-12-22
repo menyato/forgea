@@ -919,13 +919,6 @@ export class ProductsService {
     if (!roles.includes('WHITE'))
       throw new BadRequestException('A panel needs its white filament');
     if (
-      panel.modes.includes('BLENDED') &&
-      (!roles.includes('MAGENTA') || !roles.includes('GOLD'))
-    )
-      throw new BadRequestException(
-        'Blended colours need the magenta and gold filaments',
-      );
-    if (
       panel.replaces &&
       !dto.printParts.some((part) => part.name === panel.replaces)
     )

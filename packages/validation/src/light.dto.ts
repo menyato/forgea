@@ -169,6 +169,21 @@ export class FlatPlaceDto {
   stretch?: number;
 }
 
+/** The colours a customer chose for their panel, by the role each prints as (PanelColours). */
+export class PanelColoursDto {
+  @IsOptional()
+  @Matches(HEX_COLOR_PATTERN, { message: 'Choose the colour again' })
+  MAGENTA?: string;
+
+  @IsOptional()
+  @Matches(HEX_COLOR_PATTERN, { message: 'Choose the colour again' })
+  GOLD?: string;
+
+  @IsOptional()
+  @Matches(HEX_COLOR_PATTERN, { message: 'Choose the colour again' })
+  BLACK?: string;
+}
+
 /** POST /light-panels/logo: a logo inlaid in flat colours. */
 export class LightLogoPanelDto {
   @IsUUID()
@@ -184,6 +199,12 @@ export class LightLogoPanelDto {
   @IsIn(LIGHT_ROLES, { each: true })
   roles!: LightRole[];
 
+  /** The colour of each role, as the customer chose; without, the product's own reels. */
+  @IsOptional()
+  @ValidateNested()
+  @Type(() => PanelColoursDto)
+  colours?: PanelColoursDto;
+
   @ValidateNested()
   @Type(() => FlatPlaceDto)
   place!: FlatPlaceDto;
@@ -196,6 +217,15 @@ export class LightPicturePanelDto {
 
   @IsIn(['WHITE', 'BLENDED'])
   mode!: 'WHITE' | 'BLENDED';
+
+  /** Blended: the two colours it is mixed from (both, or the product's own reels). */
+  @IsOptional()
+  @Matches(HEX_COLOR_PATTERN, { message: 'Choose the colour again' })
+  firstColour?: string;
+
+  @IsOptional()
+  @Matches(HEX_COLOR_PATTERN, { message: 'Choose the colour again' })
+  secondColour?: string;
 }
 
 /** Filament volumes by role (mm³), as the browser measured its panel. */

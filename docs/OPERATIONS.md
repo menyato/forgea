@@ -137,16 +137,22 @@ at the bottom of the screen on every tab and saves all of them.
    tick **Customers may make the panel from their own picture or logo**, press **Place it on
    the model** and click the panel's face (it centres itself on it), check its shape and
    sizes (the 150 × 200 mm oval box's are filled in), tick the ways you offer (_Blended
-   colours_, _White only_, _Logo in flat colours_), choose the reel each colour prints from,
+   colours_, _White only_, _Logo in flat colours_), choose the white's reel (the others are
+   used only when a customer's colour looks like them),
    tick the model's parts their panel stands in for (the shop's own panel and logo) and, if
    the product is printed in parts, the print it replaces. The grams an hour (about 9 for
    photos, 24 for logos on the X2D) only set the panel's estimated print time.
    Customers drop a picture: their browser makes the panel (the picture itself is never sent)
    and suggests the best way; they move and zoom it inside the oval, switch the light on to
-   see it lit, and the price adds what their panel takes. The order shows "Your own panel:
-   White only (White)" with its estimated grams and hours, and **Download their panel (3MF)**:
-   that exact panel, one body per filament, face down, with its X2D and filament settings.
-   Open it in Bambu Studio, **Slice**, print it with the product's other plates.
+   see it lit, and the price adds what their panel takes. Its colours start as those of their
+   own logo or picture, and they may change each one (white and up to three colours). They
+   read plain colours ("Blue"), never your reels.
+   On the order, **Filaments** lists each colour they chose: one that looks like a reel of the
+   product already has it; for any other pick the reel (the nearest one is offered first), or
+   receive a new spool first. The order goes into production only once each has its reel.
+   Then **Download their panel (3MF)**: that exact panel, one body per filament, face down,
+   with its X2D and filament settings. Open it in Bambu Studio, **Slice**, print it with the
+   product's other plates. A colour you never printed lit is an estimate: print a small piece first.
 
 **Logos** (Catalog → Configuration → **Logos**): add a logo as an SVG file (export it from
 Illustrator, Inkscape, Canva or Figma). Everything drawn prints solid; shapes inside shapes are

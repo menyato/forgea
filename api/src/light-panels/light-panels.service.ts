@@ -1,9 +1,15 @@
+import { COLOUR_ROLES } from '@forgea/text3d/light';
 import {
   BadRequestException,
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
-import type { LightMode, LightPanelShape } from '@forgea/text3d/light';
+import type {
+  LightMode,
+  LightPanelShape,
+  LightRole,
+  PanelColours,
+} from '@forgea/text3d/light';
 import type {
   LightLogoChoice,
   LightPanelMeasure,
@@ -23,6 +29,7 @@ import {
   type StoredPanel,
 } from './light-panels.repository.js';
 import {
+  coloursOf,
   estimateOf,
   filamentsOf,
   lightOf,
@@ -30,7 +37,6 @@ import {
   panelExtra,
   previewMeasure,
   ROLES_ALLOWED,
-  ROLES_NEEDED,
   shapeOf,
 } from './product-light.js';
 
@@ -52,6 +58,8 @@ export interface PricedPanel {
   estimate: LightPanelMeasure;
   extra: { grams: string; printHours: string };
   logo: LightLogoChoice | null;
+  /** The colours the customer chose; null: the product's own reels. */
+  colours: PanelColours | null;
 }
 
 /**
@@ -60,7 +68,10 @@ export interface PricedPanel {
  */
 export function pricedPanel(
   product: PanelProduct,
-  stored: Pick<StoredPanel, 'id' | 'productId' | 'logo' | 'measure'>,
+  stored: Pick<
+    StoredPanel,
+    'id' | 'productId' | 'logo' | 'colours' | 'measure'
+  >,
 ): PricedPanel | null {
   const panel = lightOf(product.light)?.panel;
   const measure = measureOf(stored.measure);
@@ -73,6 +84,7 @@ export function pricedPanel(
     estimate,
     extra: panelExtra(panel, product.printParts, estimate),
     logo: (stored.logo as LightLogoChoice | null) ?? null,
+    colours: coloursOf(stored.colours),
   };
 }
 
@@ -96,7 +108,17 @@ export class LightPanelsService {
   ): Promise<LightPanelView> {
     if (!gz || gz.length === 0)
       throw new BadRequestException('Choose a picture first');
-    const { product, panel } = await this.offered(dto.productId, dto.mode);
+    const { product, panel, roles } = await this.offered(
+      dto.productId,
+      dto.mode,
+    );
+    // Both colours it is mixed from, or neither (the product's own reels).
+    const colours: PanelColours | null =
+      dto.mode === 'BLENDED' && dto.firstColour && dto.secondColour
+        ? { MAGENTA: dto.firstColour, GOLD: dto.secondColour }
+        : null;
+    if (dto.mode === 'BLENDED' && !colours)
+      this.requireReels(['MAGENTA', 'GOLD'], roles);
     const shape = shapeOf(panel);
     const made = await this.shaper.light({
       task: 'light-map',
@@ -110,6 +132,7 @@ export class LightPanelsService {
       mode: dto.mode,
       map: made.gz ?? null,
       logo: null,
+      colours,
       shape,
       measure: made.measure,
     });
@@ -124,12 +147,18 @@ export class LightPanelsService {
     const logo = found[1];
     if (dto.roles.length !== Math.max(1, logo.inks?.length ?? 0))
       throw new BadRequestException(
-        'Choose a filament for each colour of your logo',
+        'Choose a colour for each part of your logo',
       );
-    if (dto.roles.some((r) => !roles.includes(r)))
-      throw new BadRequestException(
-        'Choose among the filaments this light box offers',
-      );
+    // Only the colours the logo prints in.
+    const chosen: PanelColours = {};
+    for (const role of COLOUR_ROLES)
+      if (dto.roles.includes(role) && dto.colours?.[role])
+        chosen[role] = dto.colours[role];
+    const colours = Object.keys(chosen).length > 0 ? chosen : null;
+    this.requireReels(
+      dto.roles.filter((r) => r === 'WHITE' || !chosen[r]),
+      roles,
+    );
     const shape = shapeOf(panel);
     const made = await this.shaper.light({
       task: 'light-logo',
@@ -142,6 +171,7 @@ export class LightPanelsService {
     const choice: LightLogoChoice = {
       logoId: dto.logoId,
       roles: dto.roles,
+      ...(colours ? { colours } : {}),
       place: { ...dto.place },
     };
     const row = await this.panels.create({
@@ -149,6 +179,7 @@ export class LightPanelsService {
       mode: 'FLAT',
       map: null,
       logo: choice,
+      colours,
       shape,
       measure: made.measure,
     });
@@ -189,6 +220,7 @@ export class LightPanelsService {
       estimate,
       extra: panelExtra(panel, product.printParts, estimate),
       logo: null,
+      colours: null,
     };
   }
 
@@ -201,6 +233,7 @@ export class LightPanelsService {
       role: f.role,
       name: f.name,
       hex: f.hex,
+      ...(f.wanted ? { chosen: true } : {}),
     }));
     const made =
       stored.mode === 'FLAT'
@@ -226,6 +259,7 @@ export class LightPanelsService {
       role: OrderedLight['filaments'][number]['role'];
       name: string;
       hex: string;
+      chosen?: boolean;
     }[],
     title: string,
   ) {
@@ -247,7 +281,7 @@ export class LightPanelsService {
     });
   }
 
-  /** The product's panel, offered this way, with the filaments it needs on its reels. */
+  /** The product's panel, offered this way, its white on a reel, and the roles its reels give. */
   private async offered(productId: string, mode: LightMode) {
     const product = await this.panels.productFor(productId);
     const panel = product ? lightOf(product.light)?.panel : null;
@@ -258,7 +292,7 @@ export class LightPanelsService {
         'This light box isn\u2019t made that way; choose another',
       );
     const roles = filamentsOf(product.lightFilaments).map((f) => f.role);
-    if (ROLES_NEEDED[mode].some((r) => !roles.includes(r)))
+    if (!roles.includes('WHITE'))
       throw new BadRequestException(
         'This panel can\u2019t be made right now: its filament is missing',
       );
@@ -267,6 +301,15 @@ export class LightPanelsService {
       panel,
       roles: roles.filter((r) => ROLES_ALLOWED[mode].includes(r)),
     };
+  }
+
+  /** Colours not chosen by the customer print from the product's own reels: it needs them. */
+  private requireReels(
+    needed: readonly LightRole[],
+    offered: readonly LightRole[],
+  ): void {
+    if (needed.some((r) => !offered.includes(r)))
+      throw new BadRequestException('Choose the colours of your panel');
   }
 
   private view(row: StoredPanel, panel: ProductLightPanel): LightPanelView {

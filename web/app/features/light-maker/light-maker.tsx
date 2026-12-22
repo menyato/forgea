@@ -1,14 +1,14 @@
 import {
   FLAT_PLACE_LIMITS,
   type FlatPlace,
+  inkRoles,
   LIGHT_MODE_LABELS,
   type LightMode,
-  type LightRole,
   logoArea,
   logoAt,
   panelOutline,
+  startingInks,
   startingPlace,
-  startingRoles,
 } from '@forgea/text3d/light';
 import type { CustomerLogoView, ProductLightView } from '@forgea/types';
 import {
@@ -27,6 +27,7 @@ import {
 } from '~/features/own-logo/own-logo-field';
 import { PlaceLogo } from '~/features/placing/place-logo';
 import { panelShapeOf, roleColoursOf } from './light-parts';
+import { LogoColours, MixColours } from './panel-colours';
 import type { PanelPicture, PicturePlace } from './panel-picture.client';
 import { PlacePicture } from './place-picture';
 import type { PanelInput } from './use-light-panel';
@@ -35,8 +36,8 @@ const MODE_HELP: Readonly<Record<LightMode, string>> = {
   WHITE:
     'One white filament: lit, your picture shows in light and shade, like a lithophane.',
   BLENDED:
-    'White, magenta and gold mixed finely: lit, your picture shows in warm colours.',
-  FLAT: 'Crisp shapes inlaid in the panel, each in a filament of its own: best for logos.',
+    'White mixed finely with two colours of your picture: lit, it shows in colour.',
+  FLAT: 'Crisp shapes inlaid in the panel, in your logo’s own colours or any you choose.',
 };
 
 const BUTTON =
@@ -62,11 +63,7 @@ export function LightMaker({
   const id = useId();
   const panel = light.panel!;
   const shape = useMemo(() => panelShapeOf(panel), [panel]);
-  const colours = useMemo(() => roleColoursOf(light), [light]);
-  const offered = useMemo(
-    () => light.filaments.map((f) => f.role),
-    [light.filaments],
-  );
+  const white = roleColoursOf(light).WHITE;
 
   const [file, setFile] = useState<File | null>(null);
   const [picture, setPicture] = useState<PanelPicture | null>(null);
@@ -75,18 +72,25 @@ export function LightMaker({
   const [mode, setMode] = useState<LightMode | null>(null);
   const [place, setPlace] = useState<PicturePlace>({ x: 0, y: 0, zoom: 1 });
   const [logo, setLogo] = useState<CustomerLogoView | null>(null);
-  const [roles, setRoles] = useState<LightRole[]>([]);
+  // The colours: the two a picture is mixed from, and each part of a logo's (null: white).
+  const [mix, setMix] = useState<[string, string] | null>(null);
+  const [inks, setInks] = useState<(string | null)[]>([]);
+  const [ownInks, setOwnInks] = useState<string[]>([]);
+  // The colour of a logo in one colour, as its file shows it.
+  const ink = useRef<string | null>(null);
   const [flatPlace, setFlatPlace] = useState<FlatPlace | null>(null);
   const [flatMoved, setFlatMoved] = useState(false);
 
   const takeLogo = useCallback(
     (l: CustomerLogoView) => {
       setLogo(l);
-      setRoles(startingRoles(l, colours));
+      const starts = startingInks(l, ink.current);
+      setInks(starts);
+      setOwnInks([...new Set(starts.filter((h) => h !== null))]);
       setFlatPlace(startingPlace(l, shape));
       setFlatMoved(false);
     },
-    [colours, shape],
+    [shape],
   );
   const own = useOwnLogo(takeLogo);
 
@@ -125,6 +129,8 @@ export function LightMaker({
         return;
       }
       setMode('FLAT');
+      const { drawingInk } = await import('./panel-picture.client');
+      ink.current = await drawingInk(f);
       void own.take(f);
       return;
     }
@@ -137,6 +143,8 @@ export function LightMaker({
       const { readPicture } = await import('./panel-picture.client');
       const p = await readPicture(f);
       setPicture(p);
+      setMix(p.advice.mix);
+      ink.current = p.ink;
       setPlace({ x: 0, y: 0, zoom: 1 });
       const best =
         [
@@ -167,26 +175,33 @@ export function LightMaker({
     setReadProblem(null);
   }
 
+  // Each part of the logo in the place its colour prints; null: more colours than it prints.
+  const printed = useMemo(() => inkRoles(inks), [inks]);
   // What is set now, for the page to make into the panel.
   const input = useMemo((): PanelInput | null => {
     if (mode === 'FLAT')
-      return logo && flatPlace
-        ? { mode: 'FLAT', logo, roles, place: flatPlace }
+      return logo && flatPlace && printed
+        ? { mode: 'FLAT', logo, ...printed, place: flatPlace }
         : null;
-    if ((mode === 'WHITE' || mode === 'BLENDED') && picture)
-      return { mode, picture, place };
+    if (mode === 'BLENDED' && picture && mix)
+      return {
+        mode,
+        picture,
+        place,
+        colours: { MAGENTA: mix[0], GOLD: mix[1] },
+      };
+    if (mode === 'WHITE' && picture) return { mode, picture, place };
     return null;
-  }, [mode, logo, roles, flatPlace, picture, place]);
+  }, [mode, logo, printed, flatPlace, picture, place, mix]);
   const flatShape = useMemo(() => {
     if (!logo || !flatPlace) return [];
     const drawn = logoAt(logo, { ...flatPlace, x: 0, y: 0 });
     if (!drawn) return [];
-    const hex = (i: number) =>
-      colours[roles[i] ?? roles[0] ?? 'BLACK'] ?? colours.WHITE;
+    const hex = (i: number) => inks[i] ?? white;
     return drawn.inks.length > 0
       ? drawn.inks.map((regions, i) => ({ hex: hex(i), regions }))
       : [{ hex: hex(0), regions: drawn.outline }];
-  }, [logo, flatPlace, roles, colours]);
+  }, [logo, flatPlace, inks, white]);
   const outline = useMemo(() => panelOutline(shape), [shape]);
   const room = useMemo(() => logoArea(shape), [shape]);
 
@@ -197,7 +212,9 @@ export function LightMaker({
       ? null
       : busy
         ? 'Making your panel…'
-        : 'Change the picture, or use the panel shown';
+        : mode === 'FLAT' && logo && !printed
+          ? 'Your panel has too many colours'
+          : 'Change the picture, or use the panel shown';
   useEffect(() => onInput(input, waiting), [input, waiting, onInput]);
   const error = readProblem ?? own.error ?? problem;
   const modes = panel.modes;
@@ -279,14 +296,20 @@ export function LightMaker({
         </fieldset>
       )}
 
-      {picture?.advice.needsBlueGreen && mode !== 'FLAT' && (
+      {picture?.advice.moreColours && mode === 'BLENDED' && (
         <p className="rounded-md bg-surface-raised px-3 py-2 text-sm">
-          Your picture has blue or green in it. Our filaments glow in white,
-          gold and magenta, so those parts come out in warm tones instead.
-          {mode === 'BLENDED' && can('WHITE')
-            ? ' White only may suit it best.'
-            : ''}
+          Your picture has more colours than two can mix: some come out as the
+          nearest colour the two make. The 3D view shows how.
         </p>
+      )}
+
+      {picture && mode === 'BLENDED' && mix && (
+        <MixColours
+          id={id}
+          mix={mix}
+          best={picture.advice.mix}
+          onMix={setMix}
+        />
       )}
 
       {picture && (mode === 'WHITE' || mode === 'BLENDED') && (
@@ -306,7 +329,7 @@ export function LightMaker({
             id={`${id}-logo`}
             label="Your logo on the panel"
             piece={flatPlace}
-            place={{ hex: colours.WHITE, regions: outline }}
+            place={{ hex: white, regions: outline }}
             around={[]}
             shape={flatShape}
             at={{ x: flatPlace.x, y: flatPlace.y }}
@@ -326,47 +349,13 @@ export function LightMaker({
               setFlatMoved(false);
             }}
           />
-          <div className="grid gap-2 sm:grid-cols-2">
-            {(logo.inks?.length ? logo.inks : [{ hex: '#000000' }]).map(
-              (ink, i) => (
-                <label
-                  key={i}
-                  className="grid min-w-0 grid-cols-1 gap-1 text-sm"
-                >
-                  <span className="flex items-center gap-2">
-                    <span
-                      aria-hidden="true"
-                      className="size-4 rounded-sm border border-border"
-                      style={{ background: ink.hex }}
-                    />
-                    {logo.inks?.length
-                      ? `Colour ${i + 1} of your logo`
-                      : 'Your logo'}
-                  </span>
-                  <select
-                    name={`${id}-role-${i}`}
-                    autoComplete="off"
-                    value={roles[i] ?? offered[0]}
-                    onChange={(e) => {
-                      const next = [...roles];
-                      next[i] = e.currentTarget.value as LightRole;
-                      setRoles(next);
-                    }}
-                    className="w-full min-w-0 rounded-md border border-border bg-surface px-2 py-1.5"
-                  >
-                    {light.filaments.map((f) => (
-                      <option key={f.role} value={f.role}>
-                        {f.name}
-                        {f.role === 'WHITE'
-                          ? ' (left out: the panel is white)'
-                          : ''}
-                      </option>
-                    ))}
-                  </select>
-                </label>
-              ),
-            )}
-          </div>
+          <LogoColours
+            id={id}
+            inks={inks}
+            own={ownInks}
+            tooMany={!printed}
+            onInks={setInks}
+          />
         </div>
       )}
 

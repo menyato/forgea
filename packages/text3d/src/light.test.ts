@@ -1,6 +1,5 @@
 import { describe, expect, it } from 'vitest';
 import {
-  adviseFor,
   cleanMap,
   decodeMap,
   DEFAULT_PANEL_SHAPE,
@@ -23,12 +22,20 @@ import {
   rimLayers,
 } from './light.js';
 import {
+  absorptionOfColours,
+  adviseFor,
+  colourName,
+  filamentAbsorption,
+  inkRoles,
+  looksSame,
+  startingInks,
+} from './light-colours.js';
+import {
   flatCells,
   flatMeasure,
   flatRegions,
   flatVolumes,
   startingPlace,
-  startingRoles,
 } from './light-flat.js';
 import {
   bodyMesh,
@@ -198,7 +205,7 @@ describe('a picture made into a panel', { timeout: 20_000 }, () => {
     expect(Math.max(...seen) - Math.min(...seen)).toBeLessThanOrEqual(3);
   });
 
-  it('blends magenta and gold for red, none for grey, and can\u2019t make blue', () => {
+  it('blends magenta and gold for red, none for grey', () => {
     const count = (map: LayerMap) => {
       let m = 0;
       let g = 0;
@@ -233,6 +240,35 @@ describe('a picture made into a panel', { timeout: 20_000 }, () => {
       ),
     );
     expect(yellow.g).toBeGreaterThan(yellow.m);
+  });
+
+  it('mixes the customer\u2019s own two colours: blue shows blue, orange orange, green both', () => {
+    const mixed = { MAGENTA: '#1f6fd0', GOLD: '#ffd100' };
+    const own = absorptionOfColours(mixed);
+    const lit = (colour: [number, number, number]) => {
+      const map = pictureMap(
+        picture(() => colour),
+        shape,
+        'BLENDED',
+        own,
+        true,
+      );
+      const look = mapLook(map, shape, 'BLENDED', mixed, own);
+      const i = (250 * 375 + 187) * 4;
+      return { map, rgb: [...look.lit.slice(i, i + 3)] as number[] };
+    };
+    const blue = lit([40, 90, 210]);
+    expect(blue.rgb[2]).toBeGreaterThan(blue.rgb[0]! + 60);
+    const yellow = lit([240, 200, 30]);
+    expect(yellow.rgb[0]).toBeGreaterThan(yellow.rgb[2]! * 3);
+    const green = lit([40, 170, 60]);
+    expect(green.rgb[1]).toBeGreaterThan(green.rgb[0]!);
+    expect(green.rgb[1]).toBeGreaterThan(green.rgb[2]!);
+    const at = 250 * 375 + 187;
+    expect(green.map.magenta[at]! > 0 && green.map.gold[at]! > 0).toBe(true);
+    // Grey stays grey, whatever the two are.
+    const grey = lit([140, 140, 140]);
+    expect(grey.map.magenta[at]! + grey.map.gold[at]!).toBe(0);
   });
 
   it('keeps colours out of the ring and the fade, and white thick enough behind them', () => {
@@ -361,16 +397,89 @@ describe('a logo inlaid in flat colours', () => {
     BLACK: '#1c1c1c',
   };
 
-  it('starts in its nearest filament, centred, as large as the panel allows', () => {
-    expect(startingRoles(square, colours)).toEqual(['BLACK']);
-    const twoInks: LogoShape = {
-      outline: square.outline,
-      inks: [
-        { hex: '#e0b050', regions: square.outline },
-        { hex: '#f0008a', regions: square.outline },
-      ],
-    };
-    expect(startingRoles(twoInks, colours)).toEqual(['GOLD', 'MAGENTA']);
+  const inked = (...hexes: string[]): LogoShape => ({
+    outline: square.outline,
+    inks: hexes.map((hex) => ({ hex, regions: square.outline })),
+  });
+
+  it('starts in its own colours: white left out, near ones one, three at most', () => {
+    expect(startingInks(square, '#1f5fbf')).toEqual(['#1f5fbf']);
+    expect(startingInks(square, null)).toEqual(['#1c1c1c']);
+    // White on white would show nothing.
+    expect(startingInks(square, '#ffffff')).toEqual(['#1c1c1c']);
+    expect(startingInks(inked('#1F5FBF', '#fdfdfd', '#20A040'), null)).toEqual([
+      '#1f5fbf',
+      null,
+      '#20a040',
+    ]);
+    expect(
+      startingInks(
+        inked('#1f5fbf', '#d02020', '#20a040', '#2060c8', '#101010'),
+        null,
+      ),
+    ).toHaveLength(5);
+    const five = startingInks(
+      inked('#1f5fbf', '#d02020', '#20a040', '#4080e0', '#101010'),
+      null,
+    );
+    expect(new Set(five).size).toBe(3);
+  });
+
+  it('prints each colour in a place of its own, the darkest last, never more than three', () => {
+    expect(inkRoles(['#101010'])).toEqual({
+      roles: ['BLACK'],
+      colours: { BLACK: '#101010' },
+    });
+    expect(inkRoles(['#1F5FBF', null, '#ffd100', '#1f5fbf'])).toEqual({
+      roles: ['BLACK', 'WHITE', 'GOLD', 'BLACK'],
+      colours: { GOLD: '#ffd100', BLACK: '#1f5fbf' },
+    });
+    expect(inkRoles(['#111111', '#222222', '#333333', '#444444'])).toBeNull();
+  });
+
+  it('glows in the colours chosen', () => {
+    const blue = { BLACK: '#1f5fbf' };
+    const regions = flatRegions(
+      square,
+      ['BLACK'],
+      { x: 0, y: 0, size: 40 },
+      shape,
+    );
+    const look = flatLook(
+      flatCells(regions, shape),
+      shape,
+      { ...colours, ...blue },
+      absorptionOfColours(blue),
+    );
+    const i = (250 * 375 + 187) * 4;
+    for (const seen of [look.day, look.lit]) {
+      expect(seen[i + 2]).toBeGreaterThan(seen[i]! + 60);
+      expect(seen[i + 2]).toBeGreaterThan(seen[i + 1]! + 30);
+    }
+  });
+
+  it('estimates how a filament glows from its look, as the lit tests of the studio\u2019s own', () => {
+    // Magenta, gold and black as measured (ABSORPTION).
+    const near = (hex: string, tested: number[], by: number) =>
+      filamentAbsorption(hex).forEach((v, ch) =>
+        expect(Math.abs(v - tested[ch]!)).toBeLessThan(by),
+      );
+    near('#ec008c', [1.6, 8, 3], 1);
+    near('#d4a24c', [1.8, 3, 7], 1.5);
+    near('#1c1c1c', [12, 12, 12], 1.5);
+  });
+
+  it('names colours in plain words and knows which look the same', () => {
+    expect(
+      ['#1c1c1c', '#f2f2ee', '#c9a227', '#1f5fbf', '#12264f', '#d02020'].map(
+        colourName,
+      ),
+    ).toEqual(['Black', 'White', 'Gold', 'Blue', 'Dark blue', 'Red']);
+    expect(looksSame('#000000', '#1c1c1c')).toBe(true);
+    expect(looksSame('#1f5fbf', '#d02020')).toBe(false);
+  });
+
+  it('starts centred, as large as the panel allows', () => {
     const place = startingPlace(square, shape);
     expect(place.x).toBe(0);
     // A square inside the 150 × 200 oval less 7 mm (68 × 93): its corners on that edge.
@@ -426,13 +535,20 @@ describe('advice for a picture', () => {
     );
     expect(adviseFor(logo, 60, 60).suggested).toBe('FLAT');
   });
-  it('suggests blended for a warm photo, white only for grey, and says when blue is needed', () => {
-    const warm = sized(80, 80, (u, v) => [
-      120 + 120 * u,
-      60 + 100 * v,
-      30 + 40 * u * v,
-    ]);
-    expect(adviseFor(warm, 80, 80).suggested).toBe('BLENDED');
+  it('suggests blended for any photo in colour, mixed from its own colours, white only for grey', () => {
+    const hueOf = (hex: string) => {
+      const [r, g, b] = [1, 3, 5].map((k) =>
+        parseInt(hex.slice(k, k + 2), 16),
+      ) as [number, number, number];
+      return r > b && r > g ? 'warm' : b > r ? 'cool' : 'green';
+    };
+    const warm = adviseFor(
+      sized(80, 80, (u, v) => [120 + 120 * u, 60 + 100 * v, 30 + 40 * u * v]),
+      80,
+      80,
+    );
+    expect(warm).toMatchObject({ suggested: 'BLENDED', moreColours: false });
+    expect(warm.mix.map(hueOf)).toEqual(['warm', 'warm']);
     const grey = adviseFor(
       sized(80, 80, (u, v) => [255 * u * v, 255 * u * v, 255 * u * v]),
       80,
@@ -444,7 +560,19 @@ describe('advice for a picture', () => {
       80,
       80,
     );
-    expect(sea).toMatchObject({ suggested: 'WHITE', needsBlueGreen: true });
+    expect(sea).toMatchObject({ suggested: 'BLENDED', moreColours: false });
+    expect(sea.mix.map(hueOf)).toContain('cool');
+    // A blue and orange logo with soft shading: mixed from its blue and its orange.
+    const two = adviseFor(
+      sized(80, 80, (u, v) =>
+        u < 0.5
+          ? [20 + 60 * v, 70 + 60 * v, 170 + 80 * v]
+          : [200 + 50 * v, 100 + 40 * v, 20 + 30 * v],
+      ),
+      80,
+      80,
+    );
+    expect(two.mix.map(hueOf).sort()).toEqual(['cool', 'warm']);
   });
 });
 

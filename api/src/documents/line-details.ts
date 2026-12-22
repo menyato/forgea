@@ -1,6 +1,6 @@
 import { LIGHT_MODE_LABELS } from '@forgea/text3d/light';
 import type { ChosenOption, OrderedPart, PrintLine } from '@forgea/types';
-import { orderedLightOf } from '../light-panels/product-light.js';
+import { orderedLightOf, shownColour } from '../light-panels/product-light.js';
 import type { OrderedSlot } from '../text-studio/design-slots.js';
 import type { Measurement } from '../text-studio/text-studio.service.js';
 
@@ -44,7 +44,9 @@ export function printLine(i: Item): PrintLine {
   const light = orderedLightOf(i.light);
   if (light)
     details.push(
-      `Your own panel: ${LIGHT_MODE_LABELS[light.mode]} (${light.filaments.map((f) => f.name).join(', ')})`,
+      `Your own panel: ${LIGHT_MODE_LABELS[light.mode]} (${light.filaments
+        .map((f) => shownColour(f.role, f.hex, f.wanted).name)
+        .join(', ')})`,
     );
   return {
     name: i.name,

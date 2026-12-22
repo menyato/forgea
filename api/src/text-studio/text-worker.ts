@@ -73,8 +73,13 @@ export type TextJob =
       task: 'light-project';
       title: string;
       shape: LightPanelShape;
-      /** The reel each role prints from: its name and look. */
-      filaments: { role: LightRole; name: string; hex: string }[];
+      /** The reel each role prints from: its name and look (`chosen`: a customer's colour). */
+      filaments: {
+        role: LightRole;
+        name: string;
+        hex: string;
+        chosen?: boolean;
+      }[];
     } & (
       | { mode: 'WHITE' | 'BLENDED'; gz: Uint8Array }
       | { mode: 'FLAT'; logo: LogoShape; roles: LightRole[]; place: FlatPlace }
@@ -203,7 +208,7 @@ const run = async (job: TextJob): Promise<TextResult> => {
       }),
       panelPrintSetup(
         job.mode as LightMode,
-        used.map((p) => p.role),
+        used.map((p) => reel.get(p.role)!),
         job.title,
       ),
     );

@@ -2,7 +2,6 @@
 // light model, flat logos and the panel's meshes. No 3D library: the shop's pages import it.
 // What the apps use, by name (the modules' other exports are their own and their tests').
 export {
-  adviseFor,
   cleanMap,
   decodeMap,
   DEFAULT_PANEL_SHAPE,
@@ -27,9 +26,20 @@ export {
   type LightPanelShape,
   type LightRole,
   type PanelMeasure,
-  type PictureAdvice,
   type RoleColours,
 } from './light.js';
+export {
+  adviseFor,
+  COLOUR_ROLES,
+  colourDistance,
+  colourName,
+  type ColourRole,
+  inkRoles,
+  looksSame,
+  type PanelColours,
+  type PictureAdvice,
+  startingInks,
+} from './light-colours.js';
 export {
   FLAT_PLACE_LIMITS,
   FLAT_TOO_SMALL,
@@ -40,7 +50,6 @@ export {
   logoAt,
   panelOutline,
   startingPlace,
-  startingRoles,
   type FlatPlace,
 } from './light-flat.js';
 export {

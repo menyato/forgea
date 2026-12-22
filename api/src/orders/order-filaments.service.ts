@@ -4,7 +4,9 @@ import {
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
+import { colourDistance } from '@forgea/text3d/light';
 import {
+  type OrderedLight,
   type OrderFilaments,
   type PrintFile,
   sameFilament,
@@ -23,6 +25,7 @@ import {
   StockRepository,
 } from '../stock/stock.repository.js';
 import { clientColoursOn } from '../stock/client-colours.js';
+import { orderedLightOf, wantedName } from '../light-panels/product-light.js';
 
 /** Reels may be picked or changed until the order is printed (it goes to Ready). */
 const EDITABLE: readonly OrderStatus[] = [
@@ -34,6 +37,25 @@ const EDITABLE: readonly OrderStatus[] = [
 
 /** Comparable names: "PLA Matte" → "PLAMATTE". */
 const plain = (s: string) => s.toUpperCase().replace(/[^A-Z0-9]/g, '');
+
+/** A reel this near a panel's colour (Lab distance) is offered for it; farther, none is. */
+const NEAR_LOOK = 25;
+
+/** A reel on the shelf as picking one needs it. */
+const REEL = {
+  id: true,
+  colour: true,
+  hex: true,
+  materialId: true,
+  material: { select: { code: true, name: true } },
+} as const;
+type Reel = Prisma.StockItemGetPayload<{ select: typeof REEL }>;
+
+/** The plastic a panel prints in (its white's): all its colours must be of it. */
+const plasticOf = (material: Reel['material'] | undefined): string | null =>
+  /PLA|PETG|ABS|ASA/.exec(
+    plain(`${material?.code ?? ''} ${material?.name ?? ''}`),
+  )?.[0] ?? null;
 
 /** Shared with the product editor and 3MF prices (`@forgea/types`). */
 export { sameFilament };
@@ -101,7 +123,9 @@ export function overPicks<R>(
  * colours the client sends themselves (`client` on the line's file: none of ours). Picked
  * after the stock was taken, the difference moves to the new reels as stock movements (what
  * the line took from each reel then matches the picks), and the line's unfinished print runs
- * follow.
+ * follow. A line with its own light panel lists the colours its customer chose the same way;
+ * their reels are kept on the panel as ordered (`OrderItem.light`), and change only until
+ * its filament is taken.
  */
 @Injectable()
 export class OrderFilamentsService {
@@ -114,23 +138,42 @@ export class OrderFilamentsService {
     const order = await this.load(this.prisma, orderId);
     const reels = await this.prisma.stockItem.findMany({
       where: { active: true },
-      select: {
-        id: true,
-        colour: true,
-        materialId: true,
-        material: { select: { code: true, name: true } },
-      },
+      select: REEL,
     });
-    const lines = order.items.map((item) => {
+    const lines = order.items.flatMap((item): OrderFilaments['lines'] => {
+      if (!item.printFile) {
+        const light = orderedLightOf(item.light);
+        const line = light && this.panelLine(item, light, reels);
+        return line ? [line] : [];
+      }
       const file = item.printFile as unknown as PrintFile;
-      return {
-        orderItemId: item.id,
-        name: item.name,
-        quantity: item.quantity,
-        colours: file.colours.map((c) => {
-          const type = c.type ?? null;
-          // Their own filament: printed from what they send, nothing to pick.
-          if (c.client)
+      return [
+        {
+          orderItemId: item.id,
+          name: item.name,
+          quantity: item.quantity,
+          colours: file.colours.map((c) => {
+            const type = c.type ?? null;
+            // Their own filament: printed from what they send, nothing to pick.
+            if (c.client)
+              return {
+                colour: c.colour,
+                hex: c.hex,
+                grams: new Prisma.Decimal(c.grams)
+                  .times(item.quantity)
+                  .toFixed(2),
+                type,
+                client: true as const,
+                stockItemId: null,
+                suggestedId: null,
+              };
+            const fits = reels.filter((r) => sameFilament(type, r.material));
+            const same = (r: (typeof reels)[number]) =>
+              plain(r.colour) === plain(c.colour);
+            const suggested =
+              fits.find((r) => same(r) && r.materialId === file.materialId) ??
+              (type ? fits.find(same) : undefined) ??
+              null;
             return {
               colour: c.colour,
               hex: c.hex,
@@ -138,29 +181,14 @@ export class OrderFilamentsService {
                 .times(item.quantity)
                 .toFixed(2),
               type,
-              client: true as const,
-              stockItemId: null,
-              suggestedId: null,
+              stockItemId:
+                item.filaments.find((f) => f.colour === c.colour)
+                  ?.stockItemId ?? null,
+              suggestedId: suggested?.id ?? null,
             };
-          const fits = reels.filter((r) => sameFilament(type, r.material));
-          const same = (r: (typeof reels)[number]) =>
-            plain(r.colour) === plain(c.colour);
-          const suggested =
-            fits.find((r) => same(r) && r.materialId === file.materialId) ??
-            (type ? fits.find(same) : undefined) ??
-            null;
-          return {
-            colour: c.colour,
-            hex: c.hex,
-            grams: new Prisma.Decimal(c.grams).times(item.quantity).toFixed(2),
-            type,
-            stockItemId:
-              item.filaments.find((f) => f.colour === c.colour)?.stockItemId ??
-              null,
-            suggestedId: suggested?.id ?? null,
-          };
-        }),
-      };
+          }),
+        },
+      ];
     });
     return {
       editable: EDITABLE.includes(order.status),
@@ -171,7 +199,56 @@ export class OrderFilamentsService {
     };
   }
 
-  /** Refuses going into production while a 3MF line's colour has no reel. */
+  /** A line's own light panel: the colours its customer chose, null when they chose none. */
+  private panelLine(
+    item: { id: string; name: string; quantity: number },
+    light: OrderedLight,
+    reels: readonly Reel[],
+  ): OrderFilaments['lines'][number] | null {
+    // A colour chosen for two of its places is one row, one reel.
+    const chosen = light.filaments.filter(
+      (f, i, all) =>
+        f.wanted && all.findIndex((o) => o.wanted === f.wanted) === i,
+    );
+    if (chosen.length === 0) return null;
+    const gramsOf = (wanted: string) =>
+      light.filaments
+        .filter((f) => f.wanted === wanted)
+        .reduce((sum, f) => sum.plus(f.grams), new Prisma.Decimal(0));
+    const white = light.filaments.find((f) => f.role === 'WHITE');
+    const type = plasticOf(
+      reels.find((r) => r.id === white?.stockItemId)?.material,
+    );
+    const fits = reels.filter(
+      (r) => r.id !== white?.stockItemId && sameFilament(type, r.material),
+    );
+    return {
+      orderItemId: item.id,
+      name: item.name,
+      quantity: item.quantity,
+      panel: true,
+      colours: chosen.map((f) => {
+        const near = fits
+          .flatMap((r) =>
+            r.hex ? [{ r, d: colourDistance(r.hex, f.wanted!) }] : [],
+          )
+          .sort((a, b) => a.d - b.d)[0];
+        return {
+          colour: wantedName(f.wanted!),
+          hex: f.wanted!,
+          grams: gramsOf(f.wanted!).times(item.quantity).toFixed(2),
+          type,
+          // A reel no longer in use is picked again.
+          stockItemId: reels.some((r) => r.id === f.stockItemId)
+            ? f.stockItemId
+            : null,
+          suggestedId: near && near.d <= NEAR_LOOK ? near.r.id : null,
+        };
+      }),
+    };
+  }
+
+  /** Refuses going into production while a 3MF line's or a panel's colour has no reel. */
   async requireComplete(orderId: string): Promise<void> {
     const { lines } = await this.get(orderId);
     for (const line of lines) {
@@ -202,6 +279,10 @@ export class OrderFilamentsService {
           throw new BadRequestException(
             'That line is not one of this order’s 3MF lines',
           );
+        if (!item.printFile) {
+          await this.savePanel(tx, item, line);
+          continue;
+        }
         let file = item.printFile as unknown as PrintFile;
         // The colours the client sends themselves, when the form says: marked on the line's
         // file (what costs and production read), and their reels let go.
@@ -265,6 +346,61 @@ export class OrderFilamentsService {
       }
     });
     return this.get(orderId);
+  }
+
+  /** The reels picked for the colours of a line's own light panel, kept on it as ordered. */
+  private async savePanel(
+    tx: Prisma.TransactionClient,
+    item: { id: string; name: string; light: unknown },
+    line: SaveOrderFilamentsDto['lines'][number],
+  ): Promise<void> {
+    const light = orderedLightOf(item.light);
+    if (!light)
+      throw new BadRequestException('That line has no colours to pick');
+    if (line.clientColours?.length)
+      throw new BadRequestException(
+        'A light panel prints from our own filaments',
+      );
+    const active = await tx.stockItem.findMany({
+      where: { active: true },
+      select: REEL,
+    });
+    const white = light.filaments.find((f) => f.role === 'WHITE');
+    const type = plasticOf(
+      active.find((r) => r.id === white?.stockItemId)?.material,
+    );
+    const filaments = light.filaments.map((f) => {
+      const picked =
+        f.wanted &&
+        line.colours.find((c) => c.colour === wantedName(f.wanted!));
+      if (!picked || picked.stockItemId === f.stockItemId) return f;
+      const reel = active.find((r) => r.id === picked.stockItemId);
+      if (!reel) throw new BadRequestException('Pick a reel that is in use');
+      if (!sameFilament(type, reel.material))
+        throw new BadRequestException(
+          `The panel prints in ${type}: pick a ${type} reel, not ${reel.material.name}`,
+        );
+      return {
+        ...f,
+        stockItemId: reel.id,
+        name: reel.colour || picked.colour,
+        hex: reel.hex ?? f.wanted!,
+      };
+    });
+    if (filaments.every((f, i) => f === light.filaments[i])) return;
+    const taken = await tx.stockMovement.count({
+      where: { orderItemId: item.id, kind: StockMovementKind.ORDER },
+    });
+    if (taken > 0)
+      throw new ConflictException(
+        `The filament of "${item.name}" is taken already: move it to the right reel from its line in Filament stock`,
+      );
+    await tx.orderItem.update({
+      where: { id: item.id },
+      data: {
+        light: { ...light, filaments } as unknown as Prisma.InputJsonValue,
+      },
+    });
   }
 
   /**
@@ -372,13 +508,19 @@ export class OrderFilamentsService {
         orderNumber: true,
         status: true,
         items: {
-          where: { printFile: { not: Prisma.DbNull } },
+          where: {
+            OR: [
+              { printFile: { not: Prisma.DbNull } },
+              { light: { not: Prisma.DbNull } },
+            ],
+          },
           orderBy: { id: 'asc' },
           select: {
             id: true,
             name: true,
             quantity: true,
             printFile: true,
+            light: true,
             filaments: { select: { colour: true, stockItemId: true } },
           },
         },

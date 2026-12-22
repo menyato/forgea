@@ -1,4 +1,9 @@
-import type { FlatPlace, LightRole, PanelMeasure } from '@forgea/text3d/light';
+import type {
+  FlatPlace,
+  LightRole,
+  PanelColours,
+  PanelMeasure,
+} from '@forgea/text3d/light';
 import type { CustomerLogoView, ProductLightView } from '@forgea/types';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { ModelExtra } from '~/features/model-viewer/model-viewer';
@@ -13,11 +18,15 @@ export type PanelInput =
       mode: 'WHITE' | 'BLENDED';
       picture: PanelPicture;
       place: PicturePlace;
+      /** Blended: the two colours it is mixed from. */
+      colours?: PanelColours;
     }
   | {
       mode: 'FLAT';
       logo: CustomerLogoView;
       roles: LightRole[];
+      /** The colour each role prints in, as the customer chose. */
+      colours: PanelColours;
       place: FlatPlace;
     };
 
@@ -148,6 +157,7 @@ export function useLightPanel(
                 mode: 'FLAT',
                 logo: { outline: input.logo.outline, inks: input.logo.inks },
                 roles: input.roles,
+                colours: input.colours,
                 place: input.place,
               },
             },
@@ -166,6 +176,7 @@ export function useLightPanel(
           mode: input.mode,
           rgba: pictureCells(input.picture.bitmap, input.place, shape),
           quick,
+          ...(input.colours ? { colours: input.colours } : {}),
         },
       };
     };

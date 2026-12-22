@@ -1,3 +1,4 @@
+import type { Locator } from '@playwright/test';
 import { expect, formPage, test } from './fixtures';
 import { finishSignUp } from './mail';
 import { cube } from '../../api/prisma/example-models';
@@ -75,9 +76,25 @@ test('the owner adds a product with a 3D model, options and a photo, and a shopp
   await expect(page.locator('canvas')).toBeVisible();
   // The photo takes the model's place; a colour chosen brings the model back to show it.
   const photo = page.getByRole('img', { name: `${name}, photo 1 of 1` });
+  const strip = page.getByRole('list', { name: `Views of ${name}` });
+  // Where the large view and the strip under it are on the page (however far it is scrolled).
+  const boxes = (view: Locator) =>
+    Promise.all(
+      [view, strip].map((l) =>
+        l.evaluate((el) => {
+          const { width, height, top } = el.getBoundingClientRect();
+          return { width, height, top: Math.round(top + window.scrollY) };
+        }),
+      ),
+    );
+  const before = await boxes(
+    page.getByRole('img', { name: `3D view of ${name}` }),
+  );
   await page.getByRole('button', { name: 'Photo 1' }).click();
   await expect(photo).toBeVisible();
   await expect(page.locator('canvas')).toBeHidden();
+  // In the very frame the model had, and nothing under it moves.
+  expect(await boxes(photo)).toEqual(before);
   await page.getByText('Forest green').click();
   await expect(page.locator('canvas')).toBeVisible();
   await expect(photo).toBeHidden();

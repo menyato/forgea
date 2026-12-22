@@ -281,6 +281,7 @@ function CatalogProduct({
             lightLogo: JSON.stringify({
               logoId: panelInput.logo.id,
               roles: panelInput.roles,
+              colours: panelInput.colours,
               place: panelInput.place,
             }),
           },
@@ -293,6 +294,9 @@ function CatalogProduct({
       return {
         fields: {
           lightMode: panelInput.mode,
+          ...(panelInput.colours
+            ? { lightColours: JSON.stringify(panelInput.colours) }
+            : {}),
           lightMap: new Blob([map as BlobPart], { type: 'application/gzip' }),
         },
       };

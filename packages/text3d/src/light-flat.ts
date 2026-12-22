@@ -15,9 +15,7 @@ import {
   type LightPanelShape,
   type LightRole,
   lightGrid,
-  linearRgb,
   type PanelMeasure,
-  type RoleColours,
 } from './light.js';
 import { boundsOf, mapRegions, type Region, signedArea } from './outline.js';
 
@@ -86,47 +84,6 @@ export function panelOutline(shape: LightPanelShape, step = 1): Region[] {
 
 const ccw = (loop: [number, number][]) =>
   signedArea(loop) < 0 ? [...loop].reverse() : loop;
-
-/** The filament nearest a colour, among those the panel offers (white never for an outline-only logo). */
-function nearestRole(
-  hex: string,
-  colours: RoleColours,
-  roles: readonly LightRole[],
-): LightRole {
-  const [r, g, b] = linearRgb(hex);
-  let best: LightRole = roles[0] ?? 'BLACK';
-  let bestD = Infinity;
-  for (const role of roles) {
-    const offered = colours[role];
-    if (!offered) continue;
-    const [r2, g2, b2] = linearRgb(offered);
-    // Compared as seen (gamma), red and blue weighted as the eye does.
-    const d =
-      2 * (r ** 0.45 - r2 ** 0.45) ** 2 +
-      4 * (g ** 0.45 - g2 ** 0.45) ** 2 +
-      3 * (b ** 0.45 - b2 ** 0.45) ** 2;
-    if (d < bestD) {
-      bestD = d;
-      best = role;
-    }
-  }
-  return best;
-}
-
-/** The filaments a logo's colours start as: each its nearest (a one-colour logo: the darkest offered). */
-export function startingRoles(
-  logo: LogoShape,
-  colours: RoleColours,
-): LightRole[] {
-  const offered = LIGHT_ROLES.filter((r) => colours[r]);
-  if (logo.inks && logo.inks.length > 0)
-    return logo.inks.map((i) => nearestRole(i.hex, colours, offered));
-  const dark =
-    offered.find((r) => r === 'BLACK') ??
-    offered.find((r) => r !== 'WHITE') ??
-    'WHITE';
-  return [dark];
-}
 
 /** The logo's starting place: centred, as large as fits the logo area (most of the panel's height). */
 export function startingPlace(

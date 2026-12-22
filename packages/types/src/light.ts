@@ -4,6 +4,7 @@ import type {
   LightMode,
   LightPanelShape,
   LightRole,
+  PanelColours,
 } from '@forgea/text3d/light';
 
 /** A part of a product's model that glows when its light is on, by its name in the model. */
@@ -55,6 +56,8 @@ export interface LightLogoChoice {
   logoId: string;
   /** One per ink of the logo (its outline alone: one). */
   roles: LightRole[];
+  /** The colour the customer chose for each role; without, the product's own reels. */
+  colours?: PanelColours;
   place: FlatPlace;
 }
 
@@ -79,12 +82,26 @@ export interface LightPanelView {
   logo: LightLogoChoice | null;
 }
 
+/**
+ * A colour of an ordered panel and its reel. One the customer chose (`wanted`) has none until
+ * the team picks it (the order's Filaments panel), unless a reel of the product looks the same.
+ */
+export interface OrderedLightFilament extends Omit<
+  LightFilament,
+  'stockItemId'
+> {
+  stockItemId: string | null;
+  grams: string;
+  /** The colour the customer chose (#rrggbb). */
+  wanted?: string;
+}
+
 /** The panel of an order line, as ordered (`OrderItem.light`). */
 export interface OrderedLight {
   panelId: string;
   mode: LightMode;
-  /** Each colour with the reel it prints from, as ordered, and its grams for one piece. */
-  filaments: (LightFilament & { grams: string })[];
+  /** Each colour with the reel it prints from, and its grams for one piece. */
+  filaments: OrderedLightFilament[];
   grams: string;
   printHours: string;
   swaps: number;
@@ -97,6 +114,6 @@ export interface OrderedLight {
 export interface LightSummary {
   panelId: string;
   mode: LightMode;
-  /** The filaments it prints in, by their names on the shelf. */
-  colours: string[];
+  /** Its colours in plain words and as they look (never the shelf's reels). */
+  colours: { name: string; hex: string }[];
 }

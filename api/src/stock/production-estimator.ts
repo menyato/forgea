@@ -283,7 +283,9 @@ export class ProductionEstimator {
     if (panels.length === 0) return;
     const reelIds = [
       ...new Set(
-        panels.flatMap((p) => p.light.filaments.map((f) => f.stockItemId)),
+        panels.flatMap((p) =>
+          p.light.filaments.flatMap((f) => f.stockItemId ?? []),
+        ),
       ),
     ];
     const reels = new Map(
@@ -307,7 +309,7 @@ export class ProductionEstimator {
             colour: f.name,
             hex: f.hex,
             grams: f.grams,
-            filament: reels.get(f.stockItemId) ?? null,
+            filament: (f.stockItemId && reels.get(f.stockItemId)) || null,
           })),
         },
         calculator,

@@ -14,6 +14,7 @@ import {
   type CartView,
   type CustomerLogoView,
   type LightPanelView,
+  type OrderFilaments,
   type ProductDetail,
   type StaffOrder,
 } from '@forgea/types';
@@ -157,14 +158,14 @@ describe('Light panels (e2e)', () => {
     const filaments = (roles: (keyof typeof reels)[]) =>
       roles.map((role) => ({ role, stockItemId: reels[role] }));
     const glow = [{ part: 'panel-white', colour: '#fff4df' }];
-    // Blended colours need their magenta and gold.
+    // Every panel is made on white; its colours are the customer's to choose.
     await as(admin.cookie)
       .post(
         '/products',
         lightBox({
           glow,
           panel: panelSettings(['BLENDED', 'WHITE']),
-          filaments: filaments(['WHITE']),
+          filaments: filaments(['MAGENTA', 'GOLD']),
         }),
       )
       .expect(400);
@@ -367,5 +368,157 @@ describe('Light panels (e2e)', () => {
     // Two panels in one order never download under the same name.
     expect(new Set(names).size).toBe(2);
     expect(names.join()).toContain(`${order.orderNumber}-light-panel-1.3mf`);
+  });
+
+  it('prints in the colours the customer chose: the team picks their reels before production', async () => {
+    const customer = await signedInCustomer(app);
+    const logo = (
+      await http()
+        .post('/logos/yours')
+        .set(CSRF)
+        .attach('file', Buffer.from(RING), 'logo.svg')
+        .expect(201)
+    ).body as CustomerLogoView;
+    const make = (body: object) =>
+      http()
+        .post('/light-panels/logo')
+        .set(CSRF)
+        .send({
+          productId: product.id,
+          logoId: logo.id,
+          place: { x: 0, y: 0, size: 70 },
+          ...body,
+        });
+    await make({ roles: ['GOLD'], colours: { GOLD: 'blue' } }).expect(400);
+    const blue = (
+      await make({ roles: ['GOLD'], colours: { GOLD: '#1f5fbf' } }).expect(201)
+    ).body as LightPanelView;
+    // A photo mixed from a blue and the studio's own magenta.
+    const mixed = (
+      await upload(mapOf('BLENDED'), 'BLENDED')
+        .field('firstColour', '#ec008c')
+        .field('secondColour', '#1f5fbf')
+        .expect(201)
+    ).body as LightPanelView;
+    let cart!: CartView;
+    for (const panelId of [blue.id, mixed.id])
+      cart = (
+        await as(customer.cookie)
+          .post('/cart/items', {
+            productId: product.id,
+            quantity: 1,
+            options: [],
+            light: { panelId },
+          })
+          .expect(201)
+      ).body as CartView;
+    // The customer reads their colours, never the shelf's reels.
+    expect(
+      cart.lines.find((l) => l.light?.panelId === blue.id)?.light?.colours,
+    ).toEqual([
+      { name: 'White', hex: '#f2f2ee' },
+      { name: 'Blue', hex: '#1f5fbf' },
+    ]);
+    expect(JSON.stringify(cart)).not.toContain(`magenta ${tag}`);
+
+    const placed = await http()
+      .post('/orders/checkout')
+      .set(CSRF)
+      .set('Cookie', customer.cookie)
+      .set(
+        HTTP.PROXY_SECRET_HEADER,
+        app.get(ConfigService).getOrThrow<string>('INTERNAL_PROXY_SECRET'),
+      )
+      .set(HTTP.FORWARDED_CLIENT_IP_HEADER, '10.66.0.2')
+      .send({
+        idempotencyKey: randomUUID(),
+        name: 'Blue Customer',
+        phone: '70 123 457',
+        paymentMethod: 'COD',
+        delivery: false,
+      })
+      .expect(201);
+    const order = await prisma.order.findUniqueOrThrow({
+      where: { orderNumber: placed.body.orderNumber as string },
+      include: { items: { orderBy: { id: 'asc' } } },
+    });
+    const status = (to: string) =>
+      http()
+        .patch(`/orders/${order.id}/status`)
+        .set(CSRF)
+        .set('Cookie', admin.cookie)
+        .send({ status: to });
+    const save = (lines: object[]) =>
+      http()
+        .put(`/orders/${order.id}/filaments`)
+        .set(CSRF)
+        .set('Cookie', admin.cookie)
+        .send({ lines });
+    if (order.status !== 'CONFIRMED') await status('CONFIRMED').expect(200);
+    const asked = (
+      await as(admin.cookie).get(`/orders/${order.id}/filaments`).expect(200)
+    ).body as OrderFilaments;
+    expect(asked.complete).toBe(false);
+    const colourOf = (panelId: string) => {
+      const item = order.items.find((i) => i.lightPanelId === panelId)!;
+      return asked.lines.find((l) => l.orderItemId === item.id)!;
+    };
+    // The studio's magenta looks the same: it is that reel's. The blue is nobody's yet.
+    expect(
+      colourOf(mixed.id).colours.map((c) => [c.colour, c.stockItemId]),
+    ).toEqual(
+      expect.arrayContaining([
+        ['Pink #ec008c', reels.MAGENTA],
+        ['Blue #1f5fbf', null],
+      ]),
+    );
+    const refused = await status('IN_PRODUCTION').expect(400);
+    expect(refused.body.message).toContain('Blue #1f5fbf');
+
+    const reel = (colour: string, hex: string, material: string) =>
+      prisma.stockItem.create({
+        data: { materialId: material, colour, hex, lowStockGrams: 0 },
+      });
+    const shelfBlue = await reel(`sky ${tag}`, '#2464c4', materialId);
+    const petg = await prisma.material.findFirst({
+      where: { code: { startsWith: 'PETG' } },
+    });
+    // The nearest look is offered first.
+    const offered = (
+      await as(admin.cookie).get(`/orders/${order.id}/filaments`).expect(200)
+    ).body as OrderFilaments;
+    for (const line of offered.lines) {
+      const { suggestedId } = line.colours.find(
+        (c) => c.colour === 'Blue #1f5fbf',
+      )!;
+      // By its look: this run's reel, or one like it from another run.
+      const suggested = await prisma.stockItem.findUniqueOrThrow({
+        where: { id: suggestedId! },
+      });
+      expect(suggested.hex).toBe(shelfBlue.hex);
+    }
+    const picks = (stockItemId: string) =>
+      offered.lines.map((l) => ({
+        orderItemId: l.orderItemId,
+        colours: [{ colour: 'Blue #1f5fbf', stockItemId }],
+      }));
+    if (petg) {
+      // Never another plastic in one panel.
+      const other = await reel(`petg blue ${tag}`, '#1f5fbf', petg.id);
+      await save(picks(other.id)).expect(400);
+    }
+    const saved = (await save(picks(shelfBlue.id)).expect(200))
+      .body as OrderFilaments;
+    expect(saved.complete).toBe(true);
+    await status('IN_PRODUCTION').expect(200);
+    // The blue came off the reel picked, for both panels.
+    const taken = await prisma.stockMovement.findMany({
+      where: { stockItemId: shelfBlue.id, kind: 'ORDER' },
+    });
+    expect(taken).toHaveLength(2);
+    expect(taken.every((m) => m.grams < 0)).toBe(true);
+    // Taken: another reel is a stock correction now, not a new pick; the same one changes nothing.
+    await save(picks(reels.GOLD)).expect(409);
+    await save(picks(shelfBlue.id)).expect(200);
   });
 });

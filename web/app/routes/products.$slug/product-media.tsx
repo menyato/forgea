@@ -12,7 +12,9 @@ export const viewSize = (strip: boolean) =>
  * A product's 3D model and its photos (the form's Photos page): one large view, and a strip
  * under it to switch between them. The model stays loaded while a photo is shown, and comes
  * back when the customer's choices change (they show on the model). Without a model, the
- * first photo is the large view.
+ * first photo is the large view. A photo takes the model's own frame, whole and edge to edge
+ * (what its shape leaves free is filled from the photo itself), and nothing moves on switching:
+ * the model keeps its place, out of sight, with the row of buttons under it.
  */
 export function ProductMedia({
   name,
@@ -43,14 +45,29 @@ export function ProductMedia({
 
   return (
     <div className="grid gap-3">
-      {model && <div hidden={shown !== MODEL}>{model(size)}</div>}
-      {photo && (
-        <img
-          src={`/media/${photo}`}
-          alt={`${name}, photo ${shown + 1} of ${photos.length}`}
-          className={`aspect-square w-full bg-surface object-contain ${size}`}
-        />
-      )}
+      <div className="grid grid-cols-1 *:[grid-area:1/1]">
+        {model && (
+          <div className={shown === MODEL ? undefined : 'invisible'}>
+            {model(size)}
+          </div>
+        )}
+        {photo && (
+          <div
+            className={`relative aspect-square w-full self-start overflow-hidden bg-surface ${size}`}
+          >
+            <img
+              src={`/media/${photo}`}
+              alt=""
+              className="absolute inset-0 size-full scale-110 object-cover blur-2xl"
+            />
+            <img
+              src={`/media/${photo}`}
+              alt={`${name}, photo ${shown + 1} of ${photos.length}`}
+              className="relative size-full object-contain"
+            />
+          </div>
+        )}
+      </div>
       {strip && (
         <ul
           aria-label={`Views of ${name}`}

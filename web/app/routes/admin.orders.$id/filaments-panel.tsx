@@ -15,7 +15,8 @@ type Line = OrderFilaments['lines'][number];
  * filament must be the one the file was sliced for (PLA, PETG…). Changed after production
  * started, what the line took moves to the new reels. A colour the client sends themselves
  * (ticked here, on the quotation line or on the request's price) has none: it prints from
- * theirs, costs nothing, and stock gives none of it.
+ * theirs, costs nothing, and stock gives none of it. A line with its own light panel lists the
+ * colours its customer chose: the reel nearest each is offered first.
  */
 export function FilamentsPanel({
   filaments,
@@ -29,8 +30,8 @@ export function FilamentsPanel({
     <Panel title="Filaments">
       <p className="text-sm text-text-muted">
         {filaments.complete
-          ? 'Each colour of the print file has its reel, or the client sends it: stock is taken from these reels only.'
-          : 'Pick the reel each colour of the print file prints from, or tick that the client sends it. The order goes into production only once every colour has one or the other.'}
+          ? 'Each colour has its reel, or the client sends it: stock is taken from these reels only.'
+          : 'Pick the reel each colour prints from, or tick that the client sends it. The order goes into production only once every colour has one or the other.'}
       </p>
       <fetcher.Form method="post" className="grid gap-4">
         <input type="hidden" name="intent" value="filaments" />
@@ -38,6 +39,7 @@ export function FilamentsPanel({
           <fieldset key={line.orderItemId} className="grid min-w-0 gap-3">
             <legend className="mb-1 text-sm font-medium">
               {line.quantity} × {line.name}
+              {line.panel && ': the colours chosen for its light panel'}
             </legend>
             {filaments.editable && (
               <input type="hidden" name="line" value={line.orderItemId} />
@@ -86,7 +88,7 @@ function ColourRow({
   editable: boolean;
 }) {
   const [theirs, setTheirs] = useState(c.client === true);
-  const label = `${c.colour} · ${c.grams} g${c.type ? ` · sliced for ${c.type}` : ''}`;
+  const label = `${c.colour} · ${c.grams} g${c.type ? ` · ${line.panel ? 'in' : 'sliced for'} ${c.type}` : ''}`;
   return (
     <div className="grid grid-cols-[auto_minmax(0,1fr)] items-start gap-3">
       <span
@@ -118,7 +120,7 @@ function ColourRow({
             ))}
           </SelectField>
         )}
-        {editable && (
+        {editable && !line.panel && (
           <label className="flex items-center gap-2 text-sm">
             <input
               type="checkbox"

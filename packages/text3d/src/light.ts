@@ -9,8 +9,9 @@
  * - WHITE: one white filament; the picture shows by thickness when lit (a lithophane), thin
  *   where it is bright, thick where it is dark, in 0.08 mm layers mixed finely (dithered) so
  *   there are no contour bands.
- * - BLENDED: white with magenta and gold silk in thin layers behind the face: magenta stops
- *   green, gold stops blue, both together red; white thickness makes light and dark.
+ * - BLENDED: white with two colours in thin layers behind the face, each stopping the light it
+ *   isn't, both together what they share; white thickness makes light and dark. The customer
+ *   chooses the two (light-colours.ts), else magenta and gold silk.
  * - FLAT: a logo inlaid in flat colours at the face, 0.8 mm deep, white behind.
  *
  * Panels are cells of `LIGHT_PRINT.cellMm` (a 150 × 200 mm oval is 375 × 500), row 0 at the top
@@ -26,7 +27,11 @@ export const LIGHT_MODE_LABELS: Readonly<Record<LightMode, string>> = {
   FLAT: 'Logo in flat colours',
 };
 
-/** The filaments a panel is made of, by what they do in it. */
+/**
+ * The filaments a panel is made of, by what they do in it: white, and up to three colours,
+ * named after the studio's own reels. A customer's colour takes one of these three places,
+ * whatever its hue (light-colours.ts).
+ */
 export const LIGHT_ROLES = ['WHITE', 'MAGENTA', 'GOLD', 'BLACK'] as const;
 export type LightRole = (typeof LIGHT_ROLES)[number];
 
@@ -37,7 +42,7 @@ export const LIGHT_ROLE_LABELS: Readonly<Record<LightRole, string>> = {
   BLACK: 'Black',
 };
 
-type Rgb = readonly [number, number, number];
+export type Rgb = readonly [number, number, number];
 
 /**
  * How much light a millimetre of each filament lets through, as absorption per mm for red,
@@ -89,8 +94,6 @@ export const LIGHT_PRINT = {
   minStrokeMm: 0.42,
   /** Flat logos stay this far in from the panel's edge. */
   logoMarginMm: 7,
-  /** A picture needing blue or green this much (share of its colour) is told it can't have them. */
-  blueGreenShare: 0.25,
   /** PLA, g/cm³, when the product's material doesn't say. */
   density: 1.24,
 } as const;
@@ -372,7 +375,7 @@ export interface LayerMap {
   rows: number;
   /** Layers above the first (thickness = first layer + layers × layer height); 0 outside. */
   layers: Uint8Array;
-  /** Blended: magenta and gold layers (0 to `colourLayers`); all 0 otherwise. */
+  /** Blended: layers of its two colours, in the MAGENTA and GOLD roles (0 to `colourLayers`); all 0 otherwise. */
   magenta: Uint8Array;
   gold: Uint8Array;
 }
@@ -883,7 +886,76 @@ export function printable(
   return out;
 }
 
-/** Blended: the magenta and gold each cell needs (mm, 0 to the colour layers' depth). */
+/**
+ * What a colour (sRGB bytes) asks of the two mixed colours: the share of red, green and blue
+ * light to stop, against its lightness, a little stronger and with the LED's warmth half
+ * taken out (never of a grey: white and grey take no colour, or a logo's white ground would
+ * be tinted), kept within reason.
+ */
+export function mixTarget(red: number, green: number, blue: number): Rgb {
+  const p = LIGHT_PRINT;
+  const [r, g, b] = [linearByte(red), linearByte(green), linearByte(blue)];
+  const Y = Math.max(1e-4, luminance(r, g, b));
+  const chroma = Math.max(red, green, blue) - Math.min(red, green, blue);
+  const balance = p.whiteBalance * Math.min(1, chroma / 50);
+  const c = [r, g, b].map(
+    (v, ch) => (1 + p.saturation * (v / Y - 1)) / LED_TINT[ch]! ** balance,
+  ) as [number, number, number];
+  const y = Math.max(1e-4, luminance(...c));
+  const stop = (v: number) => -Math.log(Math.min(20, Math.max(0.05, v / y)));
+  return [stop(c[0]), stop(c[1]), stop(c[2])];
+}
+
+/**
+ * Mixes two colours (their absorption) for what a cell asks: how many mm of each, never less
+ * than none, that come nearest; how light or dark it gets is the white's to make, so only the
+ * differences between red, green and blue count.
+ */
+export function mixer(first: Rgb, second: Rgb, white: Rgb = ABSORPTION.WHITE) {
+  const even = (v: readonly [number, number, number]): Rgb => {
+    const m = (v[0] + v[1] + v[2]) / 3;
+    return [v[0] - m, v[1] - m, v[2] - m];
+  };
+  const less = (a: Rgb) =>
+    even([a[0] - white[0], a[1] - white[1], a[2] - white[2]]);
+  const [u, v] = [less(first), less(second)];
+  const dot = (a: Rgb, b: Rgb) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+  const [uu, vv, uv] = [dot(u, u), dot(v, v), dot(u, v)];
+  const det = uu * vv - uv * uv;
+  // A grey changes no colour; two of one hue are no better than one.
+  const pair = det > 1e-3 * uu * vv && uu > 1e-6 && vv > 1e-6;
+  const mm = (
+    t0: number,
+    t1: number,
+    t2: number,
+    deepest: number,
+  ): [number, number] => {
+    const tu = t0 * u[0] + t1 * u[1] + t2 * u[2];
+    const tv = t0 * v[0] + t1 * v[1] + t2 * v[2];
+    let x = pair ? (tu * vv - tv * uv) / det : -1;
+    let y = pair ? (tv * uu - tu * uv) / det : -1;
+    if (x < 0 || y < 0) {
+      // One of them alone: the one that gets nearer.
+      const ax = uu > 1e-6 ? Math.max(0, tu / uu) : 0;
+      const by = vv > 1e-6 ? Math.max(0, tv / vv) : 0;
+      if (ax * tu >= by * tv) [x, y] = [ax, 0];
+      else [x, y] = [0, by];
+    }
+    return [Math.min(deepest, x), Math.min(deepest, y)];
+  };
+  /** How far (squared) so much of each is from what was asked. */
+  const missed = (t0: number, t1: number, t2: number, x: number, y: number) => {
+    const t = even([t0, t1, t2]);
+    return (
+      (t[0] - x * u[0] - y * v[0]) ** 2 +
+      (t[1] - x * u[1] - y * v[1]) ** 2 +
+      (t[2] - x * u[2] - y * v[2]) ** 2
+    );
+  };
+  return { mm, missed };
+}
+
+/** Blended: how much of its two colours each cell needs (mm, 0 to the colour layers' depth). */
 function colourFor(
   rgba: ArrayLike<number>,
   grid: LightGrid,
@@ -892,64 +964,22 @@ function colourFor(
 ): { magenta: Float32Array; gold: Float32Array } {
   const p = LIGHT_PRINT;
   const n = grid.cols * grid.rows;
-  const W = absorptionOf('WHITE', own);
-  const M = absorptionOf('MAGENTA', own);
-  const G = absorptionOf('GOLD', own);
-  // Absorbance a = m (M − W) + g (G − W) + k, per channel: three equations, three unknowns.
-  const A = [0, 1, 2].map((ch) => [
-    M[ch]! - W[ch]!,
-    G[ch]! - W[ch]!,
-    1,
-  ]) as number[][];
-  const inv = invert3(A);
+  const mix = mixer(
+    absorptionOf('MAGENTA', own),
+    absorptionOf('GOLD', own),
+    absorptionOf('WHITE', own),
+  );
   const deepest = p.colourLayers * p.photoLayerMm;
   const magenta = new Float32Array(n);
   const gold = new Float32Array(n);
-  const [w0, w1, w2] = LED_TINT.map((v) => v ** p.whiteBalance) as [
-    number,
-    number,
-    number,
-  ];
-  const [m0, m1, m2] = inv[0] as [number, number, number];
-  const [g0, g1, g2] = inv[1] as [number, number, number];
-  const s = p.saturation;
-  // Absorbance of a share of light (its ratio to the cell's lightness), kept within reason.
-  const absorb = (v: number, y: number) =>
-    -Math.log(Math.min(20, Math.max(0.05, v / y)));
   for (let i = 0; i < n; i++) {
     if (grid.inside[i]! < shape.rimMm + p.fadeMm) continue;
-    const r = linearByte(rgba[i * 4]!);
-    const gr = linearByte(rgba[i * 4 + 1]!);
-    const b = linearByte(rgba[i * 4 + 2]!);
-    const Y = Math.max(1e-4, luminance(r, gr, b));
-    // Saturated a little, the LED's warmth half taken out.
-    const c0 = (1 + s * (r / Y - 1)) / w0;
-    const c1 = (1 + s * (gr / Y - 1)) / w1;
-    const c2 = (1 + s * (b / Y - 1)) / w2;
-    const cy = Math.max(1e-4, luminance(c0, c1, c2));
-    const a0 = absorb(c0, cy);
-    const a1 = absorb(c1, cy);
-    const a2 = absorb(c2, cy);
-    magenta[i] = Math.min(deepest, Math.max(0, m0 * a0 + m1 * a1 + m2 * a2));
-    gold[i] = Math.min(deepest, Math.max(0, g0 * a0 + g1 * a1 + g2 * a2));
+    const t = mixTarget(rgba[i * 4]!, rgba[i * 4 + 1]!, rgba[i * 4 + 2]!);
+    const [m, g] = mix.mm(t[0], t[1], t[2], deepest);
+    magenta[i] = m;
+    gold[i] = g;
   }
   return { magenta, gold };
-}
-
-function invert3(m: number[][]): number[][] {
-  const [a, b, c] = m[0] as [number, number, number];
-  const [d, e, f] = m[1] as [number, number, number];
-  const [g, h, i] = m[2] as [number, number, number];
-  const A = e * i - f * h;
-  const B = -(d * i - f * g);
-  const C = d * h - e * g;
-  const det = a * A + b * B + c * C;
-  const k = 1 / det;
-  return [
-    [A * k, -(b * i - c * h) * k, (b * f - c * e) * k],
-    [B * k, (a * i - c * g) * k, -(a * f - c * d) * k],
-    [C * k, -(a * h - b * g) * k, (a * e - b * d) * k],
-  ];
 }
 
 /**
@@ -1044,81 +1074,6 @@ function joinCorners(values: Uint8Array, cols: number, rows: number): void {
       }
     if (!changed) return;
   }
-}
-
-/** What the customer's picture is like, and the way it is best made. */
-export interface PictureAdvice {
-  suggested: LightMode;
-  /** It needs blue or green, which these filaments can't make. */
-  needsBlueGreen: boolean;
-  /** Few flat colours: a logo, best inlaid. */
-  logoLike: boolean;
-  /** Hardly any colour. */
-  grey: boolean;
-}
-
-/**
- * Looks at a picture (RGBA, small is enough) and suggests a way: a few flat colours → a flat
- * logo; a warm colour photo → blended; a grey photo, or one much of whose colour is blue or
- * green → white only.
- */
-export function adviseFor(
-  rgba: ArrayLike<number>,
-  width: number,
-  height: number,
-): PictureAdvice {
-  const n = width * height;
-  let chroma = 0;
-  let coolChroma = 0;
-  let visible = 0;
-  const colours = new Map<number, number>();
-  for (let i = 0; i < n; i++) {
-    if (rgba[i * 4 + 3]! < 128) continue;
-    visible++;
-    const r = rgba[i * 4]! / 255;
-    const g = rgba[i * 4 + 1]! / 255;
-    const b = rgba[i * 4 + 2]! / 255;
-    const max = Math.max(r, g, b);
-    const min = Math.min(r, g, b);
-    const c = max - min;
-    chroma += c;
-    if (c > 0.08) {
-      let hue: number;
-      if (max === r) hue = ((g - b) / c + 6) % 6;
-      else if (max === g) hue = (b - r) / c + 2;
-      else hue = (r - g) / c + 4;
-      const deg = hue * 60;
-      // Green through blue to violet: what magenta and gold can't make.
-      if (deg >= 75 && deg <= 260) coolChroma += c;
-    }
-    const key = ((r * 15) | 0) * 256 + ((g * 15) | 0) * 16 + ((b * 15) | 0);
-    colours.set(key, (colours.get(key) ?? 0) + 1);
-  }
-  if (visible === 0)
-    return {
-      suggested: 'WHITE',
-      needsBlueGreen: false,
-      logoLike: false,
-      grey: true,
-    };
-  const sorted = [...colours.values()].sort((x, y) => y - x);
-  let covered = 0;
-  let used = 0;
-  for (const count of sorted) {
-    covered += count;
-    used++;
-    if (covered >= visible * 0.93) break;
-  }
-  const logoLike = used <= 6;
-  const grey = chroma / visible < 0.06;
-  const needsBlueGreen =
-    chroma > 0 && coolChroma / chroma >= LIGHT_PRINT.blueGreenShare && !grey;
-  const suggested: LightMode = logoLike
-    ? 'FLAT'
-    : grey || needsBlueGreen
-      ? 'WHITE'
-      : 'BLENDED';
-  return { suggested, needsBlueGreen, logoLike, grey };
 }
 
 /** The filaments of a panel by role, as the product offers them (shown colour, hex). */

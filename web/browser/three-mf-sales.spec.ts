@@ -81,9 +81,7 @@ test('a customer sends a sliced Bambu Studio file, gets its exact price as a quo
       await reels.nth(i).selectOption({ index: 1 });
   }
   await filaments.getByRole('button', { name: 'Save the reels' }).click();
-  await expect(
-    filaments.getByText(/Each colour of the print file has its reel/),
-  ).toBeVisible();
+  await expect(filaments.getByText(/Each colour has its reel/)).toBeVisible();
   await admin.getByRole('button', { name: 'Start production' }).click();
   await expect(
     admin.getByRole('button', { name: 'Mark as ready' }),
@@ -258,9 +256,7 @@ test('the client sends one colour themselves: it is not charged, and their quota
   if (!(await reels.inputValue())) await reels.selectOption({ index: 1 });
   await filaments.getByRole('button', { name: 'Save the reels' }).click();
   await expect(
-    filaments.getByText(
-      /Each colour of the print file has its reel, or the client sends it/,
-    ),
+    filaments.getByText(/Each colour has its reel, or the client sends it/),
   ).toBeVisible();
   await page.getByRole('button', { name: 'Start production' }).click();
   await expect(

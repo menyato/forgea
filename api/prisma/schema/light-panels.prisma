@@ -13,6 +13,9 @@ model LightPanel {
   map       Bytes?
   /// FLAT: the logo, each ink's colour role and where it sits (LightLogoChoice).
   logo      Json?
+  /// The colours the customer chose, by role (@forgea/text3d PanelColours): { "GOLD": "#1f5fbf" }.
+  /// Null: the product's own reels.
+  colours   Json?
   /// The product's panel shape it was made for (@forgea/text3d LightPanelShape).
   shape     Json
   /// What it takes to print, as the API measured it (LightPanelMeasure): an estimate.

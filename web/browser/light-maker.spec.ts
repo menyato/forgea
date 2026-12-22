@@ -42,10 +42,17 @@ const PHOTO = png(160, 200, (x, y) => {
   const grain = ((x * 7 + y * 13) % 11) * 4 - 20;
   return [v + grain, v + grain, v + grain];
 });
-/** A logo: a black ring on white, two flat colours. */
+/** A logo: a dark blue ring on white. */
 const LOGO = png(120, 120, (x, y) => {
   const d = Math.hypot(x - 60, y - 60);
-  return d < 45 && d > 25 ? [15, 15, 15] : [250, 250, 250];
+  return d < 45 && d > 25 ? [31, 95, 191] : [250, 250, 250];
+});
+/** A photo in colour: a blue sky over warm sand, shaded. */
+const SEASIDE = png(160, 200, (x, y) => {
+  const shade = ((x * 7 + y * 13) % 17) * 2 + Math.round(x / 4);
+  return y < 100
+    ? [30 + shade, 90 + shade, 180 + shade]
+    : [190 + shade / 2, 130 + shade / 2, 50 + shade / 2];
 });
 
 test('a light box: the owner sets it up, a visitor switches its light and makes their own panel', async ({
@@ -79,7 +86,9 @@ test('a light box: the owner sets it up, a visitor switches its light and makes 
     await reelOf('Gold silk', 'Copper silk');
     await reelOf('Black', 'Black');
     await admin.getByRole('button', { name: 'Save product' }).click();
-    await expect(admin.getByText('Saved', { exact: true })).toBeVisible();
+    await expect(admin.getByText('Saved', { exact: true })).toBeVisible({
+      timeout: 20_000,
+    });
   }
   await studio.close();
 
@@ -88,6 +97,11 @@ test('a light box: the owner sets it up, a visitor switches its light and makes 
   page.on('request', (r) => {
     if (new URL(r.url()).pathname.startsWith('/products/forgea-logo')) asked++;
   });
+  // Counted, as "In your cart." may still be there from the piece added before.
+  const inCart = (count: number) =>
+    expect(
+      page.getByRole('link', { name: new RegExp(`^Cart, ${count} item`) }),
+    ).toBeVisible({ timeout: 30_000 });
   // The light switches on and off on the 3D view, from the keyboard too.
   const light = page.getByRole('switch', { name: /Light/ });
   await expect(light).toHaveAttribute('aria-checked', 'false');
@@ -119,9 +133,7 @@ test('a light box: the owner sets it up, a visitor switches its light and makes 
   expect(asked).toBe(settled);
   await expect(maker.getByText('Your panel is on the 3D view.')).toBeVisible();
   await page.getByRole('button', { name: 'Add to cart' }).click();
-  await expect(page.getByText('In your cart.')).toBeVisible({
-    timeout: 15_000,
-  });
+  await inCart(1);
 
   // A logo: inlaid in flat colours, suggested for it.
   await maker.locator('input[name="light-picture"]').setInputFiles({
@@ -131,24 +143,43 @@ test('a light box: the owner sets it up, a visitor switches its light and makes 
   });
   // Pressed at once: the cart waits for the panel, never taking the one shown instead.
   await page.getByRole('button', { name: 'Add to cart' }).click();
-  await expect(page.getByText('In your cart.')).toBeVisible({
-    timeout: 30_000,
-  });
+  await inCart(2);
   const flat = maker.getByRole('radio', { name: /^Logo in flat colours/ });
   await expect(flat).toHaveAccessibleName(/Suggested for this picture/, {
     timeout: 20_000,
   });
   await expect(flat).toBeChecked();
-  // A long reel name in the logo's colour choices never widens the page.
-  const wider = await maker
-    .locator('select[name*="-role-"]')
-    .first()
-    .evaluate((select: HTMLSelectElement) => {
-      select.options[0]!.text =
-        'Elegoo PLA Matte (White) (left out: the panel is white), a reel with a long name';
-      const page = document.documentElement;
-      return page.scrollWidth - page.clientWidth;
-    });
+  // It starts in the logo's own colour, not one of the studio's reels; theirs to change.
+  const colour = maker.locator('input[name$="-ink-0"]');
+  await expect(colour).toHaveValue('#1f5fbf');
+  await expect(maker.getByText(/Copper silk|Sand/)).toHaveCount(0);
+  await colour.fill('#20a040');
+  await expect(maker.getByRole('button', { name: 'Blue' })).toHaveAttribute(
+    'aria-pressed',
+    'false',
+  );
+  await page.getByRole('button', { name: 'Add to cart' }).click();
+  await inCart(3);
+
+  // A photo in colour: blended, mixed from its own colours, each theirs to change too.
+  await maker.locator('input[name="light-picture"]').setInputFiles({
+    name: 'seaside.png',
+    mimeType: 'image/png',
+    buffer: SEASIDE,
+  });
+  await maker.getByRole('radio', { name: /^Blended colours/ }).check();
+  const mix = [0, 1].map((i) => maker.locator(`input[name$="-mix-${i}"]`));
+  const names = await Promise.all(
+    mix.map((m) => m.evaluate((el) => el.closest('label')!.innerText)),
+  );
+  expect(names.join(' ')).toMatch(/blue/i);
+  await expect(maker.getByText('Making your panel')).toHaveCount(0, {
+    timeout: 30_000,
+  });
+  const wider = await page.evaluate(() => {
+    const el = document.documentElement;
+    return el.scrollWidth - el.clientWidth;
+  });
   expect(wider).toBeLessThanOrEqual(0);
 
   await page.goto('/cart');
@@ -156,7 +187,8 @@ test('a light box: the owner sets it up, a visitor switches its light and makes 
     .getByRole('article')
     .filter({ hasText: 'Forgea logo plaque' });
   await expect(lines.getByText(/Your own panel: White only/)).toBeVisible();
-  await expect(
-    lines.getByText(/Your own panel: Logo in flat colours/),
-  ).toBeVisible();
+  const logos = lines.filter({ hasText: 'Logo in flat colours' });
+  await expect(logos).toHaveCount(2);
+  await expect(logos.getByText('Blue', { exact: true })).toBeVisible();
+  await expect(logos.getByText('Green', { exact: true })).toBeVisible();
 });

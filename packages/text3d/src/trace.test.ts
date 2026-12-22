@@ -1,7 +1,14 @@
 import { describe, expect, it } from 'vitest';
 import { nearestColour } from './design.js';
 import { logoFromSvg, logoRegionsFromSvg } from './svg.js';
-import { area, inkMask, traceLogoSvg, traceLoops, traceSvg } from './trace.js';
+import {
+  area,
+  inkMask,
+  mainInk,
+  traceLogoSvg,
+  traceLoops,
+  traceSvg,
+} from './trace.js';
 
 /** A w x h mask from rows of '#' (logo) and '.' (background). */
 function mask(rows: string[]): { m: Uint8Array; w: number; h: number } {
@@ -28,6 +35,21 @@ function picture(
       px.set(isInk(x, y) ? ink : paper, (y * w + x) * 4);
   return px;
 }
+
+describe('mainInk', () => {
+  it('is the colour the logo has most of, never its background\u2019s', () => {
+    const blueOnWhite = picture(
+      40,
+      40,
+      (x, y) => x > 10 && x < 30 && y > 10 && y < 30,
+      [31, 95, 191, 255],
+      [255, 255, 255, 255],
+    );
+    expect(mainInk(blueOnWhite, 40, 40)).toBe('#1f5fbf');
+    const blank = picture(40, 40, () => false, [], [255, 255, 255, 255]);
+    expect(mainInk(blank, 40, 40)).toBeNull();
+  });
+});
 
 describe('traceLoops', () => {
   it('follows a square as one outline of its corners', () => {

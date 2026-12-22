@@ -2,6 +2,7 @@ import { Injectable } from '@nestjs/common';
 import type {
   LightMode,
   LightPanelShape,
+  PanelColours,
   PanelMeasure,
 } from '@forgea/text3d/light';
 import type { LightLogoChoice } from '@forgea/types';
@@ -13,6 +14,7 @@ const PANEL_SELECT = {
   productId: true,
   mode: true,
   logo: true,
+  colours: true,
   measure: true,
 } as const;
 
@@ -40,6 +42,7 @@ export class LightPanelsRepository {
     mode: LightMode;
     map: Uint8Array | null;
     logo: LightLogoChoice | null;
+    colours: PanelColours | null;
     shape: LightPanelShape;
     measure: PanelMeasure;
   }) {
@@ -51,6 +54,7 @@ export class LightPanelsRepository {
         ...(data.logo
           ? { logo: { ...data.logo, place: { ...data.logo.place } } }
           : {}),
+        ...(data.colours ? { colours: { ...data.colours } } : {}),
         shape: { ...data.shape },
         measure: { ...data.measure, volumes: { ...data.measure.volumes } },
       },
