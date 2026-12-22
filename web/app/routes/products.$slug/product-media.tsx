@@ -58,7 +58,7 @@ export function ProductMedia({
             <img
               src={`/media/${photo}`}
               alt=""
-              className="absolute inset-0 size-full scale-110 object-cover blur-2xl"
+              className="absolute inset-0 size-full scale-125 object-cover blur-xl"
             />
             <img
               src={`/media/${photo}`}
