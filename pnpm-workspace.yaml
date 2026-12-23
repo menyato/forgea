@@ -20,6 +20,8 @@ overrides:
   cross-spawn: ^7.1.0
   # GHSA-f763-mv98-7rv9 (high, SQL injection). Prisma's dev tools bring it; Forgea is on PostgreSQL.
   mysql2: ^3.25.0
+  # GHSA-mc5p-3gj7-h877 (high, code injection in `template`, which Forgea doesn't call). @nestjs/config 12 brings it.
+  es-toolkit: ^1.53.1
 
 # One version of each shared tool across the monorepo; packages reference these as "catalog:".
 catalog:
