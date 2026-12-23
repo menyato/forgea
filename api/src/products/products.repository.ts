@@ -567,6 +567,7 @@ const fields = (dto: SaveProductDto) => ({
       ? (dto.partColourGroupId ?? null)
       : null,
   // The reels one print takes: only where customers choose its colours.
+  likeness: dto.likeness ?? false,
   maxColours: dto.colours.some((c) => c.part) ? (dto.maxColours ?? null) : null,
   family: dto.family?.name ?? null,
   familyGroup: dto.family?.group || null,
@@ -621,6 +622,7 @@ const colourRow = (
   part: c.part || null,
   // Only a part starts somewhere.
   startsAs: (c.part && c.startsAs) || null,
+  choices: (c.part && c.choices) || [],
   stockItemId: c.stockItemId ?? null,
   sortOrder,
 });

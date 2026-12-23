@@ -17,6 +17,7 @@ import {
   PRICE_LINES,
   type PriceLine,
   type PrintFile,
+  choicesFor,
   coloursUsed,
   type ProductColouring,
   startingChoice,
@@ -222,7 +223,9 @@ export class ProductConfigurator {
     const all = product.colours.reduce((n, c) => n + Number(c.grams), 0);
     return product.colours.flatMap((c): ProductOption[] => {
       if (!c.part) return [];
-      const start = startingChoice(group.values, c) ?? group.values[0]!;
+      const offered = choicesFor(group.values, c);
+      const start = startingChoice(group.values, c) ?? offered[0];
+      if (!start) return [];
       return [
         {
           groupId: partGroupId(product.id, c.hex),
@@ -230,7 +233,7 @@ export class ProductConfigurator {
           kind: OptionKind.CHOICE,
           required: true,
           maxLength: null,
-          choices: group.values.map((v) => ({
+          choices: offered.map((v) => ({
             id: v.id,
             label: v.label,
             swatchHex: v.swatchHex,
@@ -544,7 +547,8 @@ export class ProductConfigurator {
     }
     const valueId = selection?.valueId ?? option.defaultValueId;
     const v = product.partColourGroup?.values.find((pv) => pv.id === valueId);
-    if (!v)
+    // Only the colours this part comes in: a skin isn't printed in the clothes' green.
+    if (!v || !option.choices.some((c) => c.id === v.id))
       throw new BadRequestException(
         `This colour is not available for the ${option.name}`,
       );

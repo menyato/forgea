@@ -304,6 +304,7 @@ export async function action({ request, params, context }: Route.ActionArgs) {
       printFiles: jsonField(form, 'printFiles') ?? [],
       partColourGroupId: text(form, 'partColourGroupId'),
       maxColours: text(form, 'maxColours'),
+      likeness: checked(form, 'likeness'),
       family: jsonField(form, 'family') ?? null,
       slots: jsonField(form, 'slots') ?? [],
       // Absent or null: it doesn't light up.
@@ -370,6 +371,7 @@ async function duplicate(api: ApiClient, id: string) {
         ? { partColourGroupId: p.partColourGroupId }
         : {}),
       ...(p.maxColours ? { maxColours: p.maxColours } : {}),
+      likeness: p.likeness,
       // Another style of its family, to be named.
       ...(p.family
         ? {

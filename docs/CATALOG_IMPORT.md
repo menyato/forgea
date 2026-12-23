@@ -177,6 +177,8 @@ Newer files may also carry (all optional, so older files still import):
 - `profit` on a product: `{ "kind": "PERCENT" | "FIXED", "value": "50" }`, its own profit rule;
 - `fonts`: `[{ "name", "active", "sortOrder", "file": { "name", "base64" } }]`, matched by name,
   each file read like an upload (it must write English or Arabic);
+- `choices` on a part colour: the only colours customers may pick for it, as `["PLA · Beige", …]` (names as in
+  `startsAs`); empty or left out = any. `likeness: true` on a product: it can be made like someone, from a photo;
 - `maxColours` on a product: the most colours one print takes (2 to 16);
 - `family` on a product: `{ "name", "group": "…" | null, "label" }`, the styles of one piece
   (a family's group), shown once in the shop and chosen on its page;

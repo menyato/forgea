@@ -22,7 +22,7 @@ import type { UploadResult } from '~/routes/admin.products.$id/route';
 import { ModelViewer } from '~/features/model-viewer/model-viewer';
 import { slugify } from '~/lib/slugify';
 import { ImagesField } from '~/routes/admin.products.$id/images-field';
-import { cleanPhoto } from './clean-photo.client';
+import { cleanPhoto } from '~/lib/clean-photo.client';
 import { OrderModels, OrderPicture } from './from-order';
 
 /**

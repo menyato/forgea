@@ -114,6 +114,7 @@ export function ModelViewer({
   onPick,
   onDrag,
   still = false,
+  eyeLevel,
   parts,
   lit = false,
   lamp,
@@ -142,6 +143,8 @@ export function ModelViewer({
   onDrag?: ((pick: ModelPick, done: boolean) => void) | undefined;
   /** Never turns on its own (an editor, where things are placed on it). */
   still?: boolean;
+  /** A figure of a person: seen straight on, as a face is, instead of from above. */
+  eyeLevel?: boolean | undefined;
   /** Its named parts' looks (a GLB's nodes): shown, hidden, recoloured, pulled apart, glowing. */
   parts?: PartLooks | undefined;
   /** The light inside it is on: the room darkens and the glowing parts give off their light. */
@@ -175,6 +178,7 @@ export function ModelViewer({
               recolour={recolour}
               // Turning on its own would move what someone is about to click.
               spin={!prefersReducedMotion() && !onPick && !still}
+              eyeLevel={eyeLevel}
               onMeasured={onMeasured}
               extras={extras}
               movable={movable}

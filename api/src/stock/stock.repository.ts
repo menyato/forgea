@@ -575,6 +575,7 @@ export class StockRepository {
             hex: true,
             stockItemId: true,
             startsAs: true,
+            choices: true,
           },
           orderBy: { sortOrder: 'asc' },
         },

@@ -77,6 +77,8 @@ export interface SceneProps {
   recolour?: Readonly<Record<string, string>> | undefined;
   /** Slow turntable; off when the visitor prefers reduced motion. */
   spin: boolean;
+  /** Looked at straight on, as a face is, instead of from above. */
+  eyeLevel?: boolean | undefined;
   onMeasured?: ((m: ModelMeasurement) => void) | undefined;
   extras?: readonly ModelExtra[] | undefined;
   /** Extras that can be dragged on the model, kept in their room; `onMove` hears the end. */
@@ -126,6 +128,7 @@ function Stl({
   src,
   color,
   spin,
+  eyeLevel,
   onMeasured,
   extras,
   movable,
@@ -149,7 +152,13 @@ function Stl({
     onMeasured?.(measure(mesh, 1));
   }, [mesh, onMeasured]);
   return (
-    <Framed object={mesh} spin={spin} lit={lit} controlsRef={controls}>
+    <Framed
+      object={mesh}
+      spin={spin}
+      eyeLevel={eyeLevel}
+      lit={lit}
+      controlsRef={controls}
+    >
       <mesh geometry={geometry} onClick={picker(onPick, 1)} {...drag}>
         <meshStandardMaterial
           color={new Color(color ?? STL_COLOUR)}
@@ -201,6 +210,7 @@ function Glb({
   color,
   recolour,
   spin,
+  eyeLevel,
   onMeasured,
   extras,
   movable,
@@ -243,7 +253,13 @@ function Glb({
   }, [model, onMeasured]);
   const compiled = useCompiled(model);
   return (
-    <Framed object={model} spin={spin} lit={lit} controlsRef={controls}>
+    <Framed
+      object={model}
+      spin={spin}
+      eyeLevel={eyeLevel}
+      lit={lit}
+      controlsRef={controls}
+    >
       {compiled && (
         <primitive object={model} onClick={picker(onPick, 1000)} {...drag} />
       )}
@@ -699,16 +715,22 @@ export function Plate({ radius, y }: { radius: number; y: number }) {
   );
 }
 
+/** Where the camera starts, in shares of its distance: a little to the side, or facing a face. */
+const FROM_ABOVE = [0.75, 0.55, 0.9] as const;
+const EYE_LEVEL = [0.35, 0.16, 0.98] as const;
+
 /** Centres the model on the turntable and moves the camera back until all of it fits. */
 function Framed({
   object,
   spin,
+  eyeLevel = false,
   lit,
   controlsRef,
   children,
 }: {
   object: Object3D;
   spin: boolean;
+  eyeLevel?: boolean | undefined;
   lit: boolean;
   /** Where the turntable controls are kept, so a drag on the model can hold them still. */
   controlsRef?: MutableRefObject<OrbitControls | null>;
@@ -728,7 +750,8 @@ function Framed({
   useEffect(() => {
     if (!(camera instanceof PerspectiveCamera)) return;
     const distance = radius / Math.sin((camera.fov * Math.PI) / 360);
-    camera.position.set(distance * 0.75, distance * 0.55, distance * 0.9);
+    const [x, y, z] = eyeLevel ? EYE_LEVEL : FROM_ABOVE;
+    camera.position.set(distance * x, distance * y, distance * z);
     camera.near = distance / 100;
     camera.far = distance * 100;
     camera.updateProjectionMatrix();
@@ -754,7 +777,7 @@ function Framed({
       controls.dispose();
       if (controlsRef) controlsRef.current = null;
     };
-  }, [camera, gl, invalidate, radius, spin, controlsRef]);
+  }, [camera, gl, invalidate, radius, spin, eyeLevel, controlsRef]);
 
   return (
     <>

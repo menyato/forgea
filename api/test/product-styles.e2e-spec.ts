@@ -239,6 +239,85 @@ describe('Product styles, colours and finishes (e2e)', () => {
     );
   });
 
+  it('offers a part only in the colours ticked for it, and refuses the others', async () => {
+    const saved = (
+      await as(admin.cookie)
+        .post(
+          '/products',
+          style('Natural', curly.modelFileKey!, {
+            likeness: true,
+            colours: [
+              {
+                colour: 'Red',
+                hex: '#aa2222',
+                grams: '10.25',
+                part: 'Hair',
+                choices: ['Black', 'Red'],
+              },
+              {
+                colour: 'Copper silk',
+                hex: '#b87333',
+                grams: '2.25',
+                part: 'Clothes',
+              },
+            ],
+          }),
+        )
+        .expect(201)
+    ).body as AdminProduct;
+    expect(saved.colours.map((c) => c.choices)).toEqual([['Black', 'Red'], []]);
+    const p = await page(saved.slug);
+    expect(p.likeness).toBe(true);
+    const labels = (part: string) =>
+      p.options
+        .find((o) => o.name === part)!
+        .choices.map((c) => c.label)
+        .sort();
+    expect(labels('Hair')).toEqual(['Black', 'Red']);
+    expect(labels('Clothes')).toEqual(['Black', 'Copper silk', 'Red', 'White']);
+    // Typed into the request by hand: still refused.
+    const hair = p.options.find((o) => o.name === 'Hair')!;
+    const price = (valueId: string) =>
+      http()
+        .post(`/products/${saved.slug}/price`)
+        .set(CSRF)
+        .send({ options: [{ groupId: hair.groupId, valueId }] });
+    const no = await price(group.values['White']!).expect(400);
+    expect(no.body.message).toMatch(/not available for the Hair/);
+    // Its catalogue file carries the ticks and the photo offer.
+    const file = (
+      await as(admin.cookie).get('/catalog-transfer/export').expect(200)
+    ).body as CatalogFile;
+    const sent = file.products.find((x) => x.slug === saved.slug)!;
+    expect(sent.likeness).toBe(true);
+    expect(sent.colours![0]!.choices).toEqual(['Black', 'Red']);
+    // A colour that isn't on offer can't be ticked, nor started in.
+    for (const [colour, message] of [
+      [{ choices: ['Olive'] }, /comes in Olive/],
+      [{ choices: ['Black'], startsAs: 'White' }, /starts as White/],
+    ] as const)
+      expect(
+        (
+          await as(admin.cookie)
+            .post(
+              '/products',
+              style('Odd', curly.modelFileKey!, {
+                colours: [
+                  {
+                    colour: 'Red',
+                    hex: '#aa2222',
+                    grams: '12.5',
+                    part: 'Hair',
+                    ...colour,
+                  },
+                ],
+              }),
+            )
+            .expect(400)
+        ).body.message,
+      ).toMatch(message);
+  });
+
   it('refuses set-ups that could not be ordered as they start', async () => {
     const model = curly.modelFileKey!;
     const refused = async (extra: object, message: RegExp) =>

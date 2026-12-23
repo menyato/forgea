@@ -58,6 +58,7 @@ import {
   startingWith,
 } from './part-colours';
 import { ProductMedia, viewSize } from './product-media';
+import { LikenessBox } from './likeness-box';
 import { StylePicker } from './style-picker';
 
 export function meta({ loaderData: d, matches }: Route.MetaArgs) {
@@ -379,6 +380,7 @@ function CatalogProduct({
                       extras={shownExtras}
                       movable={movable}
                       onMove={moveSlot}
+                      eyeLevel={product.likeness}
                       // A logo or a picture to place: it must not turn away from whoever is
                       // placing it.
                       still={movable.length > 0 || panelInput !== null}
@@ -519,6 +521,14 @@ function CatalogProduct({
             missing.length > 0 || panelWaiting !== null || ownPanel.working
           }
         />
+        {product.likeness && (
+          <LikenessBox
+            slug={product.slug}
+            colours={options
+              .filter((o) => o.recolours)
+              .map((o) => [o.name, named(product, choices)[o.name] ?? ''])}
+          />
+        )}
         {store && (
           <WhatsAppLink
             phone={store.whatsappPhone}

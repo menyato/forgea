@@ -33,7 +33,7 @@ import type {
   StockSweepDto,
   StudioPrintDto,
 } from '@forgea/validation';
-import { shownColours, startingChoice } from '@forgea/types';
+import { choicesFor, shownColours, startingChoice } from '@forgea/types';
 import { toPage } from '../common/pagination/keyset.js';
 import { claimRequestKey } from '../common/request-key.js';
 import { studioDayStart } from '../common/studio-day.js';
@@ -861,7 +861,12 @@ function coloursOf(p: {
     name: string;
     values: { label: string; swatchHex: string | null }[];
   } | null;
-  colours: { part: string | null }[];
+  colours: {
+    part: string | null;
+    colour: string;
+    hex: string;
+    choices: string[];
+  }[];
   partColourGroup: {
     name: string;
     values: { label: string; swatchHex: string | null }[];
@@ -880,7 +885,13 @@ function coloursOf(p: {
       ? p.partColourGroup.values.map((v) => ({
           ...v,
           group: p.partColourGroup!.name,
-          parts,
+          // The parts that come in this colour.
+          parts: parts.filter((name) =>
+            choicesFor(
+              p.partColourGroup!.values,
+              p.colours.find((c) => c.part === name)!,
+            ).includes(v),
+          ),
         }))
       : p.textColourGroup
         ? p.textColourGroup.values.map((v) => ({
@@ -906,6 +917,7 @@ function partsOf(p: {
     hex: string;
     stockItemId: string | null;
     startsAs: string | null;
+    choices: string[];
   }[];
   partColourGroup: {
     values: {

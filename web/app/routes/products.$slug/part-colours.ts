@@ -69,6 +69,7 @@ export function choose(
             id: o.groupId,
             value: choices[o.groupId] ?? '',
             detail: o.detail ?? false,
+            allowed: o.choices.map((c) => c.id),
           },
         ]
       : [],
@@ -92,9 +93,11 @@ function lookOf(
   value: string | null | undefined,
 ): string | null {
   if (!value) return null;
+  // Each part has colours of its own: look through them all.
   const choice = product.options
-    .find((o) => o.recolours)
-    ?.choices.find((c) => c.id === value);
+    .filter((o) => o.recolours)
+    .flatMap((o) => o.choices)
+    .find((c) => c.id === value);
   return choice?.swatchHex ?? (value.startsWith('#') ? value : null);
 }
 

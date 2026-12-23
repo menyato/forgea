@@ -127,6 +127,8 @@ export const PRODUCT_COLOURS_MAX = 16;
 export const PRODUCT_FAMILY_NAME_MAX_LENGTH = 40;
 /** What customers call a part they recolour ("Body", "Ears"). */
 export const PRODUCT_PART_NAME_MAX_LENGTH = 40;
+/** The colours one part may be limited to. */
+export const PART_CHOICES_MAX = 100;
 /** Sliced print files one product is printed from, and what each may be called. */
 export const PRODUCT_PRINT_FILES_MAX = 12;
 export const PRINT_FILE_NAME_MAX_LENGTH = 80;

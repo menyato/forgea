@@ -91,6 +91,7 @@ export { pieceName, PRODUCT_SIZE_GROUP_ID } from './catalog.js';
 export { scaledSize } from './sizes.js';
 export {
   coloursUsed,
+  choicesFor,
   fitColours,
   shownColours,
   startingChoice,
@@ -213,3 +214,4 @@ export type {
   PrintParty,
   PrintReceipt,
 } from './documents.js';
+export { WaitingLine } from './waiting-line.js';

@@ -198,9 +198,11 @@ export class CatalogExporter {
             ...reelOf(c.stockItemId),
             ...(c.part ? { part: c.part } : {}),
             ...(c.part && c.startsAs ? { startsAs: c.startsAs } : {}),
+            ...(c.choices.length > 0 ? { choices: c.choices } : {}),
           })),
           partColourGroup: p.partColourGroup?.name ?? null,
           maxColours: p.maxColours,
+          likeness: p.likeness,
           family:
             p.family && p.familyLabel
               ? { name: p.family, group: p.familyGroup, label: p.familyLabel }

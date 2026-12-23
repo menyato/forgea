@@ -4,7 +4,7 @@ import { useFetcher } from 'react-router';
 import { Busy } from '~/components/brand/busy';
 import { Button } from '~/components/ui/button';
 import type { UploadResult } from '~/routes/admin.products.$id/route';
-import { cleanPhoto } from './clean-photo.client';
+import { cleanPhoto } from '~/lib/clean-photo.client';
 
 /**
  * A picture the order's customer sent, added to the page as a clean copy: drawn again here, so

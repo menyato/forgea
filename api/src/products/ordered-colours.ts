@@ -15,6 +15,7 @@ export const forOrderedColours = {
       part: true,
       stockItemId: true,
       startsAs: true,
+      choices: true,
     },
   },
   partColourGroup: {

@@ -179,6 +179,7 @@ export function ModelField({
                 grams: c.grams,
                 part: null,
                 startsAs: null,
+                choices: [],
                 stockItemId: null,
               })),
               type,

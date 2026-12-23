@@ -295,6 +295,17 @@ product list still shows every style.
 X2D: four reels in the AMS and the outside spool). At the limit, the shop greys out new colours and
 says to give two parts the same one; an order over it is refused.
 
+**Colours a part may have** (on **Colours**, *Colours customers may pick for it*): tick a few for a
+part and customers choose only from those (skin, lips, eyes, hair, eyebrows); leave all unticked and
+every colour on the shelf is offered (clothes, the stand). Got a new skin-tone reel? Add it in Stock,
+then tick it here on each figure. When every ticked colour runs out, the part keeps its starting one.
+
+**Made like someone, from a photo**: tick **Can be made like someone, from a photo** on a figure and
+its page shows **Start with a photo**. The customer picks the style and colours live, then sends the
+photo with a custom request that arrives with both written in it. You sculpt the face in Figurine
+Maker, attach the 3D preview and quote it; nothing is printed before the customer accepts. The photo
+is made smaller on their phone first, and where it was taken is removed.
+
 **Finishes**: under **Sizes and variants**, a variant's **Its parts' colours** is either as the
 customer picks them, or all in one colour (a white one to paint). In one colour there are no parts
 to choose, and stock takes all of its grams from that colour's reel.

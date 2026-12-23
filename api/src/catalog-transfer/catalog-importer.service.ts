@@ -390,6 +390,7 @@ export class CatalogImporter {
               ...(stockItemId ? { stockItemId } : {}),
               ...(c.part ? { part: c.part } : {}),
               ...(c.part && c.startsAs ? { startsAs: c.startsAs } : {}),
+              ...(c.part && c.choices ? { choices: c.choices } : {}),
             };
           }),
           ...(p.partColourGroup
@@ -398,6 +399,7 @@ export class CatalogImporter {
           ...(p.maxColours === undefined
             ? {}
             : { maxColours: p.maxColours ?? undefined }),
+          ...(p.likeness === undefined ? {} : { likeness: p.likeness }),
           ...(p.family === undefined ? {} : { family: familyOf(p.family) }),
           ...(p.text
             ? {
@@ -544,6 +546,7 @@ function keptFrom(p: AdminProduct | null) {
     printFiles: p.printFiles.map((f) => ({ key: f.fileKey, name: f.name })),
     slots: p.slots,
     ...(p.maxColours ? { maxColours: p.maxColours } : {}),
+    likeness: p.likeness,
     family: familyOf(p.family),
     // Its light (what glows, its customers' panel, the reels it prints from) stays as set here.
     ...(p.light

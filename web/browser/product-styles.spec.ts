@@ -57,6 +57,7 @@ function figures(tag: string): CatalogFile {
         grams: '10.25',
         part: 'Hair',
         startsAs: 'Red',
+        choices: ['Red', 'Black'],
       },
       {
         colour: 'Copper',
@@ -68,6 +69,7 @@ function figures(tag: string): CatalogFile {
     ],
     partColourGroup: group,
     maxColours: 2,
+    likeness: true,
     family: { name: `Figure ${tag}`, group: 'Boy', label },
   });
   return {
@@ -140,6 +142,10 @@ test('a figure comes in styles, colours and a white version, all from one catalo
     'page',
   );
 
+  // Hair comes in hair colours only; what is worn in any.
+  await expect(part('Hair').getByRole('radio')).toHaveCount(2);
+  await expect(part('Clothes').getByRole('radio')).toHaveCount(4);
+
   // Two colours in the piece: a third is greyed out until two parts share one.
   await colour('Hair', 'Black').click();
   await expect(colour('Clothes', 'Copper').getByRole('radio')).toBeEnabled();
@@ -156,6 +162,39 @@ test('a figure comes in styles, colours and a white version, all from one catalo
   );
   await expect(colour('Hair', 'Black').getByRole('radio')).toBeChecked();
   await expect(colour('Clothes', 'Copper').getByRole('radio')).toBeChecked();
+
+  // Made like someone: the request starts in this style and these colours, and needs a photo.
+  await page.getByRole('link', { name: 'Start with a photo' }).click();
+  await expect(
+    page.getByRole('heading', { name: 'A figure of someone you know.' }),
+  ).toBeVisible();
+  const words = page.getByLabel('Describe it');
+  await expect(words).toHaveValue(/Hair: Black, Clothes: Copper/);
+  const send = page.getByRole('button', { name: 'Send request' });
+  await send.click();
+  await expect(page.getByText('Add a photo of the person first')).toBeVisible();
+  await page.getByLabel('Their photo').setInputFiles({
+    name: 'photo.png',
+    mimeType: 'image/png',
+    buffer: await page.screenshot({
+      clip: { x: 0, y: 0, width: 64, height: 64 },
+    }),
+  });
+  await expect(page.getByAltText('Your photo')).toBeVisible();
+  await send.click();
+  await expect(page.getByText('Tick that you may send us')).toBeVisible();
+  await page.getByLabel('It is my photo').check();
+  await send.click();
+  await expect(page).toHaveURL(/\/requests\/CR-/);
+  // The two refusals above answer 400, which Chrome notes in the console by itself.
+  errors.splice(
+    0,
+    errors.length,
+    ...errors.filter((e) => !e.includes('status of 400')),
+  );
+  await page.goto(`/products/figure-short-${tag}`);
+  await colour('Hair', 'Black').click();
+  await colour('Clothes', 'Copper').click();
   const price = page.locator('p.text-3xl');
   const inColour = await price.textContent();
 

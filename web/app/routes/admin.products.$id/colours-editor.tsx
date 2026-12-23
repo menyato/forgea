@@ -3,6 +3,7 @@ import {
   type OptionGroupView,
   type ProductColourView,
   startingChoice,
+  choicesFor,
 } from '@forgea/types';
 import { PRODUCT_PART_NAME_MAX_LENGTH } from '@forgea/validation/constants';
 import { Button } from '~/components/ui/button';
@@ -98,6 +99,19 @@ export function ColoursEditor({
   const choices = (partGroup?.values ?? []).filter(
     (v) => v.active && v.swatchHex,
   );
+  /** One choice ticked or unticked for a part; every one ticked is "any colour" (none kept). */
+  const offer = (i: number, label: string, on: boolean) => {
+    const now = choicesFor(choices, value[i]!).map((v) => v.label);
+    const next = choices
+      .map((v) => v.label)
+      .filter((l) => (l === label ? on : now.includes(l)));
+    if (next.length === 0) return;
+    const start = value[i]!.startsAs;
+    set(i, {
+      choices: next.length === choices.length ? [] : next,
+      ...(start && !next.includes(start) ? { startsAs: null } : {}),
+    });
+  };
   const every = value.every((c) => c.part !== null);
   const listError = Object.entries(errors).find(
     ([k]) => k.startsWith('colours') || k.startsWith('partColourGroupId'),
@@ -278,12 +292,40 @@ export function ColoursEditor({
                 {startingChoice(choices, { ...c, startsAs: null })?.label} (its
                 filament, or the closest colour)
               </option>
-              {choices.map((v) => (
+              {choicesFor(choices, c).map((v) => (
                 <option key={v.id} value={v.label}>
                   {v.label}
                 </option>
               ))}
             </select>
+          )}
+          {c.part !== null && choices.length > 0 && (
+            <fieldset className="col-span-3 col-start-2">
+              <legend className="text-xs text-text-muted">
+                Colours customers may pick for it (
+                {c.choices.length === 0 ? 'any' : c.choices.length})
+              </legend>
+              <div className="mt-1 flex flex-wrap gap-x-3 gap-y-1">
+                {choices.map((v) => (
+                  <label
+                    key={v.id}
+                    className="flex items-center gap-1.5 text-sm"
+                  >
+                    <input
+                      id={`product-colour-offer-${i}-${v.id}`}
+                      name={`product-colour-offer-${i}-${v.id}`}
+                      type="checkbox"
+                      checked={choicesFor(choices, c).includes(v)}
+                      onChange={(e) =>
+                        offer(i, v.label, e.currentTarget.checked)
+                      }
+                    />
+                    <Swatch hex={v.swatchHex} />
+                    {v.label}
+                  </label>
+                ))}
+              </div>
+            </fieldset>
           )}
         </div>
       ))}

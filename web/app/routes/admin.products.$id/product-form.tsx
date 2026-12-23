@@ -328,6 +328,7 @@ export function ProductForm({
                     colour: reel?.label ?? c.colour,
                     part: before?.part ?? null,
                     startsAs: before?.startsAs ?? null,
+                    choices: before?.choices ?? [],
                     stockItemId:
                       before?.stockItemId ?? reel?.stockItemId ?? null,
                   };
@@ -372,6 +373,7 @@ export function ProductForm({
                   part: colours.find((o) => o.hex === c.hex)?.part ?? null,
                   startsAs:
                     colours.find((o) => o.hex === c.hex)?.startsAs ?? null,
+                  choices: colours.find((o) => o.hex === c.hex)?.choices ?? [],
                   stockItemId:
                     colours.find((o) => o.hex === c.hex)?.stockItemId ?? null,
                 })),
@@ -538,6 +540,12 @@ export function ProductForm({
               name="isCustom"
               defaultChecked={product?.isCustom ?? false}
               hint="Checkout asks for a deposit"
+            />
+            <CheckboxField
+              label="Can be made like someone, from a photo"
+              name="likeness"
+              defaultChecked={product?.likeness ?? false}
+              hint="Its page offers a custom request with their photo, in the style and colours picked; you sculpt the face and send a quotation"
             />
             {categories.length === 0 && (
               <p className="text-sm text-text-muted">

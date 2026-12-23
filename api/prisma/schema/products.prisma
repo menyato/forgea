@@ -93,6 +93,9 @@ model Product {
   /// part colours are kept within it, the colours that never change counted. Null = no limit.
   /// 2-16 (CHECK).
   maxColours        Int?
+  /// Customers may have it made like someone they know: its page asks for a photo and starts a
+  /// custom request in the style and colours they picked. The studio sculpts the face.
+  likeness          Boolean      @default(false)
   /// One of a family of products made alike ("Figure"), each a style of it: their pages offer
   /// each other, the colours chosen kept. `familyGroup` is the piece of the family ("Woman",
   /// "Boy"; none: the family is one piece), shown once in the shop; `familyLabel` names this one. Family and label together, a group only with them (CHECK).
@@ -234,6 +237,9 @@ model ProductColour {
   /// picked it; null = automatic (`startingChoice`: same filament, same name, closest colour).
   /// 1–40 characters (CHECK).
   startsAs    String?
+  /// The only choices customers get for this part, by label (a skin: skin tones, never the
+  /// clothes' green); empty = every one of the part colours. Only on a part (CHECK).
+  choices     String[]   @default([])
   /// The file's colour, #RRGGBB (CHECK), for the swatch.
   hex         String
   /// Above 0 (CHECK).

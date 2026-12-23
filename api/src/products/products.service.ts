@@ -194,6 +194,7 @@ export class ProductsService {
       slots: await this.slots.offer(p),
       light: lightView(p.light, p.lightFilaments),
       colouring: this.configurator.colouring(p),
+      likeness: p.likeness,
       styles: styles.map((s) => ({ slug: s.slug, label: s.familyLabel! })),
     };
   }
@@ -1011,6 +1012,21 @@ export class ProductsService {
       throw new BadRequestException(
         `${finish.label}: ${finish.finishColour} isn't one of the colours customers pick from`,
       );
+    for (const c of parts) {
+      const unknown = c.choices?.find((l) => !offered.has(l.toLowerCase()));
+      if (unknown)
+        throw new BadRequestException(
+          `${c.part} comes in ${unknown}, which isn't one of the colours customers pick from`,
+        );
+      if (
+        c.startsAs &&
+        c.choices?.length &&
+        !c.choices.some((l) => l.toLowerCase() === c.startsAs!.toLowerCase())
+      )
+        throw new BadRequestException(
+          `${c.part} starts as ${c.startsAs}, which isn't one of the colours it comes in`,
+        );
+    }
     this.checkStart(dto, group.values);
     // A part printed from a filament on the shelf goes by that filament's name: customers
     // then start at the first colour offered.
@@ -1104,10 +1120,12 @@ export class ProductsService {
         grams: c.grams.toString(),
         part: c.part,
         startsAs: c.startsAs,
+        choices: c.choices,
         stockItemId: c.stockItemId,
       })),
       partColourGroupId: p.partColourGroupId,
       maxColours: p.maxColours,
+      likeness: p.likeness,
       family:
         p.family && p.familyLabel
           ? { name: p.family, group: p.familyGroup, label: p.familyLabel }

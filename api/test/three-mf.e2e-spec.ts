@@ -283,6 +283,7 @@ describe('3MF products and own prices (e2e)', () => {
         ...c,
         part: null,
         startsAs: null,
+        choices: [],
         stockItemId: null,
       })),
     );

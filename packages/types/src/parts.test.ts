@@ -1,5 +1,10 @@
 import { describe, expect, it } from 'vitest';
-import { coloursUsed, fitColours, startingChoice } from './parts.js';
+import {
+  choicesFor,
+  coloursUsed,
+  fitColours,
+  startingChoice,
+} from './parts.js';
 
 const choices = [
   { label: 'Black', swatchHex: '#1c1c1c', stockItemId: 'reel-black' },
@@ -115,5 +120,55 @@ describe('fitColours', () => {
 
   it('counts the colours that never change', () => {
     expect(coloursUsed(figure, rule.fixed)).toBe(4);
+  });
+});
+
+describe('a part with colours of its own', () => {
+  const shelf = [
+    { label: 'White', swatchHex: '#f5f5f5' },
+    { label: 'Beige', swatchHex: '#e8dbb7' },
+    { label: 'Light Brown', swatchHex: '#c8a27c' },
+    { label: 'Grass Green', swatchHex: '#3fa535' },
+  ];
+  const skin = {
+    colour: 'White',
+    hex: '#f5f5f5',
+    choices: ['beige', 'Light Brown'],
+  };
+  const labels = (c: readonly { label: string }[]) => c.map((x) => x.label);
+
+  it('offers those only, and every one without a list', () => {
+    expect(labels(choicesFor(shelf, skin))).toEqual(['Beige', 'Light Brown']);
+    expect(choicesFor(shelf, { ...skin, choices: [] })).toHaveLength(4);
+  });
+
+  it('starts in one of them', () => {
+    expect(startingChoice(shelf, skin)?.label).toBe('Beige');
+  });
+
+  it('never opens up to every colour when its own are gone', () => {
+    const gone = { ...skin, colour: 'Beige', choices: ['Olive'] };
+    expect(labels(choicesFor(shelf, gone))).toEqual(['Beige']);
+  });
+
+  it('follows a full print only into a colour it comes in', () => {
+    const looks: Record<string, string> = {
+      beige: '#e8dbb7',
+      brown: '#c8a27c',
+      green: '#3fa535',
+    };
+    const rule = { fixed: [], max: 2, hexOf: (v: string) => looks[v] };
+    const figure = [
+      { id: 'skin', value: 'beige', detail: false },
+      { id: 'hijab', value: 'brown', detail: false },
+      { id: 'lips', value: 'brown', detail: true, allowed: ['beige', 'brown'] },
+    ];
+    expect(fitColours(figure, 'hijab', 'green', rule)?.[2]?.value).toBe(
+      'beige',
+    );
+    const only = figure.map((p) =>
+      p.id === 'lips' ? { ...p, allowed: ['brown'] } : p,
+    );
+    expect(fitColours(only, 'hijab', 'green', rule)).toBeNull();
   });
 });

@@ -160,6 +160,8 @@ export interface CatalogProduct {
     part?: string | null;
     /** The part colours' choice it starts in (a label); none = automatic. */
     startsAs?: string | null;
+    /** The only choices customers get for this part (labels); none = every one. */
+    choices?: string[];
     /** The filament it is printed from (absent: kept, or none). */
     reel?: CatalogReel;
   }[];
@@ -167,6 +169,8 @@ export interface CatalogProduct {
   partColourGroup?: string | null;
   /** The most colours one print takes (absent: kept, or no limit). */
   maxColours?: number | null;
+  /** Customers may have it made like someone, from a photo (absent: kept, or no). */
+  likeness?: boolean;
   /** The family it is a style of (absent: kept, or none). */
   family?: ProductFamily | null;
   /** Printed here; false: bought or put together (absent in older files: true). */

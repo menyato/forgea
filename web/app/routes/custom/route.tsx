@@ -1,6 +1,7 @@
 export { unlessAsking as shouldRevalidate } from '~/lib/revalidate';
 import type {
   CustomRequestView,
+  ProductDetail,
   RequestEstimate,
   ShelfColour,
   ShowcaseView,
@@ -21,6 +22,7 @@ import { Busy } from '~/components/brand/busy';
 import { PAGE_WIDTH } from '~/components/layout/page-width';
 import { Button, buttonClass } from '~/components/ui/button';
 import {
+  CheckboxField,
   Field,
   FormAlert,
   SelectField,
@@ -28,6 +30,7 @@ import {
 } from '~/components/ui/field';
 import { signInFor } from '~/features/auth/sign-in-links.server';
 import { WhatsAppLink } from '~/features/contact/whatsapp-link';
+import { likenessOf, likenessText } from '~/features/custom-requests/likeness';
 import { seoMeta, siteOrigin } from '~/features/seo/seo';
 import { text } from '~/features/admin/staff.server';
 import { type FieldErrors, jsonField, validateForm } from '~/lib/forms.server';
@@ -50,14 +53,24 @@ export function meta({ matches }: Route.MetaArgs) {
 
 export async function loader({ url, context }: Route.LoaderArgs) {
   const api = context.get(apiContext);
-  const [materials, colours, showcase] = await Promise.all([
+  // A piece of the shop made like someone, from a photo (its page links here).
+  const like = likenessOf(url);
+  const [materials, colours, showcase, piece] = await Promise.all([
     api.get<{ id: string; code: string; name: string }[]>(
       '/custom-requests/materials',
     ),
     api.get<ShelfColour[]>('/custom-requests/colours'),
     api.shared<ShowcaseView[]>('/showcase/published'),
+    like ? api.get<ProductDetail>(`/products/${like.slug}`) : null,
   ]);
   return {
+    likeness:
+      like && piece?.ok && piece.data.likeness
+        ? {
+            name: piece.data.name,
+            text: likenessText(piece.data.name, like.colours),
+          }
+        : null,
     materials: materials.ok ? materials.data : [],
     colours: colours.ok ? colours.data : [],
     hasShowcase: showcase.ok && showcase.data.length > 0,
@@ -112,6 +125,23 @@ export async function action({ request, url, context }: Route.ActionArgs) {
       : data<EstimateResult>({ error: r.message }, { status: r.status });
   }
 
+  // Made like someone: it can't start without the photo, and a word that they may send it.
+  if (form.get('likeness') === '1') {
+    if (!/\.(png|jpe?g|webp)$/.test(text(form, 'fileKey') ?? ''))
+      return data(
+        { errors: {}, message: 'Add a photo of the person first' },
+        { status: 400 },
+      );
+    if (form.get('mayUse') !== 'on')
+      return data(
+        {
+          errors: {},
+          message: 'Tick that you may send us this photo',
+        },
+        { status: 400 },
+      );
+  }
+
   const parsed = validateForm(CreateCustomRequestDto, {
     title: text(form, 'title'),
     description: text(form, 'description'),
@@ -136,7 +166,7 @@ export default function CustomOrder({
   loaderData,
   actionData,
 }: Route.ComponentProps) {
-  const { materials, colours, signInUrl, hasShowcase } = loaderData;
+  const { materials, colours, signInUrl, hasShowcase, likeness } = loaderData;
   const root = useRouteLoaderData<typeof rootLoader>('root');
   const user = root?.user ?? null;
   const store = root?.store ?? null;
@@ -164,9 +194,19 @@ export default function CustomOrder({
     >
       <header className="grid content-start gap-5">
         <h1 className="max-w-[14ch] font-display text-[clamp(2.5rem,5vw,4.5rem)] leading-[0.95] font-extrabold tracking-tight text-balance">
-          Tell us what to make.
+          {likeness ? 'A figure of someone you know.' : 'Tell us what to make.'}
         </h1>
-        <p className="max-w-[46ch] text-lg text-text-muted">
+        {likeness && (
+          <ol className="grid max-w-[46ch] list-decimal gap-2 pl-5 text-lg text-text-muted">
+            <li>Send a clear photo of their face, from the front.</li>
+            <li>We sculpt them by hand and send you the figure in 3D.</li>
+            <li>You approve it and the price, then we print it.</li>
+          </ol>
+        )}
+        <p
+          hidden={likeness !== null}
+          className="max-w-[46ch] text-lg text-text-muted"
+        >
           Describe it, or attach a 3D file or a photo. With an STL file you get
           a price range at once; we reply with an exact quote
           {store ? `, valid for ${store.requests.quoteValidityDays} days` : ''}.
@@ -204,6 +244,7 @@ export default function CustomOrder({
       {user ? (
         <section className="grid content-start gap-6 rounded-lg bg-surface p-5 sm:p-8">
           <RequestFile
+            photo={likeness !== null}
             fileKey={fileKey}
             onFileKey={chooseFile}
             theirs={theirs}
@@ -216,6 +257,7 @@ export default function CustomOrder({
           <Form method="post" className="grid gap-5" noValidate>
             <input type="hidden" name="intent" value="send" />
             <input type="hidden" name="fileKey" value={fileKey ?? ''} />
+            {likeness && <input type="hidden" name="likeness" value="1" />}
             {theirs.length > 0 && (
               <input
                 type="hidden"
@@ -229,15 +271,23 @@ export default function CustomOrder({
               name="title"
               required
               placeholder="e.g. Wall bracket for a router"
+              defaultValue={
+                likeness ? `${likeness.name}, made from a photo` : undefined
+              }
               error={errors['title']}
             />
             <TextAreaField
               label="Describe it"
               name="description"
               required
-              rows={5}
+              rows={likeness ? 7 : 5}
+              defaultValue={likeness?.text}
               error={errors['description']}
-              hint="Size, what it's for, where it goes, anything it must fit."
+              hint={
+                likeness
+                  ? 'More photos (from the side, how they dress)? Send them on WhatsApp once the request is in.'
+                  : "Size, what it's for, where it goes, anything it must fit."
+              }
             />
             <div className="grid gap-5 sm:grid-cols-3">
               <Field
@@ -280,6 +330,13 @@ export default function CustomOrder({
               chosen={colour}
               onChoose={setColour}
             />
+            {likeness && (
+              <CheckboxField
+                label="It is my photo, or they said I may send it"
+                name="mayUse"
+                hint="Only our team sees it, and only to make this figure"
+              />
+            )}
             <Button
               type="submit"
               disabled={sending}

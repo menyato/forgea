@@ -120,6 +120,7 @@ function product(): ConfigurableProduct {
     designer: null,
     active: true,
     studioOnly: false,
+    likeness: false,
     createdAt: now,
     updatedAt: now,
     optionGroups: [
@@ -400,6 +401,7 @@ describe('ProductConfigurator', () => {
       grams: D(grams),
       part,
       startsAs: null,
+      choices: [],
       stockItemId: null,
       stockItem: null,
       sortOrder: 0,

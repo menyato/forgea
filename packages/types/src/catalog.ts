@@ -136,6 +136,8 @@ export interface ProductDetail extends ProductListItem {
   light: ProductLightView | null;
   /** Its parts' colours, when customers choose them: the file's, and how many one print takes. */
   colouring: ProductColouring | null;
+  /** It can be made like someone the customer knows, from a photo (a custom request). */
+  likeness: boolean;
   /** The styles of its piece, this one among them; empty when it has none. */
   styles: ProductStyle[];
 }
@@ -216,6 +218,8 @@ export interface AdminProduct {
   partColourGroupId: string | null;
   /** The most colours one print takes, the unchanging ones counted; null = no limit. */
   maxColours: number | null;
+  /** Customers may have it made like someone, from a photo. */
+  likeness: boolean;
   /** The family it is a style of; null = none. */
   family: ProductFamily | null;
   /** Its grams and time are its sliced 3MF's own: purge, prime tower and supports included. */
@@ -241,6 +245,8 @@ export interface ProductColourView {
   part: string | null;
   /** The choice the part starts in on the product page (a label); null = automatic. */
   startsAs: string | null;
+  /** The only choices customers get for this part (labels); empty = every one of the part colours. */
+  choices: string[];
   /**
    * The filament on the shelf it is printed from (a stock line: its material, name and price);
    * null = the product's material in the colour named.

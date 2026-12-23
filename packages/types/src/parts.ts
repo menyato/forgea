@@ -16,6 +16,27 @@ export interface PartRow {
   hex: string;
   /** The filament it is printed from. */
   stockItemId?: string | null;
+  /** The only choices this part comes in (their labels: skin tones for a skin); none = every one. */
+  choices?: readonly string[] | null;
+}
+
+const same = (a: string, b: string) =>
+  a.trim().toLowerCase() === b.trim().toLowerCase();
+
+/**
+ * The colours one part is offered in: those the owner ticked for it, else every one. When none
+ * of the ticked ones is left (switched off or renamed), only the one it starts in: a skin never
+ * falls back to the clothes' colours.
+ */
+export function choicesFor<T extends PartChoice>(
+  choices: readonly T[],
+  row: PartRow,
+): readonly T[] {
+  if (!row.choices?.length) return choices;
+  const own = choices.filter((c) => row.choices!.some((l) => same(l, c.label)));
+  if (own.length > 0) return own;
+  const start = startingChoice(choices, { ...row, choices: null });
+  return start ? [start] : [];
 }
 
 /** A colour a product is first shown and printed in: a recoloured part's starting choice, or a fixed colour. */
@@ -51,6 +72,8 @@ export interface ColouredPart {
   value: string;
   /** A small part (eyes, lips): it gives its colour up when the print is full. */
   detail: boolean;
+  /** The colours it comes in; none = any. */
+  allowed?: readonly string[];
 }
 
 /** How many different colours a print takes: its parts' and those that never change. */
@@ -61,8 +84,8 @@ export const coloursUsed = (
 
 /**
  * A part put in a colour, within the `max` colours one print takes. When the print is full, the
- * small parts let go of colours only they use and take the closest one left (the lips follow the
- * skin). Null when even that is not enough: another part has to change first.
+ * small parts let go of colours only they use and take the closest one left that they come in
+ * (the lips follow the skin). Null when even that is not enough: another part has to change first.
  */
 export function fitColours(
   parts: readonly ColouredPart[],
@@ -85,10 +108,33 @@ export function fitColours(
       ...fixed,
       ...next.filter((p) => !p.detail || p.id === id).map((p) => p.value),
     ]);
-    const spare = next.find((p) => !kept.has(p.value))?.value;
-    if (spare === undefined) return null;
-    const to = closest(hexOf(spare), [...kept], hexOf);
-    next = next.map((p) => (p.value === spare ? { ...p, value: to } : p));
+    const before = next;
+    const moved = [...new Set(before.map((p) => p.value))]
+      .filter((v) => !kept.has(v))
+      .map((spare) => without(before, spare, [...kept], hexOf))
+      .find((m) => m !== null);
+    if (!moved) return null;
+    next = moved;
+  }
+  return next;
+}
+
+/** The parts with none left in `spare`: each takes the closest of `kept` it comes in; null if one can't. */
+function without(
+  parts: readonly ColouredPart[],
+  spare: string,
+  kept: readonly string[],
+  hexOf: (value: string) => string | null | undefined,
+): ColouredPart[] | null {
+  const next: ColouredPart[] = [];
+  for (const p of parts) {
+    if (p.value !== spare) {
+      next.push(p);
+      continue;
+    }
+    const open = p.allowed ? kept.filter((v) => p.allowed!.includes(v)) : kept;
+    if (open.length === 0) return null;
+    next.push({ ...p, value: closest(hexOf(spare), open, hexOf) });
   }
   return next;
 }
@@ -123,14 +169,13 @@ const rgb = (hex: string): [number, number, number] | null => {
  * The colour a part starts in on the product page (and prices "from"): the one the owner picked;
  * else the choice printed from the same filament; else the one named like it; else the choice
  * closest to the file's colour; else the first. Never a colour unrelated to the file just
- * because it comes first in the list.
+ * because it comes first in the list, and never one the part doesn't come in.
  */
 export function startingChoice<T extends PartChoice>(
-  choices: readonly T[],
+  every: readonly T[],
   row: PartRow,
 ): T | undefined {
-  const same = (a: string, b: string) =>
-    a.trim().toLowerCase() === b.trim().toLowerCase();
+  const choices = row.choices?.length ? choicesFor(every, row) : every;
   const picked = row.startsAs
     ? choices.find((c) => same(c.label, row.startsAs!))
     : undefined;

@@ -17,15 +17,20 @@ preview that the customer sees with the quote. Not built: 3MF uploads (STL and G
                                                      ↕ WhatsApp chat about the request at any point
 ```
 
-Three ways in, one page ("Custom order"):
+Four ways in, one page ("Custom order"):
 
 | Way in | Who it suits | Estimate |
 |---|---|---|
 | **Upload a 3D file** (STL, 3MF) | People who have a model | Instant range, computed from the model's volume; studio confirms |
 | **Describe the idea** (text, photos, sketch, size, budget) | Most people | None at first; studio replies with a quote, usually with a preview image or 3D model |
 | **Customize a template** (e.g. the name keychain: text, colour) | Simple personal items | Exact price at once, with a live 3D preview |
+| **Made like someone** (a photo, from a figure's page) | A figure of a person | None; style and colours come filled in, studio sculpts the face and quotes with a 3D preview |
 
-All three end the same way: a **quote** the customer accepts with one tap, which creates a normal
+Why the photo isn't turned into a figure on the spot: the server has 2 cores and no graphics card, and
+automatic faces were tried and did not look like the person. Consent ("I may send this photo") is asked
+for; only the studio sees the photo.
+
+Every way ends the same: a **quote** the customer accepts with one tap, which creates a normal
 order in *Awaiting deposit*. The existing checkout rules apply: 50% deposit by money transfer to the
 studio's number, the rest on delivery or by transfer. Staff mark the deposit as paid in the
 dashboard, which moves the order to *In production*; every change lands in the status history.

@@ -5,10 +5,14 @@ import { Busy } from '~/components/brand/busy';
 import { useEffect, useRef, useState } from 'react';
 import { useFetcher } from 'react-router';
 import { ModelViewer } from '~/features/model-viewer/model-viewer';
+import { cleanPhoto } from '~/lib/clean-photo.client';
 import type { EstimateResult, FileResult } from './route';
 
 const MB = 1024 * 1024;
-const ACCEPT = '.stl,.glb,.3mf,.png,.jpg,.jpeg,.webp';
+const PHOTOS = '.png,.jpg,.jpeg,.webp';
+/** Sharp enough to sculpt a face from, and under 1 MB: quick to send from a phone. */
+const PHOTO_SIDE = 2048;
+const ACCEPT = `.stl,.glb,.3mf,${PHOTOS}`;
 /** Files the API prices at once: STL and 3MF. */
 const PRICED = /\.(stl|3mf)$/;
 
@@ -19,6 +23,7 @@ const PRICED = /\.(stl|3mf)$/;
  * request is sent.
  */
 export function RequestFile({
+  photo,
   fileKey,
   onFileKey,
   theirs,
@@ -28,6 +33,8 @@ export function RequestFile({
   maxMb,
   autoQuote,
 }: {
+  /** Only a photo will do, and one is needed (a piece made like someone). */
+  photo: boolean;
   fileKey: string | null;
   onFileKey: (key: string | null) => void;
   /** The colours of their 3MF they send themselves: left out of the price. */
@@ -43,6 +50,44 @@ export function RequestFile({
   const estimate = useFetcher<EstimateResult>();
   const input = useRef<HTMLInputElement>(null);
   const [tooBig, setTooBig] = useState(false);
+  const [preparing, setPreparing] = useState(false);
+
+  /**
+   * Sent as soon as it is chosen; nothing over the limit leaves the device. A photo is made
+   * smaller first, and what the phone wrote in it (where it was taken) stays behind.
+   */
+  const send = async (chosen: File) => {
+    let file = chosen;
+    // Any other PNG or WebP may be a logo: sent as it is.
+    if (
+      chosen.type === 'image/jpeg' ||
+      (photo && chosen.type.startsWith('image/'))
+    ) {
+      setPreparing(true);
+      try {
+        const clean = await cleanPhoto(chosen, {
+          maxSide: PHOTO_SIDE,
+          type: 'image/jpeg',
+        });
+        file = new File([clean], 'photo.jpg', { type: clean.type });
+      } catch {
+        // Not readable here: the server says what is wrong with it.
+      }
+      setPreparing(false);
+      // Another file was chosen meanwhile: that one is sent.
+      if (input.current?.files?.[0] !== chosen) return;
+    }
+    const over = maxMb !== null && file.size > maxMb * MB;
+    setTooBig(over);
+    if (over) return;
+    const body = new FormData();
+    body.set('intent', 'upload');
+    body.set('file', file, file.name);
+    void upload.submit(body, {
+      method: 'post',
+      encType: 'multipart/form-data',
+    });
+  };
 
   const uploaded = upload.data?.uploaded;
   useEffect(() => {
@@ -71,35 +116,30 @@ export function RequestFile({
 
   return (
     <div className="grid gap-4">
-      <upload.Form
-        method="post"
-        encType="multipart/form-data"
-        className="grid gap-2"
-      >
-        <input type="hidden" name="intent" value="upload" />
+      <div className="grid gap-2">
         <label className="grid gap-1 text-sm">
-          <span className="font-medium">3D file or photo (optional)</span>
+          <span className="font-medium">
+            {photo ? 'Their photo' : '3D file or photo (optional)'}
+          </span>
           <input
             ref={input}
             type="file"
             name="file"
-            accept={ACCEPT}
+            accept={photo ? PHOTOS : ACCEPT}
             className="text-sm file:mr-3 file:rounded-md file:border file:border-border file:bg-background file:px-3 file:py-1.5"
             onChange={(e) => {
               const file = e.currentTarget.files?.[0];
-              const over = !!file && maxMb !== null && file.size > maxMb * MB;
-              setTooBig(over);
-              // Sent as soon as it is chosen; nothing over the limit leaves the device.
-              if (file && !over) void upload.submit(e.currentTarget.form);
+              if (file) void send(file);
             }}
           />
           <span className="text-text-muted">
-            STL, GLB, 3MF (a sliced Bambu Studio file is priced from its own
-            grams and time), PNG, JPEG or WebP
+            {photo
+              ? 'PNG, JPEG or WebP'
+              : 'STL, GLB, 3MF (a sliced Bambu Studio file is priced from its own grams and time), PNG, JPEG or WebP'}
             {maxMb !== null ? `, up to ${maxMb} MB` : ''}.
           </span>
         </label>
-        {upload.state !== 'idle' && (
+        {(preparing || upload.state !== 'idle') && (
           <Busy label="Uploading…" className="text-sm text-text-muted" />
         )}
         {tooBig && (
@@ -110,7 +150,7 @@ export function RequestFile({
         {upload.data?.error && (
           <p className="text-sm text-danger">{upload.data.error}</p>
         )}
-      </upload.Form>
+      </div>
 
       {fileKey &&
         (isModel ? (

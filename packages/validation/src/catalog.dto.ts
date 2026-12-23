@@ -31,6 +31,7 @@ import {
   MATERIAL_CODE_PATTERN,
   MONEY_PATTERN,
   OPTION_TEXT_MAX_LENGTH,
+  PART_CHOICES_MAX,
   POSITIVE_DECIMAL,
   POSITIVE_MONEY_PATTERN,
   PRICE_PER_GRAM_PATTERN,
@@ -329,6 +330,16 @@ export class ProductColourDto {
     message: `At most ${PRODUCT_PART_NAME_MAX_LENGTH} characters`,
   })
   startsAs?: string;
+
+  /** The only choices customers get for this part (labels of the part colours); none = every one. */
+  @IsOptional()
+  @IsArray()
+  @ArrayMaxSize(PART_CHOICES_MAX)
+  @ArrayUnique()
+  @IsString({ each: true })
+  @MinLength(1, { each: true })
+  @MaxLength(PRODUCT_PART_NAME_MAX_LENGTH, { each: true })
+  choices?: string[];
 }
 
 /** A sliced print file of a product: the upload and what the owner calls it. */
@@ -584,6 +595,11 @@ export class SaveProductDto {
   @Min(2)
   @Max(PRODUCT_COLOURS_MAX)
   maxColours?: number;
+
+  /** Customers may have it made like someone, from a photo (a custom request). */
+  @IsOptional()
+  @IsBoolean()
+  likeness?: boolean;
 
   /** The family it is a style of; none: it stands alone. */
   @IsOptional()
