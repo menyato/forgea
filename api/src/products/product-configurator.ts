@@ -12,6 +12,7 @@ import { LIGHT_FILAMENTS } from '../light-panels/product-light.js';
 import {
   type ChosenOption,
   type OptionSelection,
+  type PartShownFor,
   PRODUCT_SIZE_GROUP_ID,
   type ProductOption,
   PRICE_LINES,
@@ -240,10 +241,26 @@ export class ProductConfigurator {
           })),
           defaultValueId: start.id,
           recolours: c.hex.toLowerCase(),
+          ...this.shownFor(product, c),
           ...(Number(c.grams) < all * DETAIL_SHARE ? { detail: true } : {}),
         },
       ];
     });
+  }
+
+  /** The choices that show a part, by id; one whose option the product doesn't offer is always there. */
+  private shownFor(
+    product: ConfigurableProduct,
+    c: ConfigurableProduct['colours'][number],
+  ): Pick<ProductOption, 'shownFor'> {
+    const group = this.groups(product).find(
+      (pg) => pg.group.name === c.shownOption,
+    );
+    if (!group) return {};
+    const valueIds = this.values(product, group.groupId)
+      .filter((v) => c.shownValues.includes(v.value.label))
+      .map((v) => v.valueId);
+    return { shownFor: { groupId: group.groupId, valueIds } };
   }
 
   /**
@@ -381,7 +398,7 @@ export class ProductConfigurator {
       if (option.kind === 'SIZE') {
         this.applySize(product, option, selection, result);
       } else if (option.recolours) {
-        if (allIn) continue;
+        if (allIn || !isShown(option, result.selections)) continue;
         this.applyPart(product, option, selection, result);
       } else if (option.kind === OptionKind.TEXT) {
         this.applyText(product, option, selection, result);
@@ -614,6 +631,26 @@ export class ProductConfigurator {
     );
   }
 }
+
+/** Whether the choices made so far show this part (the options come before the parts). */
+const isShown = (
+  { shownFor }: ProductOption,
+  selections: readonly OptionSelection[],
+): boolean =>
+  !shownFor ||
+  selections.some(
+    (s) =>
+      s.groupId === shownFor.groupId &&
+      s.valueId !== undefined &&
+      shownFor.valueIds.includes(s.valueId),
+  );
+
+/** A colour row's choices that show it, as the dashboard and the catalogue file carry them. */
+export const shownForOf = (c: {
+  shownOption: string | null;
+  shownValues: string[];
+}): PartShownFor | null =>
+  c.shownOption ? { option: c.shownOption, values: c.shownValues } : null;
 
 /** A part's option id: stable for the product and the part's file colour (UUID-shaped). */
 export function partGroupId(productId: string, hex: string): string {

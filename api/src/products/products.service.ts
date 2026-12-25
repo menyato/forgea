@@ -66,6 +66,7 @@ import {
   profitOf,
   sizeLabel,
   withExtra,
+  shownForOf,
 } from './product-configurator.js';
 import { ModelFileInfoService } from './model-file-info.js';
 import { ProductsRepository, type VariantSize } from './products.repository.js';
@@ -1121,6 +1122,7 @@ export class ProductsService {
         part: c.part,
         startsAs: c.startsAs,
         choices: c.choices,
+        shownFor: shownForOf(c),
         stockItemId: c.stockItemId,
       })),
       partColourGroupId: p.partColourGroupId,

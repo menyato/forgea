@@ -104,6 +104,11 @@ export interface ProductOption {
    * part (#rrggbb), which the 3D view swaps for the chosen swatch.
    */
   recolours?: string;
+  /**
+   * A part only some choices show (a hat's colour): the option and its choices that show it.
+   * With any other choice the part isn't there, and neither is this one.
+   */
+  shownFor?: { groupId: string; valueIds: string[] };
 }
 
 /** A customer's choice for one option, as sent with "add to cart" and the price check. */
@@ -234,6 +239,12 @@ export interface AdminProduct {
   light: ProductLightView | null;
 }
 
+/** The option (a group's name) and the values (labels) that show a part. */
+export interface PartShownFor {
+  option: string;
+  values: string[];
+}
+
 /** What one filament colour takes for one piece of a multi-colour product. */
 export interface ProductColourView {
   /** The colour as the shop names it: its stock line. */
@@ -247,6 +258,8 @@ export interface ProductColourView {
   startsAs: string | null;
   /** The only choices customers get for this part (labels); empty = every one of the part colours. */
   choices: string[];
+  /** Only these values of this option show the part (by name); null = always there. */
+  shownFor: PartShownFor | null;
   /**
    * The filament on the shelf it is printed from (a stock line: its material, name and price);
    * null = the product's material in the colour named.

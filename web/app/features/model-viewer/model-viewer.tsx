@@ -107,6 +107,7 @@ export function ModelViewer({
   label,
   color,
   recolour,
+  picked,
   onMeasured,
   extras,
   movable,
@@ -131,6 +132,8 @@ export function ModelViewer({
   color?: string | undefined;
   /** A multi-colour (3MF) model's parts in other colours: file colour → chosen colour. */
   recolour?: Readonly<Record<string, string>> | undefined;
+  /** Of a model in swappable pieces, the ones to show: choice -> value, by name. */
+  picked?: Readonly<Record<string, string>> | undefined;
   onMeasured?: ((m: ModelMeasurement) => void) | undefined;
   /** Text and logos to show on it, placed in the model file's frame. */
   extras?: readonly ModelExtra[] | undefined;
@@ -176,6 +179,7 @@ export function ModelViewer({
               {...modelSource(modelKey, onMeasured ? undefined : 'view')}
               color={color}
               recolour={recolour}
+              picked={picked}
               // Turning on its own would move what someone is about to click.
               spin={!prefersReducedMotion() && !onPick && !still}
               eyeLevel={eyeLevel}

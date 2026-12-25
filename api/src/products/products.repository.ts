@@ -623,6 +623,8 @@ const colourRow = (
   // Only a part starts somewhere.
   startsAs: (c.part && c.startsAs) || null,
   choices: (c.part && c.choices) || [],
+  shownOption: (c.part && c.shownFor?.option) || null,
+  shownValues: (c.part && c.shownFor?.values) || [],
   stockItemId: c.stockItemId ?? null,
   sortOrder,
 });

@@ -180,6 +180,7 @@ export function ModelField({
                 part: null,
                 startsAs: null,
                 choices: [],
+                shownFor: null,
                 stockItemId: null,
               })),
               type,

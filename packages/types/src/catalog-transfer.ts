@@ -1,5 +1,5 @@
 import type { PriceLine } from './custom-requests.js';
-import type { ProductFamily, ProductPart } from './catalog.js';
+import type { PartShownFor, ProductFamily, ProductPart } from './catalog.js';
 import type {
   OptionKind,
   ProfitKind,
@@ -162,6 +162,8 @@ export interface CatalogProduct {
     startsAs?: string | null;
     /** The only choices customers get for this part (labels); none = every one. */
     choices?: string[];
+    /** Only these values of this option show the part; none = always there. */
+    shownFor?: PartShownFor | null;
     /** The filament it is printed from (absent: kept, or none). */
     reel?: CatalogReel;
   }[];

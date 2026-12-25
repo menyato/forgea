@@ -6,6 +6,7 @@ import {
   sameHex,
   withColours,
 } from './print-ready.js';
+import { piecesOf, withPicked } from './model-pieces.js';
 import { withReels } from './filament-settings.js';
 import { threeMfEntries } from './three-mf.js';
 
@@ -29,11 +30,13 @@ const EXTRUDER =
  * parts that came out alike print from one filament (two reels of one colour would be a swap
  * for nothing, and more reels than the printer holds). A reel of another kind (silk) brings its
  * own temperatures and speeds (`withReels`); plates and the other settings stay as they are;
- * the old slicing is left out: open it, slice, print. Null when it isn't a slicer project.
+ * the old slicing is left out: open it, slice, print. Of a model in swappable pieces only the
+ * `picked` ones stay (choice name -> value). Null when it isn't a slicer project.
  */
 export function recoloured(
   project: Uint8Array,
   recolours: readonly Recolour[],
+  picked: Readonly<Record<string, string>> = {},
 ): Uint8Array | null {
   const entries = threeMfEntries(project);
   const read = (path: string) => entries.get(path)?.read().toString('utf8');
@@ -46,7 +49,7 @@ export function recoloured(
   const colours = filaments.colours.map(
     (c) => recolours.find((r) => sameHex(r.from, c))?.to ?? c,
   );
-  const files: { name: string; text: string }[] = [];
+  const all: { name: string; text: string }[] = [];
   // Painted triangles name their filaments in the meshes. Painted by hand, in pieces of
   // triangles, the project keeps all its filaments apart.
   let brushed = false;
@@ -54,8 +57,9 @@ export function recoloured(
     if (isSlicingResult(path) || !isTextPart(path)) continue;
     const text = read(path)!;
     if (path.endsWith('.model')) brushed ||= BRUSHED.test(text);
-    files.push({ name: path, text });
+    all.push({ name: path, text });
   }
+  const files = withPicked(all, piecesOf(entries), picked);
   const slots = alike(colours, filaments);
   const same = brushed || slots.every((s, i) => s === i + 1);
   return zipTextFiles(

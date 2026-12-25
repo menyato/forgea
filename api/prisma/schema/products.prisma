@@ -240,6 +240,10 @@ model ProductColour {
   /// The only choices customers get for this part, by label (a skin: skin tones, never the
   /// clothes' green); empty = every one of the part colours. Only on a part (CHECK).
   choices     String[]   @default([])
+  /// A part only some choices show (a hat's colour): the option group's name and its values that
+  /// show it; null and empty = always. Only on a part, both or neither (CHECK).
+  shownOption String?
+  shownValues String[]   @default([])
   /// The file's colour, #RRGGBB (CHECK), for the swatch.
   hex         String
   /// Above 0 (CHECK).

@@ -20,7 +20,7 @@ describe('a piece made like someone', () => {
     expect(likenessOf(at('/custom'))).toBeNull();
     expect(likenessOf(at('/custom?like=../admin'))).toBeNull();
     const many = Array.from({ length: 40 }, (_, i) => `in=P${i}: x`).join('&');
-    expect(likenessOf(at(`/custom?like=a&${many}`))?.colours).toHaveLength(16);
+    expect(likenessOf(at(`/custom?like=a&${many}`))?.colours).toHaveLength(32);
     expect(
       likenessOf(at(`/custom?like=a&in=${'x'.repeat(500)}`))?.colours,
     ).toEqual([]);

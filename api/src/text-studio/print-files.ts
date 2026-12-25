@@ -7,6 +7,7 @@ import {
   orderedColours,
 } from '../products/ordered-colours.js';
 import { ModelOptimizer } from '../uploads/model-optimizer.js';
+import { inPieces } from '../uploads/three-mf.js';
 import { UploadsService } from '../uploads/uploads.service.js';
 import { DesignSlots, type OrderedSlot } from './design-slots.js';
 import { printProject } from './print-project.js';
@@ -15,6 +16,14 @@ import { TextStudio, type Measurement } from './text-studio.service.js';
 /** An order line's choices, as it stores them. */
 const optionsOf = (item: { options: unknown }) =>
   (item.options as Partial<ChosenOption>[] | null) ?? [];
+
+/** The same by name, for the pieces of its model they pick (`withPicked`). */
+const pickedOf = (item: { options: unknown }) =>
+  Object.fromEntries(
+    optionsOf(item).flatMap((o) =>
+      o.group && o.value ? [[o.group, o.value]] : [],
+    ),
+  );
 
 /**
  * A personalised order line's print file in one colour: made again from the design as it was
@@ -111,6 +120,7 @@ export class PrintFiles {
           prints.length ? () => this.uploads.read(key) : null,
           extras,
           recolours,
+          pickedOf(item),
         );
         if (ready) return { name: `${number}-${slug}.3mf`, bytes: ready };
       }
@@ -215,9 +225,18 @@ export class PrintFiles {
         optionsOf(item),
       );
       // A limit on its colours says the file has a filament for each part, more than the
-      // printer holds: its alike ones are always brought together.
-      if (!asMade || item.product.maxColours !== null) {
-        const bytes = await this.optimizer.recoloured(load, recolours);
+      // printer holds: its alike ones are always brought together. Of a model in swappable
+      // pieces only the picked ones stay, also in the colours it starts in.
+      if (
+        !asMade ||
+        item.product.maxColours !== null ||
+        inPieces(await load())
+      ) {
+        const bytes = await this.optimizer.recoloured(
+          load,
+          recolours,
+          pickedOf(item),
+        );
         if (bytes) return { name: `${name}-in-its-colours.3mf`, bytes };
       }
     }

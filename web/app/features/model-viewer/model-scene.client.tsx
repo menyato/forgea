@@ -43,6 +43,7 @@ import {
   showLooks,
   studioLook,
   uprightStl,
+  wearPieces,
 } from './model-assets.client';
 import type { MovableSlot } from '@forgea/text3d';
 import { draggedTo } from '@forgea/text3d/design';
@@ -75,6 +76,8 @@ export interface SceneProps {
    * the colours the customer chose instead.
    */
   recolour?: Readonly<Record<string, string>> | undefined;
+  /** Of a model in swappable pieces, the ones to show: choice -> value, by name. */
+  picked?: Readonly<Record<string, string>> | undefined;
   /** Slow turntable; off when the visitor prefers reduced motion. */
   spin: boolean;
   /** Looked at straight on, as a face is, instead of from above. */
@@ -209,6 +212,7 @@ function Glb({
   paintable,
   color,
   recolour,
+  picked,
   spin,
   eyeLevel,
   onMeasured,
@@ -242,6 +246,10 @@ function Glb({
   // A 3MF's parts in the customer's colours and the named parts' looks: the same meshes,
   // their own materials changed (glTF is in metres).
   const { invalidate } = useThree();
+  useEffect(() => {
+    wearPieces(model, picked);
+    invalidate();
+  }, [model, picked, invalidate]);
   useEffect(() => {
     if (!own) return;
     showLooks(model, { recolour, parts, lit, unit: 0.001 });

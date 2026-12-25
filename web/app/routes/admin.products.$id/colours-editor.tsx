@@ -266,6 +266,11 @@ export function ColoursEditor({
               className="col-span-3 col-start-2 min-w-0 rounded-md border border-border bg-surface px-2 py-1 text-sm"
             />
           )}
+          {c.part !== null && c.shownFor && (
+            <p className="col-span-3 col-start-2 text-xs text-text-muted">
+              Only with {c.shownFor.option}: {c.shownFor.values.join(', ')}
+            </p>
+          )}
           {c.part !== null && choices.length > 0 && (
             <span className="col-start-2 text-xs text-text-muted" aria-hidden>
               Starts as (shown first in the shop)

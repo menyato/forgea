@@ -299,6 +299,24 @@ export class ProductFamilyDto {
   label!: string;
 }
 
+/** The option (a group's name) and the values (labels) that show a part. */
+class PartShownForDto {
+  @Trim()
+  @IsString()
+  @MinLength(1)
+  @MaxLength(PRODUCT_PART_NAME_MAX_LENGTH)
+  option!: string;
+
+  @IsArray()
+  @ArrayMinSize(1)
+  @ArrayMaxSize(PART_CHOICES_MAX)
+  @ArrayUnique()
+  @IsString({ each: true })
+  @MinLength(1, { each: true })
+  @MaxLength(PRODUCT_PART_NAME_MAX_LENGTH, { each: true })
+  values!: string[];
+}
+
 /** A multi-colour product: what one colour takes for one piece at the product's own size. */
 export class ProductColourDto {
   /** The colour as the shop names it: the stock line its grams come from. */
@@ -340,6 +358,12 @@ export class ProductColourDto {
   @MinLength(1, { each: true })
   @MaxLength(PRODUCT_PART_NAME_MAX_LENGTH, { each: true })
   choices?: string[];
+
+  /** Only these values of this option show the part (a hat); none = always there. */
+  @IsOptional()
+  @ValidateNested()
+  @Type(() => PartShownForDto)
+  shownFor?: PartShownForDto;
 }
 
 /** A sliced print file of a product: the upload and what the owner calls it. */

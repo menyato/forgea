@@ -90,6 +90,7 @@ export class ModelOptimizer {
     loadModel: Load | null,
     extras: { label: string; hex: string | null; stl: Uint8Array }[],
     recolours: readonly Recolour[] = [],
+    picked: Readonly<Record<string, string>> = {},
   ): Promise<Uint8Array | null> {
     const model = loadModel ? await loadModel() : null;
     const result = await this.run(load, (data) => ({
@@ -98,19 +99,22 @@ export class ModelOptimizer {
       model,
       extras,
       recolours,
+      picked,
     }));
     return result.project ?? null;
   }
 
-  /** A slicer project in an order's colours (recolour.ts); null when it isn't one. */
+  /** A slicer project in an order's colours and pieces (recolour.ts); null when it isn't one. */
   async recoloured(
     load: Load,
     recolours: readonly Recolour[],
+    picked: Readonly<Record<string, string>>,
   ): Promise<Uint8Array | null> {
     const result = await this.run(load, (data) => ({
       task: 'recolour',
       data,
       recolours,
+      picked,
     }));
     return result.project ?? null;
   }

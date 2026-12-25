@@ -214,4 +214,10 @@ export type {
   PrintParty,
   PrintReceipt,
 } from './documents.js';
+export {
+  isWorn,
+  type ModelPieces,
+  type Wear,
+  wornChoices,
+} from './model-pieces.js';
 export { WaitingLine } from './waiting-line.js';

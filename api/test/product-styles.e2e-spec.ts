@@ -397,6 +397,126 @@ describe('Product styles, colours and finishes (e2e)', () => {
     expect(taken.map((m) => m.stockItem.colour)).toEqual(['Black']);
   });
 
+  it("makes a figure to one's own taste: shows, prices and prints only the pieces picked", async () => {
+    const shape = await prisma.optionGroup.create({
+      data: {
+        name: `Hat ${studio.tag}`,
+        values: { create: [{ label: 'None' }, { label: 'Beanie' }] },
+      },
+      include: { values: true },
+    });
+    const model = (
+      await http()
+        .post('/uploads/product-model')
+        .set(CSRF)
+        .set('Cookie', admin.cookie)
+        .attach(
+          'file',
+          bambuThreeMf({
+            sliced: false,
+            pieces: {
+              version: 1,
+              start: { [shape.name]: 'None' },
+              choices: { [shape.name]: ['None', 'Beanie'] },
+              pieces: { '2': { [shape.name]: ['Beanie'] } },
+            },
+          }),
+          'pieces.3mf',
+        )
+        .expect(201)
+    ).body.key as string;
+    const shownFor = { option: shape.name, values: ['Beanie'] };
+    const saved = (
+      await as(admin.cookie)
+        .post(
+          '/products',
+          style('Pieces', model, {
+            family: undefined,
+            maxColours: undefined,
+            options: [
+              {
+                groupId: shape.id,
+                required: true,
+                valueIds: shape.values.map((v) => v.id),
+                defaultValueId: shape.values.find((v) => v.label === 'None')!
+                  .id,
+              },
+            ],
+            colours: [
+              { colour: 'Red', hex: '#aa2222', grams: '12.4', part: 'Hair' },
+              {
+                colour: 'Copper silk',
+                hex: '#b87333',
+                grams: '0.1',
+                part: 'Hat',
+                shownFor,
+              },
+            ],
+          }),
+        )
+        .expect(201)
+    ).body as AdminProduct;
+    expect(saved.colours.map((c) => c.shownFor)).toEqual([null, shownFor]);
+    const file = (
+      await as(admin.cookie).get('/catalog-transfer/export').expect(200)
+    ).body as CatalogFile;
+    expect(
+      file.products
+        .find((x) => x.slug === saved.slug)!
+        .colours!.map((c) => c.shownFor ?? null),
+    ).toEqual([null, shownFor]);
+    const p = await page(saved.slug);
+    const beanie = shape.values.find((v) => v.label === 'Beanie')!.id;
+    expect(p.options.find((o) => o.name === 'Hat')!.shownFor).toEqual({
+      groupId: shape.id,
+      valueIds: [beanie],
+    });
+
+    const customer = await signedInAs(app, Role.CUSTOMER);
+    const staff = await signedInAs(app, Role.STAFF);
+    const printed = async (picks: Record<string, string>) => {
+      const order = await placeOrder(
+        app,
+        customer.cookie,
+        studio,
+        {
+          size: 'wide',
+          colour: 'red',
+          quantity: 1,
+          productId: saved.id,
+          options: choose(p, picks),
+        },
+        { paymentMethod: 'COD', delivery: false },
+      );
+      const line = await prisma.orderItem.findFirstOrThrow({
+        where: { orderId: order.id },
+      });
+      const project = await as(staff.cookie)
+        .get(`/orders/${order.id}/items/${line.id}/project`)
+        .buffer(true)
+        .parse(binary)
+        .expect(200);
+      const entries = threeMfEntries(new Uint8Array(project.body as Buffer));
+      return {
+        chosen: (line.options as { group: string }[]).map((o) => o.group),
+        parts: [
+          ...entries
+            .get('Metadata/model_settings.config')!
+            .read()
+            .toString('utf8')
+            .matchAll(/<part id="(\d+)"/g),
+        ].map((m) => m[1]),
+      };
+    };
+    // Exactly as it starts: still never the file with every piece in it.
+    const start = await printed({});
+    expect(start.parts).toEqual(['1']);
+    expect(start.chosen).not.toContain('Hat');
+    const picked = await printed({ [shape.name]: 'Beanie', Hat: 'Black' });
+    expect(picked.parts).toEqual(['1', '2']);
+    expect(picked.chosen).toContain('Hat');
+  });
+
   it('prints one ordered all in one colour in that colour', async () => {
     const customer = await signedInAs(app, Role.CUSTOMER);
     const staff = await signedInAs(app, Role.STAFF);

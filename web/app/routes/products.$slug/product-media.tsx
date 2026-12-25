@@ -21,6 +21,7 @@ export function ProductMedia({
   photos,
   model,
   focus,
+  small = false,
 }: {
   name: string;
   /** Object keys of the product's photos, in the owner's order. */
@@ -29,6 +30,8 @@ export function ProductMedia({
   model: ((className: string) => ReactNode) | null;
   /** Changes with the customer's choices. */
   focus: string;
+  /** Low on phones, where it stays in view above the choices. */
+  small?: boolean;
 }) {
   const first = model ? MODEL : 0;
   const [picked, setPicked] = useState(first);
@@ -40,7 +43,7 @@ export function ProductMedia({
   // A photo the owner has since removed: back to the first view.
   const shown = picked < photos.length ? picked : first;
   const strip = photos.length + (model ? 1 : 0) > 1;
-  const size = viewSize(strip);
+  const size = `${viewSize(strip)} ${small ? 'max-lg:aspect-auto max-lg:h-[36dvh]' : ''}`;
   const photo = shown === MODEL ? undefined : photos[shown];
 
   return (

@@ -2,6 +2,7 @@ import { stlPositions } from '@forgea/pricing';
 import { zipTextFiles } from '../common/zip-writer.js';
 import { glbJson } from './glb-check.js';
 import { purgeTable } from './purge-volumes.js';
+import { piecesOf, withPicked } from './model-pieces.js';
 import { zipEntries } from './zip-reader.js';
 import {
   projectStructure,
@@ -113,6 +114,7 @@ export function printReady(
   frames: readonly PrintFrame[] | null,
   extras: readonly ExtraPart[],
   recolours: readonly Recolour[] = [],
+  picked: Readonly<Record<string, string>> = {},
 ): Uint8Array | null {
   const entries = threeMfEntries(project);
   const structure = projectStructure(entries);
@@ -215,7 +217,7 @@ export function printReady(
     }
     files.push({ name: path, text: t });
   }
-  return zipTextFiles(files);
+  return zipTextFiles(withPicked(files, piecesOf(entries), picked));
 }
 
 /** A part recoloured on the order: its file colour, and the colour chosen for it (hex). */

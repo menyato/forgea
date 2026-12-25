@@ -29,9 +29,28 @@ export const optionsFor = (
   product: ProductDetail,
   choices: Choices,
 ): ProductOption[] =>
-  oneColour(product, choices)
-    ? product.options.filter((o) => !o.recolours)
-    : product.options;
+  product.options.filter(
+    (o) => !o.recolours || (!oneColour(product, choices) && shown(o, choices)),
+  );
+
+/** Whether a part is there with these choices (a hat's colour: only with the hat). */
+const shown = ({ shownFor }: ProductOption, choices: Choices): boolean =>
+  !shownFor || shownFor.valueIds.includes(choices[shownFor.groupId] ?? '');
+
+/** The shapes picked by name (nose, hair style…), for a model in swappable pieces. */
+export const pickedPieces = (
+  product: ProductDetail,
+  choices: Choices,
+): Record<string, string> =>
+  Object.fromEntries(
+    product.options.flatMap((o) => {
+      const label =
+        o.recolours || o.groupId === PRODUCT_SIZE_GROUP_ID
+          ? undefined
+          : o.choices.find((c) => c.id === choices[o.groupId])?.label;
+      return label ? [[o.name, label]] : [];
+    }),
+  );
 
 /** A 3MF product's parts in the colours chosen: file colour → swatch; none without parts. */
 export function modelColours(
@@ -61,9 +80,13 @@ export function choose(
   option: ProductOption,
   value: string,
 ): Choices | null {
-  if (!option.recolours) return { ...choices, [option.groupId]: value };
+  if (!option.recolours)
+    return withNewParts(product, choices, {
+      ...choices,
+      [option.groupId]: value,
+    });
   const parts: ColouredPart[] = product.options.flatMap((o) =>
-    o.recolours
+    o.recolours && shown(o, choices)
       ? [
           {
             id: o.groupId,
@@ -85,6 +108,33 @@ export function choose(
       ...Object.fromEntries(next.map((p) => [p.id, p.value])),
     }
   );
+}
+
+/**
+ * The choices after a shape was picked: a part that only now shows (a hat) joins the colours the
+ * print already takes when its own would be one too many.
+ */
+function withNewParts(
+  product: ProductDetail,
+  before: Choices,
+  after: Choices,
+): Choices {
+  const max = product.colouring?.max;
+  if (!max) return after;
+  return product.options
+    .filter((o) => o.recolours && shown(o, after) && !shown(o, before))
+    .reduce((choices, part) => {
+      const used = new Set([
+        ...product.colouring!.fixed,
+        ...product.options
+          .filter((o) => o.recolours && o !== part && shown(o, choices))
+          .map((o) => choices[o.groupId] ?? ''),
+      ]);
+      if (used.size < max || used.has(choices[part.groupId] ?? ''))
+        return choices;
+      const free = part.choices.find((c) => used.has(c.id));
+      return free ? { ...choices, [part.groupId]: free.id } : choices;
+    }, after);
 }
 
 /** A part colour's look; one that never changes and isn't a choice is its own hex. */

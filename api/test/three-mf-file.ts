@@ -50,10 +50,13 @@ export function bambuThreeMf({
   doctored = false,
   types = ['PLA', 'PLA'],
   object = 'piece',
+  pieces,
 }: {
   sliced: boolean;
   /** The filament each of its two filaments was sliced for (a PLA piece with PETG parts…). */
   types?: readonly [string, string];
+  /** Its two parts as swappable pieces (`Metadata/forgea_pieces.json`). */
+  pieces?: object;
   /** What its object is called on the plate. */
   object?: string;
   /** Its slicer's numbers edited down by hand (a minute, a hundredth of a gram). */
@@ -102,6 +105,14 @@ export function bambuThreeMf({
           print_settings_id: '0.12mm Fine @BBL X2D',
         }),
       },
+      ...(pieces
+        ? [
+            {
+              name: 'Metadata/forgea_pieces.json',
+              text: JSON.stringify(pieces),
+            },
+          ]
+        : []),
       ...(sliced
         ? [
             {

@@ -391,6 +391,7 @@ export class CatalogImporter {
               ...(c.part ? { part: c.part } : {}),
               ...(c.part && c.startsAs ? { startsAs: c.startsAs } : {}),
               ...(c.part && c.choices ? { choices: c.choices } : {}),
+              ...(c.part && c.shownFor ? { shownFor: c.shownFor } : {}),
             };
           }),
           ...(p.partColourGroup

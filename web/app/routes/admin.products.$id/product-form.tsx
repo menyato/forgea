@@ -329,6 +329,7 @@ export function ProductForm({
                     part: before?.part ?? null,
                     startsAs: before?.startsAs ?? null,
                     choices: before?.choices ?? [],
+                    shownFor: before?.shownFor ?? null,
                     stockItemId:
                       before?.stockItemId ?? reel?.stockItemId ?? null,
                   };
@@ -374,6 +375,8 @@ export function ProductForm({
                   startsAs:
                     colours.find((o) => o.hex === c.hex)?.startsAs ?? null,
                   choices: colours.find((o) => o.hex === c.hex)?.choices ?? [],
+                  shownFor:
+                    colours.find((o) => o.hex === c.hex)?.shownFor ?? null,
                   stockItemId:
                     colours.find((o) => o.hex === c.hex)?.stockItemId ?? null,
                 })),

@@ -29,11 +29,13 @@ const job = workerData as
       model: Uint8Array | null;
       extras: { label: string; hex: string | null; stl: Uint8Array }[];
       recolours: readonly Recolour[];
+      picked: Readonly<Record<string, string>>;
     }
   | {
       task: 'recolour';
       data: Uint8Array;
       recolours: readonly Recolour[];
+      picked: Readonly<Record<string, string>>;
     };
 
 const run = async () => {
@@ -49,7 +51,7 @@ const run = async () => {
     return;
   }
   if (job.task === 'recolour') {
-    const project = recoloured(job.data, job.recolours);
+    const project = recoloured(job.data, job.recolours, job.picked);
     parentPort!.postMessage(
       { ok: true, project: project ?? undefined },
       project ? [project.buffer as ArrayBuffer] : [],
@@ -64,7 +66,7 @@ const run = async () => {
     const project =
       (job.model && !frames) || (!job.model && printFrames(job.data))
         ? null
-        : printReady(job.data, frames, job.extras, job.recolours);
+        : printReady(job.data, frames, job.extras, job.recolours, job.picked);
     parentPort!.postMessage(
       { ok: true, project: project ?? undefined },
       project ? [project.buffer as ArrayBuffer] : [],

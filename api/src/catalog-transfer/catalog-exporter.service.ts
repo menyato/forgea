@@ -15,7 +15,11 @@ import { ProductOptionsService } from '../product-options/product-options.servic
 import { StockService } from '../stock/stock.service.js';
 import { studioDay } from '../common/studio-day.js';
 import { PartsService } from '../parts/parts.service.js';
-import { priceLinesOffOf, profitOf } from '../products/product-configurator.js';
+import {
+  priceLinesOffOf,
+  profitOf,
+  shownForOf,
+} from '../products/product-configurator.js';
 import { ProductsRepository } from '../products/products.repository.js';
 import { FontsService } from '../text-studio/fonts.service.js';
 import { UploadsService } from '../uploads/uploads.service.js';
@@ -199,6 +203,7 @@ export class CatalogExporter {
             ...(c.part ? { part: c.part } : {}),
             ...(c.part && c.startsAs ? { startsAs: c.startsAs } : {}),
             ...(c.choices.length > 0 ? { choices: c.choices } : {}),
+            ...(c.shownOption ? { shownFor: shownForOf(c) } : {}),
           })),
           partColourGroup: p.partColourGroup?.name ?? null,
           maxColours: p.maxColours,

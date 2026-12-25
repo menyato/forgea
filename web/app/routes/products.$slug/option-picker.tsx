@@ -10,16 +10,19 @@ export function OptionPicker({
   value,
   onChange,
   full,
+  named = true,
 }: {
   option: ProductOption;
   value: string | undefined;
   onChange: (value: string) => void;
   /** Whether a choice can't be made now: the print already holds all the colours it takes. */
   full?: (value: string) => boolean;
+  /** Its name shows above it; off where a heading says it already. */
+  named?: boolean;
 }) {
   const id = useId();
   const legend = (
-    <legend className="mb-2 text-sm font-semibold">
+    <legend className={named ? 'mb-2 text-sm font-semibold' : 'sr-only'}>
       {option.name}
       {option.kind === 'SIZE' && (
         <span className="font-normal text-text-muted">

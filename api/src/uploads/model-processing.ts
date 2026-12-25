@@ -1,4 +1,4 @@
-import { Document, NodeIO } from '@gltf-transform/core';
+import { Document, type Mesh, NodeIO } from '@gltf-transform/core';
 import {
   EXTMeshoptCompression,
   KHRMeshQuantization,
@@ -9,6 +9,12 @@ import {
   stlPositions,
   stlTriangleCount,
 } from '@forgea/pricing';
+import {
+  isWorn,
+  type ModelPieces,
+  type Wear,
+  wornChoices,
+} from '@forgea/types';
 import type { ModelVariant } from '@forgea/validation';
 import {
   MeshoptDecoder,
@@ -54,14 +60,19 @@ export async function makeVariants(
   }
   if (extension === '3mf') {
     // One mesh per filament, each in its colour; the lite copy shares its triangles out by size.
-    const { parts } = readThreeMf(data);
-    const meshes = parts.map((p) => ({
+    // Swappable pieces: all of them in the view copy, for the customer to pick from; the lite
+    // one is only looked at, so it has what the model starts with.
+    const { parts, pieces } = readThreeMf(data);
+    const every = parts.map((p) => ({
       mesh: welded(p.positions),
       hex: p.hex,
+      wear: p.wear,
     }));
+    const first = pieces && wornChoices(pieces);
+    const meshes = first ? every.filter((m) => isWorn(m.wear, first)) : every;
     const total = meshes.reduce((n, m) => n + m.mesh.indices.length / 3, 0);
     return {
-      view: await io.writeBinary(meshDocument(meshes)),
+      view: await io.writeBinary(meshDocument(every, pieces)),
       lite: await io.writeBinary(
         meshDocument(
           meshes.map(({ mesh, hex }) => ({
@@ -108,7 +119,7 @@ export function projectWith(
 ): Uint8Array {
   const model =
     extension === '3mf'
-      ? readThreeMf(data).parts.map((p, i, all) => ({
+      ? startingParts(data).map((p, i, all) => ({
           label: all.length > 1 ? `Model ${p.hex}` : 'Model',
           hex: p.hex,
           stl: stlFromPositions(p.positions, `part-${i + 1}`),
@@ -119,6 +130,14 @@ export function projectWith(
   if (model.length === 0)
     throw new Error('Only an STL or 3MF model can take printed text');
   return printProject(title, [...model, ...extras]);
+}
+
+/** A 3MF's parts as it starts: of swappable pieces, the ones it starts with. */
+function startingParts(data: Uint8Array) {
+  const { parts, pieces } = readThreeMf(data);
+  if (!pieces) return parts;
+  const first = wornChoices(pieces);
+  return parts.filter((p) => isWorn(p.wear, first));
 }
 
 /**
@@ -274,12 +293,14 @@ function compact(mesh: IndexedMesh): IndexedMesh {
 }
 
 /**
- * One node, positions as 16-bit fractions of the whole model's bounding box (the node scales
+ * One node (and one more per set of choices of swappable pieces, which say so in `extras`:
+ * a node's `wear`, the scene's `pieces`), positions as 16-bit fractions of the whole model's bounding box (the node scales
  * them back). A part with a colour (a 3MF's filament) gets a plastic material in it; one
  * without (an STL) has none, and the viewer paints it.
  */
 function meshDocument(
-  parts: readonly { mesh: IndexedMesh; hex: string | null }[],
+  parts: readonly { mesh: IndexedMesh; hex: string | null; wear?: Wear }[],
+  pieces: ModelPieces | null = null,
 ): Document {
   const min = [Infinity, Infinity, Infinity];
   const max = [-Infinity, -Infinity, -Infinity];
@@ -295,8 +316,28 @@ function meshDocument(
 
   const document = new Document();
   const buffer = document.createBuffer();
-  const gltfMesh = document.createMesh('model');
-  for (const { mesh, hex } of parts) {
+  const scene = document.createScene();
+  if (pieces) scene.setExtras({ pieces });
+  // The meshes of one set of choices share a node.
+  const nodes = new Map<string, Mesh>();
+  const meshFor = (wear: Wear = {}): Mesh => {
+    const key = JSON.stringify(wear);
+    let found = nodes.get(key);
+    if (!found) {
+      const name = Object.values(wear).flat().join(' ') || 'model';
+      found = document.createMesh(name);
+      const node = document
+        .createNode(name)
+        .setMesh(found)
+        .setTranslation(min as [number, number, number])
+        .setScale(extent as [number, number, number]);
+      if (Object.keys(wear).length > 0) node.setExtras({ wear });
+      scene.addChild(node);
+      nodes.set(key, found);
+    }
+    return found;
+  };
+  for (const { mesh, hex, wear } of parts) {
     const { positions, indices } = mesh;
     const quantized = new Uint16Array(positions.length);
     for (let i = 0; i < positions.length; i++) {
@@ -333,14 +374,8 @@ function meshDocument(
           .setMetallicFactor(0.05),
       );
     }
-    gltfMesh.addPrimitive(primitive);
+    meshFor(wear).addPrimitive(primitive);
   }
-  const node = document
-    .createNode('model')
-    .setMesh(gltfMesh)
-    .setTranslation(min as [number, number, number])
-    .setScale(extent as [number, number, number]);
-  document.createScene().addChild(node);
   document.createExtension(KHRMeshQuantization).setRequired(true);
   document
     .createExtension(EXTMeshoptCompression)

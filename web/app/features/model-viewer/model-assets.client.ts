@@ -14,6 +14,12 @@ import {
   Vector3,
   type WebGLRenderer,
 } from 'three';
+import {
+  isWorn,
+  type ModelPieces,
+  type Wear,
+  wornChoices,
+} from '@forgea/types';
 import type { PartLook, PartLooks } from './model-viewer';
 import type { ModelVariant } from '@forgea/validation/constants';
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
@@ -103,6 +109,23 @@ export async function loadModel(
     loaded.set(src, pending);
   }
   return (await pending).clone();
+}
+
+/**
+ * Of a model in swappable pieces (noses, hair styles…, said in its scene's and nodes' `extras`)
+ * shows only the picked ones; without a pick, those it starts with. Any other model is left alone.
+ */
+export function wearPieces(
+  model: Object3D,
+  picked: Readonly<Record<string, string>> = {},
+): void {
+  const pieces = model.userData['pieces'] as ModelPieces | undefined;
+  if (!pieces) return;
+  const worn = wornChoices(pieces, picked);
+  model.traverse((node) => {
+    const wear = node.userData['wear'] as Wear | undefined;
+    if (wear) node.visible = isWorn(wear, worn);
+  });
 }
 
 const FILE_COLOUR = /^#[0-9a-f]{6}$/;

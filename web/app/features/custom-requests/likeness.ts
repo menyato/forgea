@@ -1,7 +1,7 @@
-/** A piece made like someone: how its product page hands the style and colours to the request form. */
+/** A piece made like someone: how its product page hands the style, shapes and colours to the request form. */
 
 /** At most this many parts are read from an address, each this long: it is typed by anyone. */
-const MAX_PARTS = 16;
+const MAX_PARTS = 32;
 const MAX_LENGTH = 90;
 
 /** The request form for a piece (`/custom?like=<slug>&in=Hijab: Blue&in=…`). */
@@ -32,7 +32,7 @@ export function likenessOf(
 export const likenessText = (name: string, colours: readonly string[]) =>
   [
     `The style: ${name}.`,
-    ...(colours.length > 0 ? [`Colours: ${colours.join(', ')}.`] : []),
+    ...(colours.length > 0 ? [`As chosen: ${colours.join(', ')}.`] : []),
     '',
     'About them (glasses, a beard, a uniform, anything to get right): ',
   ].join('\n');

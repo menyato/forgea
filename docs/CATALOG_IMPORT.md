@@ -179,6 +179,8 @@ Newer files may also carry (all optional, so older files still import):
   each file read like an upload (it must write English or Arabic);
 - `choices` on a part colour: the only colours customers may pick for it, as `["PLA · Beige", …]` (names as in
   `startsAs`); empty or left out = any. `likeness: true` on a product: it can be made like someone, from a photo;
+- `shownFor` on a part colour: `{ "option": "Hair style", "values": ["Beanie"] }`, the only choices of that option (by name) that
+  have this part; left out = always there;
 - `maxColours` on a product: the most colours one print takes (2 to 16);
 - `family` on a product: `{ "name", "group": "…" | null, "label" }`, the styles of one piece
   (a family's group), shown once in the shop and chosen on its page;

@@ -210,3 +210,81 @@ test('a figure comes in styles, colours and a white version, all from one catalo
   ).toContainText('White, to paint');
   expect(errors).toEqual([]);
 });
+
+test('a figure in swappable pieces: the hat goes on, and only then has a colour', async ({
+  page,
+  context,
+  baseURL,
+}) => {
+  await signInAsAdmin(context, baseURL!);
+  const tag = Date.now().toString(36) + Math.random().toString(36).slice(2, 5);
+  const hat = `Hat ${tag}`;
+  const file = figures(tag);
+  const figure = file.products[0]!;
+  const [hair, clothes] = figure.colours!;
+  file.optionGroups.push({
+    ...file.optionGroups[0]!,
+    name: hat,
+    values: ['None', 'Beanie'].map((label, i) => ({
+      ...file.optionGroups[0]!.values[0]!,
+      label,
+      swatchHex: null,
+      sortOrder: i,
+    })),
+  });
+  file.products = [
+    {
+      ...figure,
+      family: null,
+      model: {
+        name: 'figure.3mf',
+        base64: bambuThreeMf({
+          sliced: false,
+          pieces: {
+            version: 1,
+            start: { [hat]: 'None' },
+            choices: { [hat]: ['None', 'Beanie'] },
+            pieces: { '2': { [hat]: ['Beanie'] } },
+          },
+        }).toString('base64'),
+      },
+      options: [
+        {
+          group: hat,
+          required: true,
+          values: ['None', 'Beanie'],
+          default: 'None',
+        },
+      ],
+      colours: [
+        hair!,
+        {
+          ...clothes!,
+          part: 'Hat colour',
+          shownFor: { option: hat, values: ['Beanie'] },
+        },
+      ],
+    },
+  ];
+  await page.goto('/admin/catalog');
+  await page.locator('input[type=file][name=file]').setInputFiles({
+    name: 'figure.json',
+    mimeType: 'application/json',
+    buffer: Buffer.from(JSON.stringify(file)),
+  });
+  await page.getByRole('button', { name: /^Import/ }).click();
+  await expect(page.getByText(/^Imported\. Added/)).toBeVisible({
+    timeout: 30_000,
+  });
+  await page.goto(`/products/${figure.slug}`);
+  const colour = page.getByRole('group', { name: 'Hat colour', exact: true });
+  await expect(page.locator('canvas')).toBeVisible();
+  await expect(colour).toHaveCount(0);
+  await page.locator('label').filter({ hasText: 'Beanie' }).click();
+  await expect(colour.getByRole('radio')).toHaveCount(4);
+  // A photo request starts from the shape too.
+  await page.getByRole('link', { name: 'Start with a photo' }).click();
+  await expect(page.getByLabel('Describe it')).toHaveValue(
+    new RegExp(`${hat}: Beanie`),
+  );
+});

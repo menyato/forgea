@@ -402,6 +402,8 @@ describe('ProductConfigurator', () => {
       part,
       startsAs: null,
       choices: [],
+      shownOption: null as string | null,
+      shownValues: [] as string[],
       stockItemId: null,
       stockItem: null,
       sortOrder: 0,
@@ -460,6 +462,46 @@ describe('ProductConfigurator', () => {
           configurator.starting(parted()),
         ),
       ).toBe('1.00');
+    });
+
+    it('has a colour for a part only with the choices that show it', () => {
+      const p: ConfigurableProduct = {
+        ...parted(),
+        optionGroups: [
+          {
+            productId: 'p',
+            groupId: 'hat',
+            required: true,
+            sortOrder: 0,
+            group: group('hat', 'Hair style', OptionKind.CHOICE),
+          },
+        ],
+        optionValues: [
+          { ...value('short', 'hat', 'Short'), isDefault: true },
+          value('beanie', 'hat', 'Beanie'),
+        ],
+        maxColours: 3,
+      };
+      p.colours[1] = {
+        ...p.colours[1]!,
+        shownOption: 'Hair style',
+        shownValues: ['Beanie'],
+      };
+      const ears = configurator.offered(p).find((o) => o.name === 'Ears')!;
+      expect(ears.shownFor).toEqual({ groupId: 'hat', valueIds: ['beanie'] });
+      // Not there: not recorded, not priced, not counted against the print's colours.
+      const short = configurator.configure(p, [
+        { groupId: ears.groupId, valueId: 'copper' },
+      ]);
+      expect(short.chosen.map((c) => c.group)).toEqual(['Hair style', 'Body']);
+      const beanie = configurator.configure(p, [
+        { groupId: 'hat', valueId: 'beanie' },
+        { groupId: ears.groupId, valueId: 'copper' },
+      ]);
+      expect(beanie.chosen).toContainEqual({
+        group: 'Ears',
+        value: 'Copper silk',
+      });
     });
 
     it('refuses a colour outside the part colours', () => {

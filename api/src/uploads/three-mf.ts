@@ -1,3 +1,10 @@
+import {
+  isWorn,
+  type ModelPieces,
+  type Wear,
+  wornChoices,
+} from '@forgea/types';
+import { piecesOf } from './model-pieces.js';
 import { zipEntries, type ZipEntry } from './zip-reader.js';
 
 /**
@@ -66,7 +73,15 @@ interface ThreeMfSetup {
 
 export interface ThreeMfModel {
   /** Triangles per filament (x, y, z per corner, millimetres, Z-up, as placed on the plate). */
-  parts: { slot: number; hex: string; positions: Float32Array }[];
+  parts: {
+    slot: number;
+    hex: string;
+    positions: Float32Array;
+    /** The choices a swappable piece belongs to; empty = always there. */
+    wear: Wear;
+  }[];
+  /** Its choices, when it is made of swappable pieces; `info` is then about the starting one. */
+  pieces: ModelPieces | null;
   info: ThreeMfInfo;
 }
 
@@ -133,6 +148,8 @@ export function readThreeMf(data: Uint8Array): ThreeMfModel {
   const settings = projectSettings(entries);
   const parts = modelSettings(entries);
   const sliced = sliceInfo(entries);
+  const swappable = piecesOf(entries);
+  const first = swappable && wornChoices(swappable);
 
   const files = new Map<string, ModelFile>();
   const file = (path: string): ModelFile => {
@@ -160,7 +177,11 @@ export function readThreeMf(data: Uint8Array): ThreeMfModel {
     return slot;
   };
 
-  const soups = new Map<number, Growing<Float32Array>>();
+  // One mesh per filament and set of choices.
+  const soups = new Map<
+    string,
+    { slot: number; wear: Wear; soup: Growing<Float32Array> }
+  >();
   const volume = new Map<number, number>();
   const painted = new Map<number, number>();
   let triangles = 0;
@@ -175,7 +196,11 @@ export function readThreeMf(data: Uint8Array): ThreeMfModel {
     mesh: MeshObject,
     transform: Matrix,
     slot: number,
+    wear: Wear,
   ) => {
+    // What the file says of itself is about the piece as it starts.
+    const counts = !first || isWorn(wear, first);
+    const wearKey = JSON.stringify(wear);
     const count = mesh.triangles.length / 3;
     triangles += count;
     if (triangles > MAX_TRIANGLES) {
@@ -201,6 +226,7 @@ export function readThreeMf(data: Uint8Array): ThreeMfModel {
       if (!used[v]) continue;
       const p = point(v);
       corners.set(p, v * 3);
+      if (!counts) continue;
       for (let a = 0; a < 3; a++) {
         if (p[a]! < min[a]!) min[a] = p[a]!;
         if (p[a]! > max[a]!) max[a] = p[a]!;
@@ -232,7 +258,7 @@ export function readThreeMf(data: Uint8Array): ThreeMfModel {
       if (bm >= 0) own = slotForHex(from.colours[bm] ?? GREY);
       const state = mesh.paint?.[t] ?? 0;
       const drawn = state > 0 ? state : own;
-      if (state > 0 && state !== own) {
+      if (counts && state > 0 && state !== own) {
         const ux = bx - ax,
           uy = by - ay,
           uz = bz - az;
@@ -246,12 +272,19 @@ export function readThreeMf(data: Uint8Array): ThreeMfModel {
         painted.set(state, (painted.get(state) ?? 0) + area * share * walls);
         painted.set(own, (painted.get(own) ?? 0) - area * share * walls);
       }
-      let soup = soups.get(drawn);
-      if (!soup) soups.set(drawn, (soup = new Growing(Float32Array)));
+      const key = `${drawn} ${wearKey}`;
+      let into = soups.get(key);
+      if (!into)
+        soups.set(
+          key,
+          (into = { slot: drawn, wear, soup: new Growing(Float32Array) }),
+        );
+      const { soup } = into;
       soup.add(ax).add(ay).add(az).add(bx).add(by).add(bz);
       soup.add(cx).add(cy).add(cz);
     }
-    volume.set(slot, (volume.get(slot) ?? 0) + Math.abs(partVolume));
+    if (counts)
+      volume.set(slot, (volume.get(slot) ?? 0) + Math.abs(partVolume));
   };
 
   const place = (
@@ -260,6 +293,7 @@ export function readThreeMf(data: Uint8Array): ThreeMfModel {
     transform: Matrix,
     slot: number,
     objectSettings: ObjectSettings | null,
+    wear: Wear,
     depth: number,
   ) => {
     if (depth > MAX_DEPTH) throw new Error('The 3MF nests too deeply');
@@ -270,7 +304,7 @@ export function readThreeMf(data: Uint8Array): ThreeMfModel {
         ? slotForHex(from.colours[object.colour] ?? GREY)
         : slot;
     if (object.kind === 'mesh') {
-      addMesh(from, object, transform, own);
+      addMesh(from, object, transform, own, wear);
       return;
     }
     for (const c of object.components) {
@@ -283,6 +317,7 @@ export function readThreeMf(data: Uint8Array): ThreeMfModel {
         multiply(c.transform, transform),
         part?.extruder ?? own,
         null,
+        (depth === 0 && swappable?.wears.get(c.objectId)) || wear,
         depth + 1,
       );
     }
@@ -298,6 +333,7 @@ export function readThreeMf(data: Uint8Array): ThreeMfModel {
       item.transform,
       object?.extruder ?? 1,
       object,
+      {},
       0,
     );
   }
@@ -307,15 +343,23 @@ export function readThreeMf(data: Uint8Array): ThreeMfModel {
   for (const [slot, delta] of painted) {
     volume.set(slot, Math.max(0, (volume.get(slot) ?? 0) + delta));
   }
-  const slots = [...new Set([...soups.keys(), ...sliced.grams.keys()])].sort(
-    (a, b) => a - b,
-  );
+  const slots = [
+    ...new Set([
+      ...[...soups.values()].map((s) => s.slot),
+      ...sliced.grams.keys(),
+    ]),
+  ].sort((a, b) => a - b);
   return {
-    parts: [...soups].map(([slot, soup]) => ({
+    parts: [...soups.values()].map(({ slot, wear, soup }) => ({
       slot,
       hex: slotHex[slot - 1] ?? GREY,
       positions: soup.done(),
+      wear,
     })),
+    pieces: swappable && {
+      start: swappable.start,
+      choices: swappable.choices,
+    },
     info: {
       sizeMm: [0, 1, 2].map((a) => round(max[a]! - min[a]!, 2)) as [
         number,
@@ -1039,3 +1083,7 @@ export function threeMfEntries(data: Uint8Array): Map<string, ZipEntry> {
     entries.set(normalisePath(e.name), e);
   return entries;
 }
+
+/** Whether a file is a 3MF in swappable pieces: never printed as it is, all of them at once. */
+export const inPieces = (file: Uint8Array): boolean =>
+  piecesOf(threeMfEntries(file)) !== null;

@@ -1,5 +1,6 @@
 import { CurrencyConverter, type OrderSettings } from '@forgea/pricing';
 import {
+  PRODUCT_SIZE_GROUP_ID,
   formatSizeCm,
   type CurrencyQuote,
   type CustomerLogoView,
@@ -30,7 +31,8 @@ import { apiContext } from '~/lib/request.server';
 import { unlessAsking } from '~/lib/revalidate';
 import type { loader as rootLoader } from '~/root';
 import type { Route } from './+types/route';
-import { type Choices, OptionPicker } from './option-picker';
+import { isLong, OptionList } from './option-list';
+import type { Choices } from './option-picker';
 import { BOARD_STYLES } from '@forgea/text3d/design';
 import { BoardDesigner } from './board-designer';
 import { TextDesigner } from './text-designer';
@@ -55,6 +57,7 @@ import {
   modelColours,
   named,
   optionsFor,
+  pickedPieces,
   startingWith,
 } from './part-colours';
 import { ProductMedia, viewSize } from './product-media';
@@ -354,16 +357,25 @@ function CatalogProduct({
     () => modelColours(product, choices),
     [product, choices],
   );
+  const picked = useMemo(
+    () => pickedPieces(product, choices),
+    [product, choices],
+  );
   const { modelKey } = product;
+  const long = isLong(options);
 
   return (
     <main
-      className={`${PAGE_WIDTH} grid gap-x-12 gap-y-8 pb-10 sm:pt-8 lg:grid-cols-[minmax(0,7fr)_minmax(22rem,5fr)]`}
+      className={`${PAGE_WIDTH} flex flex-col gap-x-12 gap-y-8 pb-10 sm:pt-8 lg:grid lg:grid-cols-[minmax(0,7fr)_minmax(22rem,5fr)]`}
     >
-      {/* Edge to edge on phones; beside the details, and sticky, on wider screens. */}
-      <div className="-mx-4 sm:mx-0 lg:sticky lg:top-24 lg:self-start">
+      {/* Edge to edge on phones, and in view above a long list of choices; beside the details,
+          and sticky, on wider screens. */}
+      <div
+        className={`-mx-4 sm:mx-0 lg:sticky lg:top-24 lg:self-start ${long ? 'max-lg:sticky max-lg:top-18 max-lg:z-10 max-lg:bg-background' : ''}`}
+      >
         {modelKey || product.imageKeys.length > 0 ? (
           <ProductMedia
+            small={long}
             name={product.name}
             photos={product.imageKeys}
             focus={
@@ -377,6 +389,7 @@ function CatalogProduct({
                       label={product.name}
                       color={color ?? undefined}
                       recolour={recolour}
+                      picked={picked}
                       extras={shownExtras}
                       movable={movable}
                       onMove={moveSlot}
@@ -434,19 +447,14 @@ function CatalogProduct({
           choices={named(product, choices)}
         />
 
-        {options.map((o) => (
-          <OptionPicker
-            key={o.groupId}
-            option={o}
-            value={choices[o.groupId]}
-            onChange={(v) => setChoices((c) => choose(product, c, o, v) ?? c)}
-            full={
-              o.recolours
-                ? (v) => choose(product, choices, o, v) === null
-                : undefined
-            }
-          />
-        ))}
+        <OptionList
+          options={options}
+          choices={choices}
+          onChoose={(o, v) => setChoices((c) => choose(product, c, o, v) ?? c)}
+          full={(o, v) =>
+            !!o.recolours && choose(product, choices, o, v) === null
+          }
+        />
         {product.colouring?.max && options.some((o) => o.recolours) && (
           <p className="text-sm text-text-muted">
             One print takes up to {product.colouring.max} colours. A colour that
@@ -525,7 +533,7 @@ function CatalogProduct({
           <LikenessBox
             slug={product.slug}
             colours={options
-              .filter((o) => o.recolours)
+              .filter((o) => o.groupId !== PRODUCT_SIZE_GROUP_ID)
               .map((o) => [o.name, named(product, choices)[o.name] ?? ''])}
           />
         )}
