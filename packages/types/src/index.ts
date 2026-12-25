@@ -220,4 +220,11 @@ export {
   type Wear,
   wornChoices,
 } from './model-pieces.js';
+export {
+  isPrintProfile,
+  type PrintedAs,
+  type PrintProfile,
+  profileExtra,
+  purgeBetween,
+} from './print-profile.js';
 export { WaitingLine } from './waiting-line.js';

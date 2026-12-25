@@ -96,6 +96,9 @@ model Product {
   /// Customers may have it made like someone they know: its page asks for a photo and starts a
   /// custom request in the style and colours they picked. The studio sculpts the face.
   likeness          Boolean      @default(false)
+  /// What it takes in every choice of shape and colour (PrintProfile, @forgea/types): at which
+  /// heights each piece prints. Null = its grams and hours, times its options' multipliers.
+  printProfile      Json?
   /// One of a family of products made alike ("Figure"), each a style of it: their pages offer
   /// each other, the colours chosen kept. `familyGroup` is the piece of the family ("Woman",
   /// "Boy"; none: the family is one piece), shown once in the shop; `familyLabel` names this one. Family and label together, a group only with them (CHECK).

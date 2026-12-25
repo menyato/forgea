@@ -7,6 +7,7 @@ import {
   type ConfigurableProduct,
   partGroupId,
   ProductConfigurator,
+  withExtra,
 } from './product-configurator.js';
 
 const D = (v: string | number) => new Prisma.Decimal(v);
@@ -121,6 +122,7 @@ function product(): ConfigurableProduct {
     active: true,
     studioOnly: false,
     likeness: false,
+    printProfile: null,
     createdAt: now,
     updatedAt: now,
     optionGroups: [
@@ -464,6 +466,43 @@ describe('ProductConfigurator', () => {
       ).toBe('1.00');
     });
 
+    /** Body and ears share all ten layers: a gram a change. */
+    const profiled = {
+      printProfile: {
+        version: 1,
+        layers: 10,
+        right: '#808080',
+        start: {},
+        weights: {
+          grams: { flushed: 0, change: 1, nozzle: 0 },
+          hours: { flushed: 0, change: 0, nozzle: 0 },
+        },
+        values: {},
+        pieces: [
+          { hex: '#ffffff', runs: [0, 10] },
+          { hex: '#000000', runs: [0, 10] },
+        ],
+      },
+    };
+
+    it('prices the filament changes of the colours chosen, by its print profile', () => {
+      const p: ConfigurableProduct = { ...parted(), ...profiled };
+      // As it starts: its own grams.
+      const start = configurator.starting(p);
+      expect(configurator.unitPrice(calculator, p, start)).toBe('1.00');
+      // Both in black: ten changes less, but never under a tenth of the print.
+      const plain = configurator.configure(p, [
+        { groupId: body, valueId: 'black' },
+      ]);
+      expect(plain.extra).toEqual({ grams: '-9.000', printHours: '0.000' });
+      expect(configurator.unitPrice(calculator, p, plain)).toBe('0.10');
+      // A slot's grams come on top of it.
+      expect(withExtra(plain, { grams: '2', printHours: '1' }).extra).toEqual({
+        grams: '-7',
+        printHours: '1',
+      });
+    });
+
     it('has a colour for a part only with the choices that show it', () => {
       const p: ConfigurableProduct = {
         ...parted(),
@@ -615,6 +654,15 @@ describe('ProductConfigurator', () => {
             },
           ],
         });
+      });
+
+      it('leaves the one in one colour its own sliced numbers', () => {
+        const p = { ...finished(), ...profiled };
+        const plain = configurator.configure(p, [
+          { groupId: PRODUCT_SIZE_GROUP_ID, valueId: 'plain' },
+        ]);
+        expect(plain.extra).toBeUndefined();
+        expect(configurator.unitPrice(calculator, p, plain)).toBe('0.40');
       });
 
       it('takes no part colours for the one in one colour', () => {

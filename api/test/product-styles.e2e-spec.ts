@@ -517,6 +517,106 @@ describe('Product styles, colours and finishes (e2e)', () => {
     expect(picked.chosen).toContain('Hat');
   });
 
+  it('prices and takes the filament changes of what was chosen, by its print profile', async () => {
+    const printProfile = {
+      version: 1 as const,
+      layers: 10,
+      right: '#808080',
+      start: {},
+      weights: {
+        grams: { flushed: 0, change: 1, nozzle: 0 },
+        hours: { flushed: 0, change: 0, nozzle: 0 },
+      },
+      values: {},
+      pieces: [
+        { hex: '#aa2222', runs: [0, 10] },
+        { hex: '#b87333', runs: [0, 10] },
+      ],
+    };
+    const model = await prisma.product.findUniqueOrThrow({
+      where: { id: curly.id },
+      select: { modelFileKey: true },
+    });
+    const save = (extra: object, id?: string) => {
+      const body = style('Profiled', model.modelFileKey!, {
+        family: undefined,
+        grams: '40',
+        colours: [
+          { colour: 'Red', hex: '#aa2222', grams: '30', part: 'Hair' },
+          { colour: 'Black', hex: '#b87333', grams: '10', part: 'Clothes' },
+        ],
+        sizes: [],
+        ...extra,
+      });
+      return id
+        ? as(admin.cookie).put(`/products/${id}`, body)
+        : as(admin.cookie).post('/products', body);
+    };
+    await save({ printProfile: { version: 1 } }).expect(400);
+    const saved = (await save({ printProfile }).expect(201))
+      .body as AdminProduct;
+    const kept = async (id: string) =>
+      (await prisma.product.findUniqueOrThrow({ where: { id } })).printProfile;
+
+    // The dashboard's own form says nothing about it: a save keeps it, a copy has it too.
+    await save({}, saved.id).expect(200);
+    expect(await kept(saved.id)).toEqual(printProfile);
+    const copy = (await save({ slug: `copy-${saved.slug}` }).expect(201))
+      .body as AdminProduct;
+    expect(await kept(copy.id)).toEqual(printProfile);
+    const file = (
+      await as(admin.cookie).get('/catalog-transfer/export').expect(200)
+    ).body as CatalogFile;
+    expect(
+      file.products.find((x) => x.slug === saved.slug)!.printProfile,
+    ).toEqual(printProfile);
+
+    // Ordered all in black: the ten changes of filament are not taken from the shelf.
+    const customer = await signedInAs(app, Role.CUSTOMER);
+    const staff = await signedInAs(app, Role.STAFF);
+    const p = await page(saved.slug);
+    const order = await placeOrder(
+      app,
+      customer.cookie,
+      studio,
+      {
+        size: 'wide',
+        colour: 'red',
+        quantity: 1,
+        productId: saved.id,
+        options: choose(p, { Hair: 'Black', Clothes: 'Black' }),
+      },
+      { paymentMethod: 'COD', delivery: false },
+    );
+    const line = await prisma.orderItem.findFirstOrThrow({
+      where: { orderId: order.id },
+    });
+    expect(Number(line.unitPrice)).toBeLessThan(Number(p.price));
+    await moveOrder(app, staff.cookie, order.id, [
+      'CONFIRMED',
+      'IN_PRODUCTION',
+    ]);
+    const taken = await prisma.stockMovement.findMany({
+      where: { orderItemId: line.id, kind: 'ORDER' },
+      include: { stockItem: true },
+    });
+    expect(taken.map((m) => [m.stockItem.colour, m.grams])).toEqual([
+      ['Black', -30],
+    ]);
+
+    // Another model: what the old one took says nothing about it.
+    const other = (
+      await http()
+        .post('/uploads/product-model')
+        .set(CSRF)
+        .set('Cookie', admin.cookie)
+        .attach('file', bambuThreeMf({ sliced: false }), 'other.3mf')
+        .expect(201)
+    ).body.key as string;
+    await save({ modelFileKey: other }, saved.id).expect(200);
+    expect(await kept(saved.id)).toBeNull();
+  });
+
   it('prints one ordered all in one colour in that colour', async () => {
     const customer = await signedInAs(app, Role.CUSTOMER);
     const staff = await signedInAs(app, Role.STAFF);

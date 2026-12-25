@@ -12,6 +12,7 @@ import {
   type ProductPart,
   type SizeFinish,
 } from '@forgea/types';
+import { printedExtra } from '../products/printed-extra.js';
 
 /** What the catalog says about a product, today. */
 export interface CatalogProduct {
@@ -47,6 +48,8 @@ export interface CatalogProduct {
      */
     filament: Filament | null;
   }[];
+  /** What it takes in every shape and colour (PrintProfile); none: the options' multipliers. */
+  printProfile?: unknown;
   /** The option group its parts are recoloured from (the choices' filaments are there). */
   partColourGroup: string | null;
   /** Measurements as the order stores them ("18 × 12 × 9 cm"), in the product's order. */
@@ -516,12 +519,30 @@ function estimateOwn(
               },
             ],
       );
+  // Its own print in the shapes and colours chosen: what those changes take, as it was priced.
+  const extra =
+    variant || size?.allIn
+      ? null
+      : printedExtra(
+          product.printProfile,
+          product.colours,
+          (label) =>
+            catalog.values.get(valueKey(product.partColourGroup ?? '', label))
+              ?.swatchHex,
+          options,
+          product,
+        );
+  const plus = (own: string, more: string | undefined) =>
+    more ? (Number(own) + Number(more)).toFixed(3) : own;
   try {
     const { cost, grams, hours } = configuredUnitCost(
       calculator,
       {
-        grams: size?.grams ?? product.grams,
-        printHours: size?.printHours ?? product.printHours,
+        grams: plus(size?.grams ?? product.grams, extra?.grams),
+        printHours: plus(
+          size?.printHours ?? product.printHours,
+          extra?.printHours,
+        ),
         pricePerGram,
         wasteIncluded: variant ? variant.sliced : product.slicedFile,
         extraCost: product.extraCost,

@@ -401,6 +401,7 @@ export class CatalogImporter {
             ? {}
             : { maxColours: p.maxColours ?? undefined }),
           ...(p.likeness === undefined ? {} : { likeness: p.likeness }),
+          ...(p.printProfile ? { printProfile: p.printProfile } : {}),
           ...(p.family === undefined ? {} : { family: familyOf(p.family) }),
           ...(p.text
             ? {

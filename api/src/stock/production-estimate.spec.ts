@@ -127,6 +127,75 @@ describe('estimateItem', () => {
     });
   });
 
+  it('takes what the colours chosen take, by the product’s print profile', () => {
+    const vase = catalog.products.get('vase')!;
+    const row = (colour: string, hex: string, part: string) => ({
+      colour,
+      hex,
+      part,
+      grams: '50',
+      filament: null,
+    });
+    const value = (swatchHex: string) => ({
+      gramsMultiplier: '1',
+      hoursMultiplier: '1',
+      materialId: null,
+      swatchHex,
+      filament: null,
+    });
+    const profiled: Catalog = {
+      ...catalog,
+      products: new Map([
+        [
+          'vase',
+          {
+            ...vase,
+            sizes: [],
+            partColourGroup: 'Parts',
+            colours: [
+              row('White', '#ffffff', 'Body'),
+              row('Black', '#000000', 'Foot'),
+            ],
+            printProfile: {
+              version: 1,
+              layers: 10,
+              right: '#808080',
+              start: {},
+              weights: {
+                grams: { flushed: 0, change: 1, nozzle: 0 },
+                hours: { flushed: 0, change: 0.1, nozzle: 0 },
+              },
+              values: {},
+              pieces: [
+                { hex: '#ffffff', runs: [0, 10] },
+                { hex: '#000000', runs: [0, 10] },
+              ],
+            },
+          },
+        ],
+      ]),
+      values: new Map([
+        [valueKey('Parts', 'White'), value('#f5f5f5')],
+        [valueKey('Parts', 'Black'), value('#1c1c1c')],
+      ]),
+    };
+    const takes = (Body: string) =>
+      estimateItem(profiled, calculator, 'vase', [
+        { group: 'Body', value: Body },
+        { group: 'Foot', value: 'Black' },
+      ]);
+    expect(takes('White')).toMatchObject({
+      gramsPerUnit: '100',
+      hoursPerUnit: '5',
+    });
+    // One colour: its ten changes of filament less.
+    expect(takes('Black')).toMatchObject({
+      gramsPerUnit: '90',
+      hoursPerUnit: '4',
+      colours: [{ colour: 'Black', gramsPerUnit: '90.00' }],
+    });
+  });
+
   it('uses the product’s own grams without sizes', () => {
     expect(estimateItem(catalog, calculator, 'stand', [])).toMatchObject({
       unitCost: '4.00',

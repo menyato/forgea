@@ -31,6 +31,7 @@ import {
 } from '../generated/prisma/enums.js';
 // How customers see a size and orders store it: one rule, kept with the estimates.
 import { sizeLabel } from '../stock/production-estimate.js';
+import { printedExtra } from './printed-extra.js';
 export { sizeLabel };
 
 /** What a product is made of besides its own print, as it is costed and listed. */
@@ -170,7 +171,10 @@ export interface Configuration {
     pricePerGram?: string;
     wasteIncluded?: boolean;
   };
-  /** What its text and logo slots and its own light panel add, as chosen (may be negative). */
+  /**
+   * What its shapes and colours (`printProfile`), its text and logo slots and its own light panel
+   * add, as chosen (may be negative).
+   */
   extra?: { grams: string; printHours: string };
 }
 
@@ -182,7 +186,9 @@ export function withExtra(
   configuration: Configuration,
   ...extras: readonly (PrintExtra | null | undefined)[]
 ): Configuration {
-  const given = extras.filter((e): e is PrintExtra => !!e);
+  const given = [configuration.extra, ...extras].filter(
+    (e): e is PrintExtra => !!e,
+  );
   if (given.length === 0) return configuration;
   return {
     ...configuration,
@@ -410,7 +416,28 @@ export class ProductConfigurator {
     result.configKey = JSON.stringify(
       [...result.selections].sort((a, b) => a.groupId.localeCompare(b.groupId)),
     );
-    return result;
+    return allIn ? result : withExtra(result, this.profiled(product, result));
+  }
+
+  /** What the shapes and colours chosen take more or less than its own, by its print profile. */
+  private profiled(
+    product: ConfigurableProduct,
+    { chosen, base }: Configuration,
+  ): PrintExtra | null {
+    // A variant's own file has its own slicer's numbers.
+    if (base?.pricePerGram !== undefined) return null;
+    return printedExtra(
+      product.printProfile,
+      product.colours,
+      (label) =>
+        product.partColourGroup?.values.find((v) => v.label === label)
+          ?.swatchHex,
+      chosen,
+      {
+        grams: product.grams.toString(),
+        printHours: product.printHours.toString(),
+      },
+    );
   }
 
   /** No more colours than one print takes (the page keeps within it; this is the rule). */

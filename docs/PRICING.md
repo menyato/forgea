@@ -11,10 +11,10 @@
   total, so cash-on-delivery in LBP is exact and later rate changes never rewrite old orders.
 - **Cash rounding:** LBP amounts round half-up to the nearest LBP 5,000; USD to the cent.
 
-| Currency | Decimals | Cash step | Default rate |
-|---|---|---|---|
-| USD (base) | 2 | 0.01 | 1 |
-| LBP | 0 | 5,000 | 89,500 per USD (market rate, spring 2026) |
+| Currency   | Decimals | Cash step | Default rate                              |
+| ---------- | -------- | --------- | ----------------------------------------- |
+| USD (base) | 2        | 0.01      | 1                                         |
+| LBP        | 0        | 5,000     | 89,500 per USD (market rate, spring 2026) |
 
 More currencies (e.g. EUR) are a row in the `currencies` table plus a rate — no code change.
 Phase 11 (sales, invoices, accounting) builds on the same tables.
@@ -24,29 +24,29 @@ Phase 11 (sales, invoices, accounting) builds on the same tables.
 Researched 2026-10-26; applied by migration `20261026180000_multi_currency`. All are
 admin-editable (Phase 8); the migration only replaces values that still hold earlier defaults.
 
-| Setting | Value | Basis |
-|---|---|---|
-| Material: PLA | $0.020 / g | Beirut retail $18–24 per kg (Cube 3D, 3DFactory LB, 3D Maker) |
-| Material: PETG | $0.022 / g | Estimate: no Lebanese PETG listing found; priced slightly above PLA |
-| Material: ASA | $0.025 / g | Estimate: no Lebanese ASA listing found |
-| Machine rate | $1.50 / hour | Printer depreciation (~$0.42/h) + maintenance (~$0.10/h) + generator-era electricity and overhead |
-| Purge / waste | 5 % | |
-| Failure allowance | 8 % | Guides put experienced print farms at 5–10 % failures |
-| Labor per unit | $1.50 | Support removal and light finishing |
-| Packaging per unit | $0.75 | |
-| Markup | × 1.6 | |
-| Rush fee | 30 % | |
-| Delivery | $5 | Greater Beirut couriers charge ~$3–6; other cities $5–10, rural $8–15 |
-| Deposit on custom items | 50 % | Project brief |
-| Bulk discounts | 5 % at 10, 10 % at 25, 15 % at 50 units | |
+| Setting                 | Value                                   | Basis                                                                                             |
+| ----------------------- | --------------------------------------- | ------------------------------------------------------------------------------------------------- |
+| Material: PLA           | $0.020 / g                              | Beirut retail $18–24 per kg (Cube 3D, 3DFactory LB, 3D Maker)                                     |
+| Material: PETG          | $0.022 / g                              | Estimate: no Lebanese PETG listing found; priced slightly above PLA                               |
+| Material: ASA           | $0.025 / g                              | Estimate: no Lebanese ASA listing found                                                           |
+| Machine rate            | $1.50 / hour                            | Printer depreciation (~$0.42/h) + maintenance (~$0.10/h) + generator-era electricity and overhead |
+| Purge / waste           | 5 %                                     |                                                                                                   |
+| Failure allowance       | 8 %                                     | Guides put experienced print farms at 5–10 % failures                                             |
+| Labor per unit          | $1.50                                   | Support removal and light finishing                                                               |
+| Packaging per unit      | $0.75                                   |                                                                                                   |
+| Markup                  | × 1.6                                   |                                                                                                   |
+| Rush fee                | 30 %                                    |                                                                                                   |
+| Delivery                | $5                                      | Greater Beirut couriers charge ~$3–6; other cities $5–10, rural $8–15                             |
+| Deposit on custom items | 50 %                                    | Project brief                                                                                     |
+| Bulk discounts          | 5 % at 10, 10 % at 25, 15 % at 50 units |                                                                                                   |
 
 ## What that gives
 
-| Example | Inputs | Price (USD) | ≈ LBP |
-|---|---|---|---|
-| Keychain, PLA | 10 g, 0.75 h | **$6.00** | 535,000 |
-| Phone stand, PLA | 60 g, 3 h | **$13.91** | 1,245,000 |
-| Electronics enclosure, PETG | 150 g, 8 h | **$31.26** | 2,800,000 |
+| Example                     | Inputs       | Price (USD) | ≈ LBP     |
+| --------------------------- | ------------ | ----------- | --------- |
+| Keychain, PLA               | 10 g, 0.75 h | **$6.00**   | 535,000   |
+| Phone stand, PLA            | 60 g, 3 h    | **$13.91**  | 1,245,000 |
+| Electronics enclosure, PETG | 150 g, 8 h   | **$31.26**  | 2,800,000 |
 
 ## The owner's own price
 
@@ -93,6 +93,22 @@ colour is priced by its own add-on (`extraPrice`), added once per part in it; th
 stay as the file says, so a colour's material price per gram is not applied to the part. The
 part starts in its row's colour, so the shop's "from" price includes that colour's add-on.
 Stock takes the part's grams from the colour chosen.
+
+### What the colours and shapes themselves take (print profile)
+
+A figure is about 15 g of plastic; the rest of its 50 to 200 g is changing filament, so it depends
+on which colours meet in one layer. One multiplier per shape can't say that (36 % off on average,
+once three times too much). A product may carry a **print profile** (`Product.printProfile`, made by
+Figurine Maker with the figure's catalogue file): the layers each piece prints in. The price then
+goes up the print layer by layer, counts the changes and what they flush, and adds the difference
+from the starting figure to the product's own grams and hours: `profileExtra` (@forgea/types),
+asked only through `printedExtra` (api), by the price and by the stock alike.
+
+Checked against 28 random orders really sliced: 2.8 % off on filament and 1.9 % on time on average,
+worst 9 g and half an hour. The version in one colour keeps its own sliced numbers. A new model
+clears the profile (the prices are then the product's own grams times its options' multipliers)
+until a catalogue file brings the new one. How the grams are shared among the reels stays in the
+proportions of the starting figure: the total is right, one reel's share is a guess.
 
 ## Not verified / to decide
 

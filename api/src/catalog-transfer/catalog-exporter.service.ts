@@ -3,11 +3,12 @@ import {
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
-import type {
-  CatalogAsset,
-  CatalogFile,
-  PrintFile,
-  ProductPart,
+import {
+  type CatalogAsset,
+  type CatalogFile,
+  isPrintProfile,
+  type PrintFile,
+  type ProductPart,
 } from '@forgea/types';
 import { CategoriesService } from '../categories/categories.service.js';
 import { MaterialsService } from '../materials/materials.service.js';
@@ -208,6 +209,9 @@ export class CatalogExporter {
           partColourGroup: p.partColourGroup?.name ?? null,
           maxColours: p.maxColours,
           likeness: p.likeness,
+          ...(isPrintProfile(p.printProfile)
+            ? { printProfile: p.printProfile }
+            : {}),
           family:
             p.family && p.familyLabel
               ? { name: p.family, group: p.familyGroup, label: p.familyLabel }

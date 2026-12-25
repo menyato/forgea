@@ -189,6 +189,7 @@ export class ProductionEstimator {
             hex: c.hex,
             filament: filamentOf(c.stockItem),
           })),
+          printProfile: p.printProfile,
           partColourGroup: p.partColourGroup?.name ?? null,
           sizes: p.sizes.map((s) => ({
             // As orders store it: a variant by its name and measurements.

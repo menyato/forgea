@@ -331,13 +331,14 @@ export class ProductsRepository {
     return this.prisma.stockItem.count({ where: { id: { in: [...ids] } } });
   }
 
-  create(
+  async create(
     dto: SaveProductDto,
     slicedFile: boolean,
     printFiles: readonly ProductPrintFileView[],
   ): Promise<ConfigurableProduct> {
     return this.prisma.product.create({
       data: {
+        ...(await this.profileOfModel(dto)),
         ...fields(dto),
         slicedFile,
         printFiles: { create: printFiles.map(printFileRow) },
@@ -355,6 +356,18 @@ export class ProductsRepository {
       },
       include: withConfiguration,
     });
+  }
+
+  /** A copy of a product keeps its model, so what that model takes to print too. */
+  private async profileOfModel({ modelFileKey, printProfile }: SaveProductDto) {
+    if (!modelFileKey || printProfile) return {};
+    const same = await this.prisma.product.findFirst({
+      where: { modelFileKey, printProfile: { not: Prisma.DbNull } },
+      select: { printProfile: true },
+    });
+    return same
+      ? { printProfile: same.printProfile as Prisma.InputJsonObject }
+      : {};
   }
 
   /** The parts and products chosen as components, as they are costed. */
@@ -446,6 +459,11 @@ export class ProductsRepository {
     printFiles: readonly ProductPrintFileView[],
   ): Promise<ConfigurableProduct> {
     return this.prisma.$transaction(async (tx) => {
+      // A print profile is its model's: another model has none until it is given one.
+      await tx.product.updateMany({
+        where: { id, modelFileKey: { not: dto.modelFileKey ?? null } },
+        data: { printProfile: Prisma.DbNull },
+      });
       await tx.productPrintFile.deleteMany({ where: { productId: id } });
       await tx.productOptionValue.deleteMany({ where: { productId: id } });
       await tx.productOptionGroup.deleteMany({ where: { productId: id } });
@@ -568,6 +586,10 @@ const fields = (dto: SaveProductDto) => ({
       : null,
   // The reels one print takes: only where customers choose its colours.
   likeness: dto.likeness ?? false,
+  // Not said: as it is, until its model is another one (`update`).
+  ...(dto.printProfile
+    ? { printProfile: dto.printProfile as unknown as Prisma.InputJsonObject }
+    : {}),
   maxColours: dto.colours.some((c) => c.part) ? (dto.maxColours ?? null) : null,
   family: dto.family?.name ?? null,
   familyGroup: dto.family?.group || null,

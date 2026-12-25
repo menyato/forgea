@@ -1,4 +1,6 @@
 import {
+  isPrintProfile,
+  type PrintProfile,
   OptionKind,
   PRICE_LINES,
   type PriceLine,
@@ -22,6 +24,7 @@ import {
   MaxLength,
   Min,
   MinLength,
+  ValidateBy,
   ValidateIf,
   ValidateNested,
 } from 'class-validator';
@@ -58,6 +61,16 @@ import {
 } from './text-studio.dto.js';
 import { OptionalText } from './rules.js';
 import { LightChoiceDto, ProductLightDto } from './light.dto.js';
+
+/** A print profile (@forgea/types): checked whole, it decides a price. */
+const IsProfile = () =>
+  ValidateBy({
+    name: 'isPrintProfile',
+    validator: {
+      validate: isPrintProfile,
+      defaultMessage: () => 'printProfile is not a print profile',
+    },
+  });
 
 // Every rule for the catalog is configured in the dashboard; these DTOs only keep the data
 // well-formed. One "Save…" DTO serves both create (POST) and edit (PUT): the form always sends
@@ -624,6 +637,11 @@ export class SaveProductDto {
   @IsOptional()
   @IsBoolean()
   likeness?: boolean;
+
+  /** What it takes in every shape and colour; none: as it is while its model stays the same. */
+  @IsOptional()
+  @IsProfile()
+  printProfile?: PrintProfile;
 
   /** The family it is a style of; none: it stands alone. */
   @IsOptional()
