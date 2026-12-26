@@ -139,6 +139,7 @@ export class CartService {
     }
     // Its text and logos, checked and measured (400 if they can't be made).
     const slots = await this.slots.measure(product, slotChoices);
+    this.configurator.withSlots(product, configuration, slots);
     // Its own light panel: one made for this product (400 otherwise).
     const panel = await this.lightPanels.forLine(product, light, true);
     const resolved = await this.which(owner);
@@ -298,12 +299,16 @@ export class CartService {
         throw error;
       }
       if (!line.measurement) {
-        const configuration = this.configureSaved(item.product, item.options);
+        const configuration = this.configureSaved(
+          item.product,
+          item.options,
+          line.slotsMeasured,
+        );
         if (configuration)
           line.unitPrice = this.configurator.unitPrice(
             calculator,
             item.product,
-            withExtra(configuration, line.slotsMeasured, line.panel?.extra),
+            withExtra(configuration, line.panel?.extra),
           );
       }
       line.slots = line.slotsMeasured?.summary ?? [];
@@ -420,19 +425,23 @@ export class CartService {
       items.flatMap((i) => (i.freeOfferId ? [i.freeOfferId] : [])),
     );
     return items.flatMap((i): CheckoutLine[] => {
-      const configuration = this.configureSaved(i.product, i.options);
+      const slotsMeasured =
+        (i.slotChoices as MeasuredSlotsResult | null) ?? null;
+      const configuration = this.configureSaved(
+        i.product,
+        i.options,
+        slotsMeasured,
+      );
       if (!configuration) return [];
       // A personalised piece keeps its measurement; a product no longer personalised (or a
       // line from before it was) can't be bought as it is.
       const measurement = (i.design as Measurement | null) ?? null;
       if (!!i.product.textStyle !== !!measurement) return [];
-      const slotsMeasured =
-        (i.slotChoices as MeasuredSlotsResult | null) ?? null;
       // Its own panel, priced with today's settings; a product that no longer takes it
       // can't be bought as it is.
       const panel = i.lightPanel ? pricedPanel(i.product, i.lightPanel) : null;
       if (i.lightPanel && !panel) return [];
-      const priced = withExtra(configuration, slotsMeasured, panel?.extra);
+      const priced = withExtra(configuration, panel?.extra);
       return [
         {
           id: i.id,
@@ -465,9 +474,14 @@ export class CartService {
   private configureSaved(
     product: CartRow['items'][number]['product'],
     saved: unknown,
+    slots: MeasuredSlotsResult | null = null,
   ) {
     try {
-      return this.configurator.configure(product, saved as OptionSelection[]);
+      return this.configurator.withSlots(
+        product,
+        this.configurator.configure(product, saved as OptionSelection[]),
+        slots,
+      );
     } catch (error) {
       if (error instanceof BadRequestException) return null;
       throw error;

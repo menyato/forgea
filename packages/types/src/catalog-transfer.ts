@@ -1,4 +1,6 @@
+import type { DesignSlot } from '@forgea/text3d/design';
 import type { PrintProfile } from './print-profile.js';
+import type { ProductLook } from './product-looks.js';
 import type { PriceLine } from './custom-requests.js';
 import type { PartShownFor, ProductFamily, ProductPart } from './catalog.js';
 import type {
@@ -174,6 +176,16 @@ export interface CatalogProduct {
   maxColours?: number | null;
   /** What it takes in every shape and colour (absent: kept while its model is, or none). */
   printProfile?: PrintProfile | null;
+  /** Ready-made looks of its options (absent: kept while its model is, or none). */
+  looks?: ProductLook[] | null;
+  /**
+   * Places for text and logos on its model, their colour by its label in `partColourGroup`; text
+   * starts in `font` when it is here, else in the first one (absent: kept, or none).
+   */
+  slots?: (Omit<
+    DesignSlot,
+    'colour' | 'defaultFontId' | 'logoId' | 'logoChoices'
+  > & { colour: string; font?: string })[];
   /** Customers may have it made like someone, from a photo (absent: kept, or no). */
   likeness?: boolean;
   /** The family it is a style of (absent: kept, or none). */

@@ -52,9 +52,21 @@ export interface PrintedAs {
   picked: Readonly<Record<string, string>>;
   /** By file colour, both `#rrggbb`; a colour not named prints as it is. */
   colours: Readonly<Record<string, string>>;
+  /** What is added to it (a name, a logo): the colour it prints in and its layers (`layersOf`). */
+  added?: readonly { hex: string; runs: number[] }[];
+}
+
+/** The layers from one height to another (mm), as Figurine Maker's figures are sliced. */
+export function layersOf(from: number, to: number): number[] {
+  const at = (z: number) =>
+    z <= FIRST_LAYER ? 0 : (z - FIRST_LAYER) / LAYER + 1;
+  return [Math.floor(at(from)), Math.ceil(at(to))];
 }
 
 const GRAMS_PER_MM3 = 0.00124;
+/** Layer heights, mm (`FIRST` and `LAYER` in figtool/takes.py). */
+const FIRST_LAYER = 0.2;
+const LAYER = 0.12;
 /** From here up to the last change, both nozzles come to the prime tower in every layer. */
 const PRIMED_FROM = 3;
 
@@ -102,6 +114,8 @@ function changes(profile: PrintProfile, as: PrintedAs): FilamentChanges {
     (as.colours[hex.toLowerCase()] ?? hex).toLowerCase();
   const right = inColour(profile.right);
   const layers = layerColours(profile, as.picked, inColour);
+  for (const { hex, runs } of as.added ?? [])
+    eachLayer(runs, layers.length, (i) => layers[i]!.add(hex.toLowerCase()));
   const last = lastChange(layers);
   const cheapest = new Map<string, Way>();
   let purged = 0;

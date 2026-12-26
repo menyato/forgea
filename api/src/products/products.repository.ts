@@ -62,17 +62,19 @@ export class ProductsRepository {
               { textStyle: 'STANDING_LOGO' as const },
             ],
           }
-        : query.design === 'yours'
-          ? {
-              OR: [
-                { textStyle: { not: null } },
-                // A slot customers may change (jsonb containment: any element with it).
-                { designSlots: { array_contains: [{ editable: true }] } },
-                // A style of a family (a figure): made theirs by its style and colours.
-                { family: { not: null } },
-              ],
-            }
-          : {}),
+        : query.design === 'figure'
+          ? { likeness: true }
+          : query.design === 'yours'
+            ? {
+                OR: [
+                  { textStyle: { not: null } },
+                  // A slot customers may change (jsonb containment: any element with it).
+                  { designSlots: { array_contains: [{ editable: true }] } },
+                  // A style of a family (a figure): made theirs by its style and colours.
+                  { family: { not: null } },
+                ],
+              }
+            : {}),
     };
     const where: Prisma.ProductWhereInput = activeOnly
       ? {
@@ -338,7 +340,7 @@ export class ProductsRepository {
   ): Promise<ConfigurableProduct> {
     return this.prisma.product.create({
       data: {
-        ...(await this.profileOfModel(dto)),
+        ...(await this.keptOfModel(dto)),
         ...fields(dto),
         slicedFile,
         printFiles: { create: printFiles.map(printFileRow) },
@@ -358,16 +360,22 @@ export class ProductsRepository {
     });
   }
 
-  /** A copy of a product keeps its model, so what that model takes to print too. */
-  private async profileOfModel({ modelFileKey, printProfile }: SaveProductDto) {
-    if (!modelFileKey || printProfile) return {};
+  /** A copy of a product keeps its model, so what that model takes to print and its looks too. */
+  private async keptOfModel({
+    modelFileKey,
+    printProfile,
+    looks,
+  }: SaveProductDto) {
+    if (!modelFileKey || printProfile || looks) return {};
     const same = await this.prisma.product.findFirst({
       where: { modelFileKey, printProfile: { not: Prisma.DbNull } },
-      select: { printProfile: true },
+      select: { printProfile: true, looks: true },
     });
-    return same
-      ? { printProfile: same.printProfile as Prisma.InputJsonObject }
-      : {};
+    if (!same) return {};
+    return {
+      printProfile: same.printProfile as Prisma.InputJsonObject,
+      ...(same.looks ? { looks: same.looks as Prisma.InputJsonArray } : {}),
+    };
   }
 
   /** The parts and products chosen as components, as they are costed. */
@@ -459,10 +467,10 @@ export class ProductsRepository {
     printFiles: readonly ProductPrintFileView[],
   ): Promise<ConfigurableProduct> {
     return this.prisma.$transaction(async (tx) => {
-      // A print profile is its model's: another model has none until it is given one.
+      // A print profile and looks are its model's: another model has none until it is given them.
       await tx.product.updateMany({
         where: { id, modelFileKey: { not: dto.modelFileKey ?? null } },
-        data: { printProfile: Prisma.DbNull },
+        data: { printProfile: Prisma.DbNull, looks: Prisma.DbNull },
       });
       await tx.productPrintFile.deleteMany({ where: { productId: id } });
       await tx.productOptionValue.deleteMany({ where: { productId: id } });
@@ -589,6 +597,9 @@ const fields = (dto: SaveProductDto) => ({
   // Not said: as it is, until its model is another one (`update`).
   ...(dto.printProfile
     ? { printProfile: dto.printProfile as unknown as Prisma.InputJsonObject }
+    : {}),
+  ...(dto.looks
+    ? { looks: dto.looks as unknown as Prisma.InputJsonArray }
     : {}),
   maxColours: dto.colours.some((c) => c.part) ? (dto.maxColours ?? null) : null,
   family: dto.family?.name ?? null,

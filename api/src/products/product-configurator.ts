@@ -22,6 +22,8 @@ import {
   coloursUsed,
   type ProductColouring,
   startingChoice,
+  layersOf,
+  type PrintedAs,
 } from '@forgea/types';
 import { Prisma } from '../generated/prisma/client.js';
 import {
@@ -180,6 +182,11 @@ export interface Configuration {
 
 /** Grams and hours a choice adds to the product's own print (a slot, a panel). */
 export type PrintExtra = { grams: string; printHours: string };
+
+/** What a product's text and logos take: their plastic, and how high each colour reaches. */
+interface SlotsTaken extends PrintExtra {
+  reaches?: readonly { id: string; heights: [number, number] }[];
+}
 
 /** The configuration with what its slots, panel… add to its print, summed. */
 export function withExtra(
@@ -419,10 +426,71 @@ export class ProductConfigurator {
     return allIn ? result : withExtra(result, this.profiled(product, result));
   }
 
+  /**
+   * The configuration with its text and logos on it. They print in the colours of the piece where
+   * one print takes only so many, and what they take is their plastic and, by its print profile,
+   * the filament changes in their layers. 400 when a colour isn't in the piece.
+   */
+  withSlots(
+    product: ConfigurableProduct,
+    configuration: Configuration,
+    slots: SlotsTaken | null,
+  ): Configuration {
+    // A cart line from before they were measured this way: its plastic only.
+    if (!slots?.reaches?.length) return withExtra(configuration, slots);
+    const { colours, allIn } = this.coloursIn(product, configuration);
+    if (
+      product.maxColours !== null &&
+      slots.reaches.some((s) => !colours.has(s.id))
+    )
+      throw new BadRequestException(
+        'The text and logo print in the colours of the piece: choose one of those',
+      );
+    if (allIn) return withExtra(configuration, slots);
+    const swatches = new Map(
+      product.partColourGroup?.values.map((v) => [v.id, v.swatchHex]),
+    );
+    const added = slots.reaches.flatMap(({ id, heights }) => {
+      const hex = swatches.get(id);
+      return hex ? [{ hex, runs: layersOf(...heights) }] : [];
+    });
+    const [with_, without] = [added, []].map((a) =>
+      this.profiled(product, configuration, a),
+    );
+    if (!with_ || !without) return withExtra(configuration, slots);
+    const more = (of: keyof PrintExtra) =>
+      new Prisma.Decimal(with_[of]).minus(without[of]).toString();
+    return withExtra(configuration, slots, {
+      grams: more('grams'),
+      printHours: more('printHours'),
+    });
+  }
+
+  /** The colours a configuration prints in (part colours' values), and whether it is all in one. */
+  private coloursIn(
+    product: ConfigurableProduct,
+    { selections }: Configuration,
+  ): { colours: Set<string>; allIn: boolean } {
+    const chosen = new Map(selections.map((s) => [s.groupId, s.valueId]));
+    const size = product.sizes.find(
+      (s) => s.id === chosen.get(PRODUCT_SIZE_GROUP_ID),
+    );
+    const one = this.oneColour(product, size);
+    if (one) return { colours: new Set([one.id]), allIn: true };
+    const parts = this.partOptions(product).flatMap(
+      (o) => chosen.get(o.groupId) ?? [],
+    );
+    return {
+      colours: new Set([...this.fixedColours(product), ...parts]),
+      allIn: false,
+    };
+  }
+
   /** What the shapes and colours chosen take more or less than its own, by its print profile. */
   private profiled(
     product: ConfigurableProduct,
     { chosen, base }: Configuration,
+    added: PrintedAs['added'] = [],
   ): PrintExtra | null {
     // A variant's own file has its own slicer's numbers.
     if (base?.pricePerGram !== undefined) return null;
@@ -437,6 +505,7 @@ export class ProductConfigurator {
         grams: product.grams.toString(),
         printHours: product.printHours.toString(),
       },
+      added,
     );
   }
 
@@ -691,7 +760,7 @@ export function partGroupId(productId: string, hex: string): string {
 type ConfigurableSize = ConfigurableProduct['sizes'][number];
 
 /** A part under this share of the print's grams is a small one (eyes, lips). */
-const DETAIL_SHARE = 0.03;
+const DETAIL_SHARE = 0.05;
 
 /** The part colour a colour that never changes prints as: from its reel, or named like it. */
 export const fixedChoice = <

@@ -402,6 +402,15 @@ export class CatalogImporter {
             : { maxColours: p.maxColours ?? undefined }),
           ...(p.likeness === undefined ? {} : { likeness: p.likeness }),
           ...(p.printProfile ? { printProfile: p.printProfile } : {}),
+          ...(p.looks ? { looks: p.looks } : {}),
+          ...(p.slots
+            ? {
+                slots: await this.slotsOf(
+                  p,
+                  groups.get(p.partColourGroup ?? ''),
+                ),
+              }
+            : {}),
           ...(p.family === undefined ? {} : { family: familyOf(p.family) }),
           ...(p.text
             ? {
@@ -464,6 +473,28 @@ export class CatalogImporter {
       });
     }
     return report;
+  }
+
+  /** A product's text and logo places with this installation's own fonts and colours. */
+  private async slotsOf(p: CatalogProduct, group: OptionGroupView | undefined) {
+    const fonts = (await this.fonts.list()).filter((f) => f.active);
+    return p.slots!.map(({ colour, font, ...slot }) => {
+      const value = group?.values.find((v) => v.label === colour);
+      if (!value)
+        throw new BadRequestException(
+          `slots: "${slot.label}" is in a colour the product doesn't come in ("${colour}")`,
+        );
+      return {
+        ...slot,
+        colour: value.id,
+        ...(slot.kind === 'TEXT'
+          ? {
+              defaultFontId: (fonts.find((f) => f.name === font) ?? fonts[0])
+                ?.id,
+            }
+          : {}),
+      };
+    });
   }
 
   /** Stores a file from the catalog through quarantine and inspection, once per content. */

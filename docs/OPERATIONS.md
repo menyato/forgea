@@ -295,7 +295,7 @@ product list still shows every style.
 X2D: four reels in the AMS and the outside spool). At the limit, the shop greys out new colours and
 says to give two parts the same one; an order over it is refused.
 
-**Colours a part may have** (on **Colours**, *Colours customers may pick for it*): tick a few for a
+**Colours a part may have** (on **Colours**, _Colours customers may pick for it_): tick a few for a
 part and customers choose only from those (skin, lips, eyes, hair, eyebrows); leave all unticked and
 every colour on the shelf is offered (clothes, the stand). Got a new skin-tone reel? Add it in Stock,
 then tick it here on each figure. When every ticked colour runs out, the part keeps its starting one.
@@ -315,7 +315,14 @@ of one colour share a reel, and purging follows the new colours). Check that eac
 the reel you loaded, slice and print. A variant with its own sliced file prints from that file.
 
 **The figures** come from Figurine Maker on the studio's computer, one catalogue file each: import
-them under **Import & export**.
+them under **Import & export**. Their pages start with ready-made looks: an **Expression** (happy, sad,
+surprised) or a whole **Look** (graduate, doctor) picks several options at once, **Surprise me** makes one up,
+and **Share this design** gives a link that opens the piece exactly as it was designed. The looks come
+with the file and stay as long as the product keeps that 3D model. **Head pose** and **Face shape** turn
+and shape the same model: the order's 3MF has the head already turned. **A name on the stand** and **A logo
+on the stand** are the customer's to type, add, drag, size and move to the back; they print in one of the
+figure's own colours, and the price counts the filament changes they take. Look at a customer's logo before
+printing it: other companies' logos need their permission.
 
 **Custom requests by outcome**: Orders → Custom requests filters **New**, **Quote sent**,
 **Accepted**, **Declined** and **Cancelled**; a request's Quotations panel counts its quotations

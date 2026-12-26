@@ -1,4 +1,5 @@
 import {
+  formsMoved,
   isWorn,
   type ModelPieces,
   type Wear,
@@ -359,6 +360,15 @@ export function readThreeMf(data: Uint8Array): ThreeMfModel {
     pieces: swappable && {
       start: swappable.start,
       choices: swappable.choices,
+      // As placed on the plate, like the parts: a figure stands there upright.
+      ...(swappable.forms && root.build[0]
+        ? {
+            forms: formsMoved(
+              swappable.forms,
+              root.build[0].transform.slice(9) as [number, number, number],
+            ),
+          }
+        : {}),
     },
     info: {
       sizeMm: [0, 1, 2].map((a) => round(max[a]! - min[a]!, 2)) as [

@@ -18,30 +18,33 @@ export function meta({ matches }: Route.MetaArgs) {
     path: '/design',
     title: 'Design yours — Forgea',
     description:
-      'Turn your logo into a 3D-printed piece, add your name, or put them on one of our designs.',
+      'Make a little figure your way, turn your logo into a 3D-printed piece, add your name, or put them on one of our designs.',
   });
 }
 
 /**
- * Design yours: start from the customer's own logo (a keychain or tag made from it, with or
+ * Design yours: a figure made piece by piece, the customer's own logo (a keychain or tag made from it, with or
  * without their name), or put their name or logo on one of the studio's pieces. Each piece
  * is designed in 3D on its own page and priced by the API.
  */
 export async function loader({ context }: Route.LoaderArgs) {
   const api = context.get(apiContext);
-  const [fromLogo, yours, currencies, categories] = await Promise.all([
+  const [figures, fromLogo, yours, currencies, categories] = await Promise.all([
+    api.get<Page<ProductListItem>>('/products?design=figure&limit=12'),
     api.get<Page<ProductListItem>>('/products?design=logo&limit=24'),
     api.get<Page<ProductListItem>>('/products?design=yours&limit=48'),
     api.get<CurrencyQuote[]>('/currencies'),
     api.get<CategoryView[]>('/categories'),
   ]);
   if (!yours.ok) throw new Response(yours.message, { status: yours.status });
-  const logoIds = new Set(
-    fromLogo.ok ? fromLogo.data.items.map((p) => p.id) : [],
+  const first = new Set(
+    [figures, fromLogo].flatMap((r) =>
+      r.ok ? r.data.items.map((p) => p.id) : [],
+    ),
   );
-  // Everything else customers make theirs (the logo pieces are listed first, once), shelved by
+  // Everything else customers make theirs (figures and logo pieces are listed first, once), shelved by
   // the shop's categories in their order, each under its name and the owner's description.
-  const rest = yours.data.items.filter((p) => !logoIds.has(p.id));
+  const rest = yours.data.items.filter((p) => !first.has(p.id));
   const order = (categories.ok ? categories.data : []).filter((c) => c.active);
   const shelves = order
     .map((c) => ({
@@ -61,6 +64,7 @@ export async function loader({ context }: Route.LoaderArgs) {
       products: others,
     });
   return {
+    figures: figures.ok ? figures.data.items : [],
     fromLogo: fromLogo.ok ? fromLogo.data.items : [],
     shelves,
     lbp: (currencies.ok ? currencies.data : []).find((c) => c.code === 'LBP'),
@@ -68,7 +72,7 @@ export async function loader({ context }: Route.LoaderArgs) {
 }
 
 export default function Design({ loaderData }: Route.ComponentProps) {
-  const { fromLogo, shelves, lbp } = loaderData;
+  const { figures, fromLogo, shelves, lbp } = loaderData;
   return (
     <main className={`${PAGE_WIDTH} grid gap-12 py-10`}>
       <header className="grid max-w-2xl gap-3">
@@ -82,6 +86,25 @@ export default function Design({ loaderData }: Route.ComponentProps) {
           choose.
         </p>
       </header>
+
+      {figures.length > 0 && (
+        <section aria-labelledby="figures" className="grid gap-5">
+          <div className="grid max-w-2xl gap-1">
+            <h2
+              id="figures"
+              className="font-display text-2xl font-bold tracking-tight"
+            >
+              Make your own figure
+            </h2>
+            <p className="text-sm text-text-muted">
+              Choose the face, the hair or hijab, the clothes and what goes on
+              the head, put a letter on the stand, then colour every part. You
+              see each change in 3D.
+            </p>
+          </div>
+          <Cards products={figures} lbp={lbp} />
+        </section>
+      )}
 
       {fromLogo.length > 0 && (
         <section aria-labelledby="from-logo" className="grid gap-5">

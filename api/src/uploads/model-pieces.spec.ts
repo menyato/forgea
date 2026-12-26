@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { zipTextFiles } from '../common/zip-writer.js';
 import { makeVariants, threeMfInfo } from './model-processing.js';
 import { glbJson } from './glb-check.js';
+import { printReady } from './print-ready.js';
 import { recoloured } from './recolour.js';
 import { readThreeMf, threeMfEntries } from './three-mf.js';
 
@@ -154,5 +155,87 @@ describe('a model in swappable pieces', () => {
       1, 2, 3, 4,
     ]);
     expect(readThreeMf(project(null)).pieces).toBeNull();
+  });
+});
+
+describe('a name on a model in swappable pieces', () => {
+  /** One triangle standing on the head (binary STL). */
+  const name = () => {
+    const stl = Buffer.alloc(84 + 50);
+    stl.writeUInt32LE(1, 80);
+    [1, 1, 1, 3, 1, 1, 1, 1, 3].forEach((n, i) =>
+      stl.writeFloatLE(n, 84 + 12 + i * 4),
+    );
+    return new Uint8Array(stl);
+  };
+  const file = zipTextFiles(
+    [...threeMfEntries(project())].map(([path, entry]) => ({
+      name: path,
+      text: entry
+        .read()
+        .toString('utf8')
+        .replace(
+          '<model unit',
+          '<model xmlns:p="http://schemas.microsoft.com/3dmanufacturing/production/2015/06" unit',
+        ),
+    })),
+  );
+
+  it('prints from the filament its colour is on, with the parts of one colour joined', () => {
+    const order = printReady(
+      file,
+      null,
+      [{ label: 'Name: Sara', hex: '#1c1c1c', stl: name() }],
+      [
+        { from: '#e8dbb7', to: '#1c1c1c' },
+        { from: '#1c1c1c', to: '#1c1c1c' },
+      ],
+      { Glasses: 'Round' },
+    );
+    const settings = threeMfEntries(order!)
+      .get('Metadata/model_settings.config')!
+      .read()
+      .toString('utf8');
+    expect(settings).toContain('Name: Sara');
+    // The head, its first nose, the glasses and the name: all from one filament.
+    expect(
+      [...settings.matchAll(/key="extruder" value="(\d+)"/g)].map((m) => m[1]),
+    ).toEqual(['1', '1', '1', '1']);
+  });
+});
+
+describe('a head turned as picked', () => {
+  const forms = {
+    axis: [0, 0],
+    pivot: 0,
+    bend: [-2, -1],
+    choices: { 'Head pose': { Straight: {}, Turned: { turn: 90 } } },
+  };
+  const posable = project({
+    ...PIECES,
+    start: { ...PIECES.start, 'Head pose': 'Straight' },
+    choices: { ...PIECES.choices, 'Head pose': ['Straight', 'Turned'] },
+    forms,
+  });
+  const corners = (bytes: Uint8Array | null) =>
+    threeMfEntries(bytes!)
+      .get('3D/Objects/a.model')!
+      .read()
+      .toString('utf8')
+      .match(/<vertex [^>]*>/g)!;
+
+  it('is turned in the order file, and only when picked', () => {
+    expect(corners(recoloured(posable, [], {}))[1]).toBe(
+      '<vertex x="10" y="0" z="0"/>',
+    );
+    expect(corners(recoloured(posable, [], { 'Head pose': 'Turned' }))[1]).toBe(
+      '<vertex x="0.0000" y="10.0000" z="0.0000"/>',
+    );
+  });
+
+  it('is told to the viewer; forms that do not read are left out', () => {
+    expect(readThreeMf(posable).pieces?.forms).toEqual(forms);
+    const odd = project({ ...PIECES, forms: { axis: 'x' } });
+    expect(readThreeMf(odd).pieces).not.toHaveProperty('forms');
   });
 });

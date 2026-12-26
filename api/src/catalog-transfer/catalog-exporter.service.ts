@@ -7,6 +7,7 @@ import {
   type CatalogAsset,
   type CatalogFile,
   isPrintProfile,
+  isProductLooks,
   type PrintFile,
   type ProductPart,
 } from '@forgea/types';
@@ -212,6 +213,7 @@ export class CatalogExporter {
           ...(isPrintProfile(p.printProfile)
             ? { printProfile: p.printProfile }
             : {}),
+          ...(isProductLooks(p.looks) ? { looks: p.looks } : {}),
           family:
             p.family && p.familyLabel
               ? { name: p.family, group: p.familyGroup, label: p.familyLabel }

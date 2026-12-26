@@ -264,6 +264,13 @@ test('a figure in swappable pieces: the hat goes on, and only then has a colour'
           shownFor: { option: hat, values: ['Beanie'] },
         },
       ],
+      looks: [
+        {
+          group: 'Look',
+          name: 'Winter',
+          picks: { [hat]: 'Beanie', Hair: 'Black', 'Hat colour': 'Copper' },
+        },
+      ],
     },
   ];
   await page.goto('/admin/catalog');
@@ -282,6 +289,17 @@ test('a figure in swappable pieces: the hat goes on, and only then has a colour'
   await expect(colour).toHaveCount(0);
   await page.locator('label').filter({ hasText: 'Beanie' }).click();
   await expect(colour.getByRole('radio')).toHaveCount(4);
+  // A ready-made look picks the shape and the colours at once; a link opens on a design.
+  const winter = page.getByRole('button', { name: 'Winter' });
+  await expect(winter).toHaveAttribute('aria-pressed', 'false');
+  await winter.click();
+  await expect(winter).toHaveAttribute('aria-pressed', 'true');
+  await expect(colour.getByLabel('Copper')).toBeChecked();
+  const design = JSON.stringify({ [hat]: 'Beanie', 'Hat colour': 'Black' });
+  await page.goto(
+    `/products/${figure.slug}?design=${encodeURIComponent(design)}`,
+  );
+  await expect(colour.getByLabel('Black')).toBeChecked();
   // A photo request starts from the shape too.
   await page.getByRole('link', { name: 'Start with a photo' }).click();
   await expect(page.getByLabel('Describe it')).toHaveValue(

@@ -42,6 +42,7 @@ import {
   SlotInputs,
   slotChoicesJson,
 } from '~/features/design-slots/slot-inputs';
+import { slotsInPrint } from '~/features/design-slots/slots-in-print';
 import { useSlotExtras } from '~/features/design-slots/use-slot-extras';
 import { depositRule } from '~/features/orders/deposit-rule';
 import { LightMaker } from '~/features/light-maker/light-maker';
@@ -54,14 +55,21 @@ import { LightSwitch, ViewToggle } from '~/features/model-viewer/light-switch';
 import { AddToCartForm, ProductHeading } from './product-parts';
 import {
   choose,
+  coloursIn,
+  designIn,
+  designQuery,
+  isWearing,
   modelColours,
   named,
   optionsFor,
   pickedPieces,
   startingWith,
+  surprise,
+  wearing,
 } from './part-colours';
 import { ProductMedia, viewSize } from './product-media';
 import { LikenessBox } from './likeness-box';
+import { ShareDesign } from './share-design';
 import { StylePicker } from './style-picker';
 
 export function meta({ loaderData: d, matches }: Route.MetaArgs) {
@@ -180,12 +188,12 @@ function CatalogProduct({
   const freeOffer =
     root?.offer?.product.id === product.id && !product.text ? root.offer : null;
   // Coming from another style of its family, the choices made there come along (only on a
-  // click: a page loaded afresh starts as the server drew it).
-  const brought = (useLocation().state as { choices?: unknown } | null)
-    ?.choices;
+  // click: a page loaded afresh starts as the server drew it). A link may say a design itself.
+  const { state, search } = useLocation();
+  const brought = (state as { choices?: unknown } | null)?.choices;
   const clicked = useNavigationType() !== NavigationType.Pop;
   const [choices, setChoices] = useState<Choices>(() =>
-    startingWith(product, clicked ? brought : null),
+    startingWith(product, (clicked && brought) || designIn(search)),
   );
   const options = useMemo(
     () => optionsFor(product, choices),
@@ -202,10 +210,7 @@ function CatalogProduct({
   );
   const optionsJson = JSON.stringify(selections);
   // Its text and logos, as the customer makes them theirs.
-  const [slotChoices, setSlotChoices] = useState<Record<string, SlotChoice>>(
-    {},
-  );
-  const slotsJson = slotChoicesJson(slotChoices);
+  const [slotsMade, setSlotChoices] = useState<Record<string, SlotChoice>>({});
   // Logos the customer brought: shown in 3D with the product's own.
   const [ownLogos, setOwnLogos] = useState<CustomerLogoView[]>([]);
   const addOwnLogo = useCallback(
@@ -215,7 +220,7 @@ function CatalogProduct({
       ),
     [],
   );
-  const slotsOffer = useMemo(
+  const allSlots = useMemo(
     () =>
       product.slots && {
         ...product.slots,
@@ -230,6 +235,14 @@ function CatalogProduct({
       },
     [product.slots, ownLogos],
   );
+  // In the colours of the piece, where one print takes only so many.
+  const { offer: slotsOffer, choices: slotChoices } = useMemo(() => {
+    const inPrint = coloursIn(product, choices);
+    return allSlots && inPrint
+      ? slotsInPrint(allSlots, slotsMade, inPrint)
+      : { offer: allSlots, choices: slotsMade };
+  }, [product, choices, allSlots, slotsMade]);
+  const slotsJson = slotChoicesJson(slotChoices);
   const {
     extras,
     movable,
@@ -451,6 +464,17 @@ function CatalogProduct({
           options={options}
           choices={choices}
           onChoose={(o, v) => setChoices((c) => choose(product, c, o, v) ?? c)}
+          looks={product.looks}
+          wears={(look) => isWearing(product, choices, look)}
+          onLook={(look) => setChoices((c) => wearing(product, c, look.picks))}
+          onSurprise={() => setChoices((c) => surprise(product, c))}
+          onStartAgain={() => setChoices(startingWith(product, null))}
+          share={
+            <ShareDesign
+              name={product.name}
+              path={`/products/${product.slug}${designQuery(product, choices)}`}
+            />
+          }
           full={(o, v) =>
             !!o.recolours && choose(product, choices, o, v) === null
           }

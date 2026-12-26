@@ -127,6 +127,12 @@ export const PRODUCT_COLOURS_MAX = 16;
 export const PRODUCT_FAMILY_NAME_MAX_LENGTH = 40;
 /** What customers call a part they recolour ("Body", "Ears"). */
 export const PRODUCT_PART_NAME_MAX_LENGTH = 40;
+/** The options a product may have, besides its sizes and its parts' colours. */
+export const PRODUCT_OPTIONS_MAX = 20;
+/** What one piece can be chosen by: every option, every part's colour, and its size. */
+export const SELECTIONS_MAX = PRODUCT_OPTIONS_MAX + PRODUCT_COLOURS_MAX + 1;
+/** The values of one option a product may offer (a figure's letters, in two alphabets). */
+export const OPTION_VALUES_MAX = 100;
 /** The colours one part may be limited to. */
 export const PART_CHOICES_MAX = 100;
 /** Sliced print files one product is printed from, and what each may be called. */

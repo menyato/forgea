@@ -15,6 +15,7 @@ import { filamentPreset } from './bambu-filaments.js';
 import { printProject } from './print-project.js';
 import type { MeasuredSlot } from './text-shaper.js';
 import type {
+  BuiltSlot,
   DesignSlot,
   FontSource,
   LogoInk,
@@ -273,6 +274,7 @@ const run = async (job: TextJob): Promise<TextResult> => {
       colour: b.colour,
       volumeMm3: b.volumeMm3,
       placement: b.placement,
+      heights: heightsOf(b.geometry),
       ...(b.place ? { place: b.place } : {}),
     })),
     ...(job.task === 'slots-stl'
@@ -286,6 +288,13 @@ const run = async (job: TextJob): Promise<TextResult> => {
       : {}),
   };
 };
+
+/** How low and how high a solid reaches. */
+function heightsOf(geometry: BuiltSlot['geometry']): [number, number] {
+  geometry.computeBoundingBox();
+  const { min, max } = geometry.boundingBox!;
+  return [min.z, max.z];
+}
 
 /** Coordinates to 5 decimals (a logo is 1 across: a thousandth of a millimetre at 100 mm). */
 function rounded(regions: Region[]): Region[] {

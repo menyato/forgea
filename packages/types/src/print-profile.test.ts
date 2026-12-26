@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   isPrintProfile,
+  layersOf,
   type PrintProfile,
   profileExtra,
   purgeBetween,
@@ -71,6 +72,21 @@ describe('profileExtra', () => {
     );
     expect(grams).toBe(0);
     expect(hours).toBeGreaterThan(3);
+  });
+
+  it('counts the layers a name is printed in', () => {
+    const plain = { picked: {}, colours: start };
+    const grams = (hex: string) =>
+      profileExtra(
+        profile(),
+        { ...plain, added: [{ hex, runs: layersOf(0.4, 0.75) }] },
+        start,
+      ).grams;
+    // Layers 2 to 5 (0.32 to 0.80 mm): a change in each, and back.
+    expect(layersOf(0.4, 0.75)).toEqual([2, 6]);
+    expect(grams(BLACK)).toBeGreaterThanOrEqual(4);
+    expect(grams(BLACK)).toBeLessThanOrEqual(5);
+    expect(grams(RED)).toBe(0);
   });
 
   it('leaves out the layers another choice covers', () => {

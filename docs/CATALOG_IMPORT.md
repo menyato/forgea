@@ -183,6 +183,11 @@ Newer files may also carry (all optional, so older files still import):
   have this part; left out = always there;
 - `printProfile` on a product: what it takes in every shape and colour (written by Figurine Maker; docs/PRICING.md);
   left out = kept while its model stays the same;
+- `looks` on a product: ready-made looks, `[{ "group": "Expression", "name": "Sad", "picks": { "Mouth": "Sad" } }]`,
+  the options and values by name (part colours too); left out = kept while its model stays the same;
+- `slots` on a product: places for text and logos on its model, as the dashboard keeps them, with `colour`
+  by its label in the part colours and `font` by its name (the first font when it isn't here); customers'
+  own logos only, not the studio's; exports leave them out; left out = kept;
 - `maxColours` on a product: the most colours one print takes (2 to 16);
 - `family` on a product: `{ "name", "group": "…" | null, "label" }`, the styles of one piece
   (a family's group), shown once in the shop and chosen on its page;

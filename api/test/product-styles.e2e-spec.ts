@@ -268,6 +268,13 @@ describe('Product styles, colours and finishes (e2e)', () => {
     expect(saved.colours.map((c) => c.choices)).toEqual([['Black', 'Red'], []]);
     const p = await page(saved.slug);
     expect(p.likeness).toBe(true);
+    const figures = (
+      await http()
+        .get('/products?design=figure&sort=createdAt&order=desc')
+        .expect(200)
+    ).body as Page<ProductListItem>;
+    expect(figures.items.map((i) => i.slug)).toContain(saved.slug);
+    expect(figures.items.map((i) => i.slug)).not.toContain(curly.slug);
     const labels = (part: string) =>
       p.options
         .find((o) => o.name === part)!
@@ -517,6 +524,67 @@ describe('Product styles, colours and finishes (e2e)', () => {
     expect(picked.chosen).toContain('Hat');
   });
 
+  it('brings the places for a name from the catalogue file, in the colours of the piece', async () => {
+    const file = (
+      await as(admin.cookie).get('/catalog-transfer/export').expect(200)
+    ).body as CatalogFile;
+    const slug = `named-${curly.slug}`;
+    const place = {
+      id: 'name',
+      kind: 'TEXT',
+      label: 'A name on the stand',
+      editable: true,
+      placement: { origin: [0, 0, 5], normal: [0, -1, 0], up: [0, 0, 1] },
+      heightMm: 5,
+      maxWidthMm: 20,
+      depthMm: 0.6,
+      defaultText: '',
+      font: 'Lalezar',
+    };
+    const sent = (colour: string) => ({
+      ...file,
+      materials: [],
+      categories: [],
+      optionGroups: [],
+      fonts: [],
+      parts: [],
+      products: [
+        {
+          ...file.products.find((x) => x.slug === curly.slug)!,
+          slug,
+          slots: [{ ...place, colour }],
+        },
+      ],
+    });
+    const load = (body: object) =>
+      http()
+        .post('/catalog-transfer/import?mode=update')
+        .set(CSRF)
+        .set('Cookie', admin.cookie)
+        .attach('file', Buffer.from(JSON.stringify(body)), 'catalog.json');
+    expect((await load(sent('Gold')).expect(400)).body.message).toMatch(
+      /doesn't come in \("Gold"\)/,
+    );
+    await load(sent('Red')).expect(200);
+    const p = await page(slug);
+    const [slot] = p.slots!.slots;
+    expect(slot).toMatchObject({ label: place.label, editable: true });
+    expect(p.slots!.fonts.map((f) => f.id)).toContain(slot!.defaultFontId);
+    const price = (slots: object[]) =>
+      http()
+        .post(`/products/${slug}/price`)
+        .set(CSRF)
+        .send({ options: [], slots });
+    const named = { slotId: 'name', text: 'Sara' };
+    const bare = Number((await price([]).expect(200)).body.unitPrice);
+    const more = Number((await price([named]).expect(200)).body.unitPrice);
+    expect(more).toBeGreaterThanOrEqual(bare);
+    const no = await price([
+      { ...named, colour: group.values['Black'] },
+    ]).expect(400);
+    expect(no.body.message).toMatch(/colours of the piece/);
+  });
+
   it('prices and takes the filament changes of what was chosen, by its print profile', async () => {
     const printProfile = {
       version: 1 as const,
@@ -552,8 +620,10 @@ describe('Product styles, colours and finishes (e2e)', () => {
         ? as(admin.cookie).put(`/products/${id}`, body)
         : as(admin.cookie).post('/products', body);
     };
+    const looks = [{ group: 'Look', name: 'Dark', picks: { Hair: 'Black' } }];
     await save({ printProfile: { version: 1 } }).expect(400);
-    const saved = (await save({ printProfile }).expect(201))
+    await save({ looks: [{ name: 'Nameless' }] }).expect(400);
+    const saved = (await save({ printProfile, looks }).expect(201))
       .body as AdminProduct;
     const kept = async (id: string) =>
       (await prisma.product.findUniqueOrThrow({ where: { id } })).printProfile;
@@ -564,12 +634,14 @@ describe('Product styles, colours and finishes (e2e)', () => {
     const copy = (await save({ slug: `copy-${saved.slug}` }).expect(201))
       .body as AdminProduct;
     expect(await kept(copy.id)).toEqual(printProfile);
+    expect((await page(copy.slug)).looks).toEqual(looks);
     const file = (
       await as(admin.cookie).get('/catalog-transfer/export').expect(200)
     ).body as CatalogFile;
-    expect(
-      file.products.find((x) => x.slug === saved.slug)!.printProfile,
-    ).toEqual(printProfile);
+    expect(file.products.find((x) => x.slug === saved.slug)).toMatchObject({
+      printProfile,
+      looks,
+    });
 
     // Ordered all in black: the ten changes of filament are not taken from the shelf.
     const customer = await signedInAs(app, Role.CUSTOMER);

@@ -123,6 +123,7 @@ function product(): ConfigurableProduct {
     studioOnly: false,
     likeness: false,
     printProfile: null,
+    looks: null,
     createdAt: now,
     updatedAt: now,
     optionGroups: [
@@ -500,6 +501,39 @@ describe('ProductConfigurator', () => {
       expect(withExtra(plain, { grams: '2', printHours: '1' }).extra).toEqual({
         grams: '-7',
         printHours: '1',
+      });
+    });
+
+    describe('a name on it', () => {
+      const name = (id: string) => ({
+        grams: '0.5',
+        printHours: '0.1',
+        reaches: [{ id, heights: [0.4, 0.75] as [number, number] }],
+      });
+
+      it('takes its plastic and the filament changes in its layers', () => {
+        const p: ConfigurableProduct = { ...parted(), ...profiled };
+        const all = configurator.configure(p, [
+          { groupId: body, valueId: 'black' },
+        ]);
+        const without = Number(all.extra!.grams);
+        // In the piece's own colour: its plastic only.
+        const same = configurator.withSlots(p, all, name('black'));
+        expect(Number(same.extra!.grams)).toBeCloseTo(without + 0.5);
+        const copper = configurator.withSlots(p, all, name('copper'));
+        expect(Number(copper.extra!.grams)).toBeGreaterThan(without + 3);
+        expect(configurator.withSlots(p, all, null)).toEqual(all);
+      });
+
+      it('keeps to the colours of a piece that takes only so many', () => {
+        const p: ConfigurableProduct = { ...parted(), maxColours: 3 };
+        const all = configurator.starting(p);
+        expect(() => configurator.withSlots(p, all, name('copper'))).toThrow(
+          /colours of the piece/,
+        );
+        expect(() =>
+          configurator.withSlots(p, all, name('black')),
+        ).not.toThrow();
       });
     });
 

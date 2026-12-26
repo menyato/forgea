@@ -2,6 +2,7 @@ import 'reflect-metadata';
 import { plainToInstance } from 'class-transformer';
 import { validateSync } from 'class-validator';
 import { describe, expect, it } from 'vitest';
+import { SELECTIONS_MAX } from './constants.js';
 import { AddCartItemDto, CheckoutDto } from './index.js';
 
 function check<T extends object>(cls: new () => T, plain: object) {
@@ -23,6 +24,24 @@ const delivery = {
   city: 'Beirut',
   addressLine: 'Hamra St, Bldg 12, 3rd floor',
 };
+
+describe('AddCartItemDto', () => {
+  const line = (choices: number) => ({
+    productId: '019a2000-0000-7000-8000-000000000001',
+    quantity: 1,
+    options: Array.from({ length: choices }, (_, i) => ({
+      groupId: `019a2000-0000-7000-8000-0000000001${String(i).padStart(2, '0')}`,
+      valueId: '019a2000-0000-7000-8000-000000000002',
+    })),
+  });
+
+  it('takes every option, part colour and size a product can have, no more', () => {
+    expect(check(AddCartItemDto, line(SELECTIONS_MAX)).fields).toEqual([]);
+    expect(check(AddCartItemDto, line(SELECTIONS_MAX + 1)).fields).toEqual([
+      'options',
+    ]);
+  });
+});
 
 describe('CheckoutDto', () => {
   it('accepts a delivery order', () => {

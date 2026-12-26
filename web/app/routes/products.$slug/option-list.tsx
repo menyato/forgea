@@ -1,4 +1,9 @@
-import { PRODUCT_SIZE_GROUP_ID, type ProductOption } from '@forgea/types';
+import {
+  PRODUCT_SIZE_GROUP_ID,
+  type ProductLook,
+  type ProductOption,
+} from '@forgea/types';
+import { Button } from '~/components/ui/button';
 import { type Choices, OptionPicker } from './option-picker';
 
 /** More options than this fold into rows, so the model stays in view while choosing. */
@@ -17,11 +22,26 @@ export function OptionList({
   options,
   choices,
   onChoose,
+  looks,
+  wears,
+  onLook,
+  onSurprise,
+  onStartAgain,
+  share,
   full,
 }: {
   options: readonly ProductOption[];
   choices: Choices;
   onChoose: (option: ProductOption, value: string) => void;
+  /** Ready-made looks, each several choices at once, and whether one is chosen now. */
+  looks: readonly ProductLook[];
+  wears: (look: ProductLook) => boolean;
+  onLook: (look: ProductLook) => void;
+  /** With many choices: a design made up at random, as a start. */
+  onSurprise: () => void;
+  onStartAgain: () => void;
+  /** Beside them: sends the design to somebody. */
+  share: React.ReactNode;
   /** Whether a choice can't be made now: the print already holds all the colours it takes. */
   full: (option: ProductOption, value: string) => boolean;
 }) {
@@ -35,13 +55,30 @@ export function OptionList({
       full={(v) => full(o, v)}
     />
   );
-  if (!isLong(options)) return options.map((o) => picker(o));
+  const quick = <Looks looks={looks} wears={wears} onLook={onLook} />;
+  if (!isLong(options))
+    return (
+      <>
+        {quick}
+        {options.map((o) => picker(o))}
+      </>
+    );
   const size = options.filter((o) => o.groupId === PRODUCT_SIZE_GROUP_ID);
   const shapes = options.filter((o) => !o.recolours && !size.includes(o));
   const colours = options.filter((o) => o.recolours);
   return (
     <>
       {size.map((o) => picker(o))}
+      <div className="flex flex-wrap gap-3">
+        <Button variant="secondary" onClick={onSurprise}>
+          Surprise me
+        </Button>
+        <Button variant="quiet" onClick={onStartAgain}>
+          Start again
+        </Button>
+        {share}
+      </div>
+      {quick}
       <Rows title="Shape" options={shapes} choices={choices} picker={picker} />
       <Rows
         title="Colours"
@@ -51,6 +88,38 @@ export function OptionList({
       />
     </>
   );
+}
+
+/** Quick starts: one click makes several choices ("Sad": eyes, brows and mouth). */
+function Looks({
+  looks,
+  wears,
+  onLook,
+}: {
+  looks: readonly ProductLook[];
+  wears: (look: ProductLook) => boolean;
+  onLook: (look: ProductLook) => void;
+}) {
+  return [...new Set(looks.map((l) => l.group))].map((group) => (
+    <fieldset key={group}>
+      <legend className="mb-2 text-lg font-semibold">{group}</legend>
+      <div className="flex flex-wrap gap-2">
+        {looks
+          .filter((l) => l.group === group)
+          .map((l) => (
+            <button
+              key={l.name}
+              type="button"
+              aria-pressed={wears(l)}
+              onClick={() => onLook(l)}
+              className="min-h-11 rounded-md border border-border px-3 text-sm hover:border-primary aria-pressed:border-primary aria-pressed:bg-surface aria-pressed:font-semibold"
+            >
+              {l.name}
+            </button>
+          ))}
+      </div>
+    </fieldset>
+  ));
 }
 
 function Rows({

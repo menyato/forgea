@@ -6,6 +6,7 @@ import type {
 import type { PriceLine } from './custom-requests.js';
 import type { PriceBreakdown } from './dashboard.js';
 import type { ShownColour } from './parts.js';
+import type { ProductLook } from './product-looks.js';
 import type { Money, ProductListItem } from './lists.js';
 import type { DesignSlot } from '@forgea/text3d/design';
 import type { ProductLightView } from './light.js';
@@ -143,6 +144,8 @@ export interface ProductDetail extends ProductListItem {
   colouring: ProductColouring | null;
   /** It can be made like someone the customer knows, from a photo (a custom request). */
   likeness: boolean;
+  /** Ready-made looks: several options picked at once; empty when it has none. */
+  looks: ProductLook[];
   /** The styles of its piece, this one among them; empty when it has none. */
   styles: ProductStyle[];
 }

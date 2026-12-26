@@ -8,6 +8,8 @@ const SNAP_MM = 1;
 
 const SMALL_BUTTON =
   'rounded-md border border-border bg-surface px-2.5 py-1.5 text-sm hover:border-accent disabled:opacity-50';
+/** A face of a colour we aren't told: a grey that black and white both show on, in either theme. */
+const UNKNOWN = '#9ca3a8';
 
 interface Painted {
   hex: string | undefined;
@@ -190,9 +192,9 @@ export function PlaceLogo({
         <g transform="scale(1,-1)">
           <path
             d={pathOf(place.regions)}
-            fill={place.hex ?? 'transparent'}
+            fill={place.hex ?? UNKNOWN}
             fillRule="evenodd"
-            className={place.hex ? 'stroke-border' : 'stroke-text-muted'}
+            className="stroke-border"
             strokeWidth={unit}
             pointerEvents="none"
           />

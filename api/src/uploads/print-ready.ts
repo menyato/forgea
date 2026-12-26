@@ -3,6 +3,7 @@ import { zipTextFiles } from '../common/zip-writer.js';
 import { glbJson } from './glb-check.js';
 import { purgeTable } from './purge-volumes.js';
 import { piecesOf, withPicked } from './model-pieces.js';
+import { recoloured } from './recolour.js';
 import { zipEntries } from './zip-reader.js';
 import {
   projectStructure,
@@ -34,6 +35,7 @@ export interface ExtraPart {
 
 /** How far outside a part's box an added part's centre may be and still belong to it (mm). */
 const REACH_MM = 3;
+const PROJECT = 'Metadata/project_settings.config';
 const FRAMES_FILE = 'Metadata/forgea_print_frames.json';
 const IDENTITY_4X4 = '1 0 0 0 0 1 0 0 0 0 1 0 0 0 0 1';
 
@@ -199,6 +201,8 @@ export function printReady(
       settings.slice(0, end) + list.join('\n') + '\n  ' + settings.slice(end);
   }
 
+  // Swappable pieces have a filament for every part: `recoloured` joins those of one colour.
+  const pieces = piecesOf(entries);
   const files: { name: string; text: string }[] = [];
   for (const [path] of entries) {
     // The slicing results (G-code, its plate data and pictures) are left out: sliced again.
@@ -206,7 +210,7 @@ export function printReady(
     let t: string;
     if (path === structure.rootPath) t = rootOut;
     else if (path === 'Metadata/model_settings.config') t = settings;
-    else if (path === 'Metadata/project_settings.config' && recolours.length)
+    else if (path === PROJECT && recolours.length && !pieces)
       t = withColours(read(path), colours);
     else t = read(path);
     const more = added.get(path);
@@ -217,7 +221,8 @@ export function printReady(
     }
     files.push({ name: path, text: t });
   }
-  return zipTextFiles(withPicked(files, piecesOf(entries), picked));
+  const ready = zipTextFiles(withPicked(files, pieces, picked));
+  return pieces ? recoloured(ready, recolours) : ready;
 }
 
 /** A part recoloured on the order: its file colour, and the colour chosen for it (hex). */

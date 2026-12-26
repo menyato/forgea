@@ -1,8 +1,9 @@
 import {
-  type BufferGeometry,
+  BufferAttribute,
+  BufferGeometry,
   Color,
   Matrix3,
-  type Matrix4,
+  Matrix4,
   Mesh,
   MeshStandardMaterial,
   NeutralToneMapping,
@@ -17,6 +18,8 @@ import {
 import {
   isWorn,
   type ModelPieces,
+  type Move,
+  poseOf,
   type Wear,
   wornChoices,
 } from '@forgea/types';
@@ -113,7 +116,8 @@ export async function loadModel(
 
 /**
  * Of a model in swappable pieces (noses, hair styles…, said in its scene's and nodes' `extras`)
- * shows only the picked ones; without a pick, those it starts with. Any other model is left alone.
+ * shows only the picked ones, the head turned as picked; without a pick, as it starts. Any other
+ * model is left alone.
  */
 export function wearPieces(
   model: Object3D,
@@ -122,10 +126,74 @@ export function wearPieces(
   const pieces = model.userData['pieces'] as ModelPieces | undefined;
   if (!pieces) return;
   const worn = wornChoices(pieces, picked);
+  const pose = poseOf(pieces.forms, worn);
+  const key = pose
+    ? Object.keys(pieces.forms!.choices)
+        .map((c) => worn[c])
+        .join()
+    : '';
   model.traverse((node) => {
     const wear = node.userData['wear'] as Wear | undefined;
     if (wear) node.visible = isWorn(wear, worn);
   });
+  model.traverseVisible((node) => {
+    if (node instanceof Mesh) poseMesh(node, model, pose, key);
+  });
+}
+
+/** A mesh's own shape (shared by every copy of its file) and the pose it is shown in. */
+const posed = new WeakMap<Mesh, { own: BufferGeometry; key: string }>();
+
+/** Shows a mesh in a pose: a copy of its corners, moved. Its triangles stay shared. */
+function poseMesh(
+  mesh: Mesh,
+  model: Object3D,
+  pose: Move | null,
+  key: string,
+): void {
+  const was = posed.get(mesh) ?? {
+    own: mesh.geometry as BufferGeometry,
+    key: '',
+  };
+  if (was.key === key) return;
+  if (mesh.geometry !== was.own) (mesh.geometry as BufferGeometry).dispose();
+  posed.set(mesh, { own: was.own, key });
+  mesh.geometry = pose
+    ? movedCopy(was.own, frameIn(mesh, model), pose)
+    : was.own;
+}
+
+/** From a mesh's numbers to its file's own frame: millimetres, Z up (glTF: metres, Y up). */
+function frameIn(mesh: Object3D, model: Object3D): Matrix4 {
+  const frame = new Matrix4();
+  for (let o: Object3D | null = mesh; o && o !== model; o = o.parent) {
+    o.updateMatrix();
+    frame.premultiply(o.matrix);
+  }
+  return frame.premultiply(
+    new Matrix4()
+      .makeRotationX(Math.PI / 2)
+      .scale(new Vector3(1000, 1000, 1000)),
+  );
+}
+
+function movedCopy(
+  own: BufferGeometry,
+  frame: Matrix4,
+  pose: Move,
+): BufferGeometry {
+  const from = own.getAttribute('position');
+  const points = new Float32Array(from.count * 3);
+  const p = new Vector3();
+  for (let i = 0; i < from.count; i++)
+    p.fromBufferAttribute(from, i)
+      .applyMatrix4(frame)
+      .toArray(points, i * 3);
+  pose(points);
+  const copy = new BufferGeometry();
+  copy.setAttribute('position', new BufferAttribute(points, 3));
+  copy.setIndex(own.getIndex());
+  return copy.applyMatrix4(frame.invert());
 }
 
 const FILE_COLOUR = /^#[0-9a-f]{6}$/;

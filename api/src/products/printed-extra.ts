@@ -20,7 +20,7 @@ const LEAST = 0.1;
  * What the shapes and colours chosen (by name, as an order stores them) take more or less than
  * the product's own print, by its print profile; null without one. The one reading of it: the
  * price (`ProductConfigurator`) and the stock (`estimateItem`) both ask here.
- * `swatchOf`: the look of a part colour by its name.
+ * `swatchOf`: the look of a part colour by its name. `added`: its name or logo.
  */
 export function printedExtra(
   profile: unknown,
@@ -28,6 +28,7 @@ export function printedExtra(
   swatchOf: (label: string) => string | null | undefined,
   chosen: readonly ChosenOption[],
   own: { grams: string; printHours: string },
+  added: PrintedAs['added'] = [],
 ): PrintExtra | null {
   if (!profile) return null;
   const picked = Object.fromEntries(chosen.map((o) => [o.group, o.value]));
@@ -44,6 +45,7 @@ export function printedExtra(
     {
       picked,
       colours: colours((r) => (r.part && picked[r.part]) || r.colour),
+      added,
     },
     colours((r) => r.colour),
   );

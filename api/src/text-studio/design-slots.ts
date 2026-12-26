@@ -36,6 +36,8 @@ export interface MeasuredSlotsResult {
   printHours: string;
   /** Grams per colour (option value id), for stock. */
   colours: { id: string; grams: string }[];
+  /** How low and how high each colour of them reaches (mm), for the changes of filament. */
+  reaches: { id: string; heights: [number, number] }[];
   summary: SlotSummary[];
   /** Where each was made: settled on its face, or moved to another. */
   made: Record<string, { placement: SlotPlacement; place?: SlotPlace }>;
@@ -313,6 +315,10 @@ export class DesignSlots {
         ]),
       ),
       colours: [...byColour].map(([id, g]) => ({ id, grams: g.toFixed(1) })),
+      reaches: measured.slots.map((s) => ({
+        id: s.colour,
+        heights: s.heights,
+      })),
       summary: [...new Set(measured.slots.map((m) => m.slotId))].map(
         (slotId): SlotSummary => {
           const parts = measured.slots.filter((m) => m.slotId === slotId);

@@ -89,6 +89,8 @@ export interface MeasuredSlot {
   volumeMm3: number;
   placement: SlotPlacement;
   place?: SlotPlace;
+  /** How low and how high it reaches (model file frame, mm). */
+  heights: [number, number];
 }
 
 interface Slot {

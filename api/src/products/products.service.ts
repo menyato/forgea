@@ -38,6 +38,7 @@ import type {
 import {
   PRODUCT_SIZE_GROUP_ID,
   coloursUsed,
+  isProductLooks,
   pieceName,
   reelForColour,
   shownColours,
@@ -196,6 +197,7 @@ export class ProductsService {
       light: lightView(p.light, p.lightFilaments),
       colouring: this.configurator.colouring(p),
       likeness: p.likeness,
+      looks: isProductLooks(p.looks) ? p.looks : [],
       styles: styles.map((s) => ({ slug: s.slug, label: s.familyLabel! })),
     };
   }
@@ -215,8 +217,11 @@ export class ProductsService {
     if (design && !p.textStyle)
       throw new BadRequestException('This product has no text to design');
     const configuration = withExtra(
-      this.configurator.configure(p, selections),
-      await this.slots.measure(p, slotChoices),
+      this.configurator.withSlots(
+        p,
+        this.configurator.configure(p, selections),
+        await this.slots.measure(p, slotChoices),
+      ),
       (await this.lightPanels.forLine(p, light, false))?.extra,
     );
     // A personalised piece: priced by what it takes, as the browser measured it (or, when it

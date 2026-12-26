@@ -90,12 +90,12 @@ export class ProductListQuery extends CursorPageQuery {
   model?: 'with' | 'without';
 
   /**
-   * The Design page: pieces made from the customer's own logo (`logo`), or every piece a
-   * customer makes theirs (`yours`: their text, or a name or logo the product lets them change).
+   * The Design page: pieces made from the customer's own logo (`logo`), figures of people
+   * (`figure`), or every piece a customer makes theirs (`yours`: their text, or a name or logo the product lets them change).
    */
   @IsOptional()
-  @IsIn(['logo', 'yours'])
-  design?: 'logo' | 'yours';
+  @IsIn(['logo', 'figure', 'yours'])
+  design?: 'logo' | 'figure' | 'yours';
 }
 
 export class OrderListQuery extends CursorPageQuery {

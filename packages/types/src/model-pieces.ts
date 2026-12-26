@@ -1,3 +1,5 @@
+import type { ModelForms } from './model-pose.js';
+
 /**
  * A model made of swappable pieces: several noses, hair styles and outfits lie in one file, each
  * piece naming the choices it belongs to, and only the picked ones are shown and printed. The
@@ -9,6 +11,8 @@ export interface ModelPieces {
   start: Record<string, string>;
   /** Every value of each choice, those without a piece of their own ("None") too. */
   choices: Record<string, string[]>;
+  /** What some choices do to the whole head (which way it turns), when the file says. */
+  forms?: ModelForms;
 }
 
 /** Which values of which choices a piece belongs to; a choice it doesn't name is all the same. */

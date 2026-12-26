@@ -86,6 +86,12 @@ export default function Home({ loaderData }: Route.ComponentProps) {
               Browse the shop
             </Link>
             <Link
+              to="/design"
+              className={buttonClass('secondary', 'px-6 py-3 text-base')}
+            >
+              Design yours
+            </Link>
+            <Link
               to="/custom"
               className={buttonClass('secondary', 'px-6 py-3 text-base')}
             >

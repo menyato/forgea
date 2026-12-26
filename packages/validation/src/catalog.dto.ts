@@ -1,6 +1,8 @@
 import {
   isPrintProfile,
+  isProductLooks,
   type PrintProfile,
+  type ProductLook,
   OptionKind,
   PRICE_LINES,
   type PriceLine,
@@ -34,11 +36,14 @@ import {
   MATERIAL_CODE_PATTERN,
   MONEY_PATTERN,
   OPTION_TEXT_MAX_LENGTH,
+  OPTION_VALUES_MAX,
   PART_CHOICES_MAX,
   POSITIVE_DECIMAL,
   POSITIVE_MONEY_PATTERN,
   PRICE_PER_GRAM_PATTERN,
   PRODUCT_COLOURS_MAX,
+  PRODUCT_OPTIONS_MAX,
+  SELECTIONS_MAX,
   PRODUCT_FAMILY_NAME_MAX_LENGTH,
   PRODUCT_PART_NAME_MAX_LENGTH,
   PRINT_FILE_NAME_MAX_LENGTH,
@@ -69,6 +74,15 @@ const IsProfile = () =>
     validator: {
       validate: isPrintProfile,
       defaultMessage: () => 'printProfile is not a print profile',
+    },
+  });
+
+const AreLooks = () =>
+  ValidateBy({
+    name: 'isProductLooks',
+    validator: {
+      validate: isProductLooks,
+      defaultMessage: () => 'looks are not ready-made looks',
     },
   });
 
@@ -227,7 +241,7 @@ export class ProductOptionConfigDto {
   required!: boolean;
 
   @IsArray()
-  @ArrayMaxSize(50)
+  @ArrayMaxSize(OPTION_VALUES_MAX)
   @IsUUID('all', { each: true })
   valueIds!: string[];
 
@@ -545,7 +559,7 @@ export class SaveProductDto {
   imageKeys: string[] = [];
 
   @IsArray()
-  @ArrayMaxSize(20)
+  @ArrayMaxSize(PRODUCT_OPTIONS_MAX)
   @ValidateNested({ each: true })
   @Type(() => ProductOptionConfigDto)
   options: ProductOptionConfigDto[] = [];
@@ -643,6 +657,11 @@ export class SaveProductDto {
   @IsProfile()
   printProfile?: PrintProfile;
 
+  /** Ready-made looks of its options; none: as they are while its model stays the same. */
+  @IsOptional()
+  @AreLooks()
+  looks?: ProductLook[];
+
   /** The family it is a style of; none: it stands alone. */
   @IsOptional()
   @ValidateNested()
@@ -683,7 +702,7 @@ export class OptionSelectionDto {
 /** POST /products/:slug/price — the price of a product with these choices. */
 export class ProductPriceDto {
   @IsArray()
-  @ArrayMaxSize(20)
+  @ArrayMaxSize(SELECTIONS_MAX)
   @ValidateNested({ each: true })
   @Type(() => OptionSelectionDto)
   options: OptionSelectionDto[] = [];

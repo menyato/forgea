@@ -1,6 +1,9 @@
 import {
+  isModelForms,
   isWorn,
   type ModelPieces,
+  type Move,
+  poseOf,
   type Wear,
   wornChoices,
 } from '@forgea/types';
@@ -38,6 +41,7 @@ export function piecesOf(
     return {
       start: json['start'] as Record<string, string>,
       choices: json['choices'],
+      ...(isModelForms(json['forms']) ? { forms: json['forms'] } : {}),
       wears: new Map(Object.entries(json['pieces'] as Record<string, Wear>)),
     };
   } catch {
@@ -57,7 +61,8 @@ const isWear = (v: unknown): v is Wear =>
 /**
  * A project's text files with only the pieces picked (by the names of the choices): the others
  * leave the meshes, the object they belong to and the slicer's settings, so what opens in the
- * slicer is what the customer saw. Unchanged for a project without swappable pieces.
+ * slicer is what the customer saw, the head turned as they chose (a piece's mesh is in the frame
+ * the file's forms are in). Unchanged for a project without swappable pieces.
  */
 export function withPicked(
   files: readonly { name: string; text: string }[],
@@ -66,14 +71,17 @@ export function withPicked(
 ): { name: string; text: string }[] {
   if (!pieces) return [...files];
   const worn = wornChoices(pieces, picked);
+  const pose = poseOf(pieces.forms, worn);
   const out = new Set(
     [...pieces.wears].filter(([, w]) => !isWorn(w, worn)).map(([id]) => id),
   );
   return files
     .filter((f) => f.name !== PIECES_FILE)
     .map(({ name, text }) => {
-      if (name.endsWith('.model'))
-        return { name, text: withoutMeshes(text, out) };
+      if (name.endsWith('.model')) {
+        const kept = withoutMeshes(text, out);
+        return { name, text: pose ? posed(kept, pose) : kept };
+      }
       if (name !== 'Metadata/model_settings.config') return { name, text };
       return {
         name,
@@ -83,6 +91,21 @@ export function withPicked(
         ),
       };
     });
+}
+
+/** A model file with every corner of its meshes moved. */
+function posed(xml: string, pose: Move): string {
+  const p = new Float64Array(3);
+  return xml.replace(
+    /<vertex x="([^"]+)" y="([^"]+)" z="([^"]+)"/g,
+    (_, x: string, y: string, z: string) => {
+      p[0] = Number(x);
+      p[1] = Number(y);
+      p[2] = Number(z);
+      pose(p);
+      return `<vertex x="${p[0].toFixed(4)}" y="${p[1].toFixed(4)}" z="${p[2].toFixed(4)}"`;
+    },
+  );
 }
 
 /** A model file without these mesh objects and the components that place them. */

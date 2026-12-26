@@ -215,6 +215,14 @@ export type {
   PrintReceipt,
 } from './documents.js';
 export {
+  formsMoved,
+  isModelForms,
+  type ModelForms,
+  type Move,
+  poseOf,
+} from './model-pose.js';
+export { isProductLooks, type ProductLook } from './product-looks.js';
+export {
   isWorn,
   type ModelPieces,
   type Wear,
@@ -222,6 +230,7 @@ export {
 } from './model-pieces.js';
 export {
   isPrintProfile,
+  layersOf,
   type PrintedAs,
   type PrintProfile,
   profileExtra,
