@@ -249,9 +249,9 @@ describe('a drawing on a piece with inlaid writing', () => {
       points.push(x * 100, y * 100, z * 100, 0, -100, 0);
     return points;
   };
-  const drawnOn = (mark: DrawnMark) => {
+  const drawnOn = async (mark: DrawnMark) => {
     const built = buildSlots(
-      new FontSet(),
+      await FontSet.load([]),
       places.slice(-1),
       {
         drawing: { marks: [mark] },
@@ -267,24 +267,24 @@ describe('a drawing on a piece with inlaid writing', () => {
     expect(faces?.map((f) => f.inlaidMm)).toEqual([1, undefined]);
   });
 
-  it('inlays a line where the writing is inlaid, level with the face', () => {
-    const { volume, box } = drawnOn(line(across(10, 15, 20, 60), 4));
+  it('inlays a line where the writing is inlaid, level with the face', async () => {
+    const { volume, box } = await drawnOn(line(across(10, 15, 20, 60), 4));
     expect(box!.min.y).toBeCloseTo(9.99, 3);
     expect(box!.max.y).toBeCloseTo(11, 3);
     expect(volume).toBeGreaterThan(40 * 4);
     expect(volume).toBeLessThan(45 * 4 * 1.02);
   });
 
-  it('raises it on the board', () => {
-    const { box } = drawnOn(line(across(86, 55, 20, 60), 4));
+  it('raises it on the board', async () => {
+    const { box } = await drawnOn(line(across(86, 55, 20, 60), 4));
     expect(box!.min.y).toBeCloseTo(86 - DRAWING.heightMm, 3);
     expect(box!.max.y).toBeCloseTo(86.4, 3);
   });
 
-  it('cuts a sticker at the edge, upright and turned', () => {
+  it('cuts a sticker at the edge, upright and turned', async () => {
     const at = [9900, 1000, 1500, 0, -100, 0, 9900, 1000, 1800, 0, -100, 0];
     const heart = { ...line(at, 20), motif: 'HEART' as const };
-    const { box, volume } = drawnOn(heart);
+    const { box, volume } = await drawnOn(heart);
     expect(box!.max.x).toBeLessThanOrEqual(100);
     expect(box!.min.x).toBeLessThan(92);
     expect(volume).toBeGreaterThan(0);
@@ -308,13 +308,13 @@ describe('a drawing on a piece with inlaid writing', () => {
     expect(width(180, 1)).toBeLessThan(width(180, -1));
   });
 
-  it('refuses a mark anywhere else', () => {
+  it('refuses a mark anywhere else', async () => {
     const top = [5000, 5000, 7000, 0, 0, 100];
     const beside = across(10, 45, 20, 60);
     expect(drawingProblem([line(across(10, 15, 20, 60))], faces)).toBeNull();
     for (const points of [top, beside]) {
       expect(drawingProblem([line(points)], faces)).toMatch(/off the faces/);
-      expect(drawnOn(line(points)).volume).toBe(0);
+      expect((await drawnOn(line(points))).volume).toBe(0);
     }
   });
 
