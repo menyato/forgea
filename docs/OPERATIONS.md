@@ -326,7 +326,9 @@ printing it: other companies' logos need their permission.
 
 **Customers' drawings**: on every product where customers can write a name or add a logo, and on the
 figures, **Design it full screen** also lets them draw on the model and add stickers (hearts, stars…). It needs
-nothing from you. The drawing is raised 0.6 mm, prints in the piece's own colours, and shows on the
+nothing from you. On a piece with inlaid writing (the trophies, the light box's stand) they draw on the
+faces with the writing only, inlaid like it (raised where the writing is raised); such a product needs its
+writing placed by clicking the model, or it has no drawing. Elsewhere the drawing is raised 0.6 mm. It prints in the piece's own colours, and shows on the
 cart and the order as "Your drawing"; the order's 3MF has it in place. Thin lines crossing many layers
 change filament often, so the price follows what is drawn. Look at a drawing before printing it, as at a logo.
 

@@ -1,4 +1,4 @@
-import type { Region } from './outline.js';
+import { pointInPolygon, type Region } from './outline.js';
 
 export { draggedTo, nearestIn } from './nearest.js';
 
@@ -570,6 +570,16 @@ export interface DesignSlot {
    * the cedar, a profession). `logoId` is the one it starts with.
    */
   logoChoices?: string[];
+  /** A drawing's place: the only faces it may be on (none set: anywhere on the model). */
+  faces?: DrawingFace[];
+}
+
+/** A flat face of a model customers may draw on. */
+export interface DrawingFace {
+  /** The place of a text or logo on it, with its recorded face. */
+  placement: SlotPlacement;
+  /** The writing on it is inlaid, so a drawing is too: this deep (mm). None: it is raised. */
+  inlaidMm?: number;
 }
 
 /**
@@ -615,7 +625,10 @@ export const DRAWING = {
 } as const;
 
 /** Why a drawing can't be made, in the customer's words, or null. */
-export function drawingProblem(marks: readonly DrawnMark[]): string | null {
+export function drawingProblem(
+  marks: readonly DrawnMark[],
+  faces?: readonly DrawingFace[],
+): string | null {
   if (marks.length > DRAWING.maxMarks)
     return 'That is a lot of lines: erase some, or draw longer ones';
   let spots = 0;
@@ -643,6 +656,8 @@ export function drawingProblem(marks: readonly DrawnMark[]): string | null {
       )
     )
       return 'A line can’t be read: erase it and draw it again';
+    if (faces && !faceDrawnOn(points, faces))
+      return 'Part of the drawing is off the faces with the writing: erase it';
     spots += points.length / 6;
   }
   return spots > DRAWING.maxSpots
@@ -652,12 +667,16 @@ export function drawingProblem(marks: readonly DrawnMark[]): string | null {
 
 /**
  * A product's places with the one for a drawing: wherever customers may make text or a logo
- * their own they may draw as well. Not on an inlaid piece: its face prints lying on the plate,
- * where nothing can stand out of it.
+ * their own they may draw as well. With inlaid writing its face prints lying on the plate, where
+ * nothing can stand out of it: a drawing keeps to the faces with writing, inlaid as it is there.
  */
 export function withDrawing(slots: readonly DesignSlot[]): DesignSlot[] {
   const main = slots.find((s) => s.editable);
-  if (!main || slots.some((s) => s.relief === 'FLUSH')) return [...slots];
+  if (!main) return [...slots];
+  const faces = slots.some((s) => s.relief === 'FLUSH')
+    ? facesOf(slots)
+    : undefined;
+  if (faces?.length === 0) return [...slots];
   return [
     ...slots,
     {
@@ -670,8 +689,69 @@ export function withDrawing(slots: readonly DesignSlot[]): DesignSlot[] {
       maxWidthMm: SLOT_LIMITS.maxWidthMm,
       depthMm: DRAWING.heightMm,
       colour: main.colour,
+      ...(faces ? { faces } : {}),
     },
   ];
+}
+
+/** The recorded faces the slots are on, each once. */
+function facesOf(slots: readonly DesignSlot[]): DrawingFace[] {
+  const faces = new Map<string, DrawingFace>();
+  for (const { placement, relief, depthMm } of slots) {
+    if (!placement.face?.length) continue;
+    const id = JSON.stringify([placement.normal, placement.face]);
+    if (!faces.has(id) || relief === 'FLUSH')
+      faces.set(id, {
+        placement,
+        ...(relief === 'FLUSH' ? { inlaidMm: depthMm } : {}),
+      });
+  }
+  return [...faces.values()];
+}
+
+/** A spot this near a face (mm) is on it: raised letters stand a little before it. */
+const ON_FACE_MM = 1.5;
+
+/** The face a mark starts on (`DrawnMark.points`), or null. */
+export const faceDrawnOn = (
+  points: readonly number[],
+  faces: readonly DrawingFace[],
+): DrawingFace | null => {
+  const at = points.slice(0, 6).map((v) => v / DRAWING.unit);
+  return faceAt(faces, at.slice(0, 3), at.slice(3));
+};
+
+/** The face a spot of the model is on (mm, the model file's frame), or null. */
+export function faceAt(
+  faces: readonly DrawingFace[],
+  spot: readonly number[],
+  out: readonly number[],
+): DrawingFace | null {
+  const dot = (a: readonly number[], b: readonly number[]) =>
+    a[0]! * b[0]! + a[1]! * b[1]! + a[2]! * b[2]!;
+  return (
+    faces.find(({ placement: { origin, normal, face = [] } }) => {
+      const long = Math.hypot(...normal);
+      const off = dot(spot, normal) - dot(origin, normal);
+      if (Math.abs(off) > ON_FACE_MM * long) return false;
+      if (dot(out, normal) < 0.9 * long * Math.hypot(...out)) return false;
+      // Seen along the axis it faces most, a face keeps its shape's inside and outside.
+      const [, i, j] = [0, 1, 2].sort(
+        (a, b) => Math.abs(normal[b]!) - Math.abs(normal[a]!),
+      ) as [number, number, number];
+      const flat = face.map((k) =>
+        Array.from(
+          { length: k.length / 3 },
+          (_, n) => [k[n * 3 + i]!, k[n * 3 + j]!] as const,
+        ),
+      );
+      return (
+        flat.filter((k) => pointInPolygon([spot[i]!, spot[j]!], k)).length %
+          2 ===
+        1
+      );
+    }) ?? null
+  );
 }
 
 export const SLOT_RELIEFS = ['RAISED', 'FLUSH'] as const;

@@ -4,11 +4,17 @@ import {
   Matrix4,
   Vector3,
 } from 'three';
-import { DRAWING, type DrawnMark } from './design.js';
-import { slotFrame } from './face.js';
+import { intersection, stroked } from './clip.js';
+import {
+  DRAWING,
+  type DrawingFace,
+  type DrawnMark,
+  faceDrawnOn,
+} from './design.js';
+import { faceRegions, slotFrame } from './face.js';
 import { partGeometry } from './geometry.js';
 import { motif } from './motifs.js';
-import { boundsOf, mapRegions } from './outline.js';
+import { boundsOf, mapRegions, type Point, type Region } from './outline.js';
 
 /** Where a mark runs: a point on the surface and the way out of it. */
 interface Spot {
@@ -27,12 +33,22 @@ const CAP = [80, 55, 28];
 
 /**
  * One thing drawn on a model as a closed solid in the model file's frame (mm, Z up): a line
- * swept along the surface with round ends, or a sticker standing on it.
+ * swept along the surface with round ends, or a sticker standing on it. With `faces` it lies on
+ * the one it starts on, cut at its edge: empty when nothing of it is there. `lift`: this much
+ * higher (mm), so that a view tells marks over each other apart.
  */
-export function markGeometry(mark: DrawnMark): BufferGeometry {
+export function markGeometry(
+  mark: DrawnMark,
+  faces?: readonly DrawingFace[],
+  lift = 0,
+): BufferGeometry {
   const spots = spotsOf(mark.points);
   const first = spots[0];
-  if (!first) return new BufferGeometry();
+  if (!first) return empty();
+  if (faces) {
+    const face = faceDrawnOn(mark.points, faces);
+    return face ? onFace(mark, spots, face, lift) : empty();
+  }
   if (mark.motif) return sticker(mark, spots);
   const positions: number[] = [];
   for (const run of runsOf(spots, mark.width / 2))
@@ -41,6 +57,65 @@ export function markGeometry(mark: DrawnMark): BufferGeometry {
   g.setAttribute('position', new Float32BufferAttribute(positions, 3));
   g.computeVertexNormals();
   return g;
+}
+
+const empty = () =>
+  new BufferGeometry().setAttribute(
+    'position',
+    new Float32BufferAttribute([], 3),
+  );
+
+/** How far a raised mark reaches into its face, and an inlaid one stands before it (mm). */
+const FACE_EMBED_MM = 0.4;
+const FLUSH_MM = 0.01;
+
+function onFace(
+  mark: DrawnMark,
+  spots: readonly Spot[],
+  { placement, inlaidMm }: DrawingFace,
+  lift: number,
+): BufferGeometry {
+  const { origin, r, u, n } = slotFrame(placement);
+  const flat = ({ at }: Spot): Point => {
+    const d = at.clone().sub(origin);
+    return [d.dot(r), d.dot(u)];
+  };
+  const regions = intersection(
+    mark.motif
+      ? stickerOn(mark, spots.map(flat))
+      : stroked(spots.map(flat), mark.width),
+    faceRegions(placement, placement.face) ?? [],
+  );
+  if (regions.length === 0) return empty();
+  return partGeometry({
+    colour: '',
+    regions,
+    z0: -(inlaidMm ?? FACE_EMBED_MM),
+    z1: (inlaidMm === undefined ? DRAWING.heightMm : FLUSH_MM) + lift,
+  }).applyMatrix4(new Matrix4().makeBasis(r, u, n).setPosition(origin));
+}
+
+/** A sticker's shape round its spot, its tip up, turned. */
+function stickerOn(
+  { motif: kind, width, turn = 0 }: DrawnMark,
+  [spot, tip]: readonly Point[],
+): Region[] {
+  const [x, y] = spot!;
+  const up = tip ? Math.atan2(tip[1] - y, tip[0] - x) - Math.PI / 2 : 0;
+  const a = up + (turn * Math.PI) / 180;
+  const [c, s] = [Math.cos(a), Math.sin(a)];
+  return mapRegions(centred(kind!, width), ([p, q]) => [
+    x + p * c - q * s,
+    y + p * s + q * c,
+  ]);
+}
+
+/** A sticker's shape with its middle at 0, 0. */
+function centred(kind: NonNullable<DrawnMark['motif']>, width: number) {
+  const drawn = motif(kind, width);
+  const b = boundsOf(drawn)!;
+  const [cx, cy] = [(b.minX + b.maxX) / 2, (b.minY + b.maxY) / 2];
+  return mapRegions(drawn, ([x, y]) => [x - cx, y - cy]);
 }
 
 function spotsOf(points: readonly number[]): Spot[] {
@@ -167,13 +242,9 @@ function sticker(
   { motif: kind, width, turn = 0, relief }: DrawnMark,
   [spot, tip]: readonly Spot[],
 ): BufferGeometry {
-  const drawn = motif(kind!, width);
-  const b = boundsOf(drawn)!;
-  const [cx, cy] = [(b.minX + b.maxX) / 2, (b.minY + b.maxY) / 2];
-  const shape = mapRegions(drawn, ([x, y]) => [x - cx, y - cy]);
   const flat = partGeometry({
     colour: '',
-    regions: shape,
+    regions: centred(kind!, width),
     z0: -STICKER_EMBED_MM,
     z1: DRAWING.heightMm,
   });

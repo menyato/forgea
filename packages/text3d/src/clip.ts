@@ -8,7 +8,14 @@ import {
   type PathsD,
   unionD,
 } from 'clipper2-ts';
-import { type Contour, type Region, regionsOf, signedArea } from './outline.js';
+import {
+  circle,
+  type Contour,
+  type Point,
+  type Region,
+  regionsOf,
+  signedArea,
+} from './outline.js';
 
 /** Regions as Clipper paths: outlines counter-clockwise, holes clockwise (non-zero filling). */
 function toPaths(regions: readonly Region[]): PathsD {
@@ -57,6 +64,20 @@ export const grown = (regions: readonly Region[], by: number): Region[] =>
   fromPaths(
     inflatePathsD(toPaths(regions), by, JoinType.Round, EndType.Polygon),
   );
+
+/** The area a round pen of this width covers along a line. */
+export function stroked(points: readonly Point[], width: number): Region[] {
+  if (points.length === 1)
+    return [{ outer: circle(...points[0]!, width / 2), holes: [] }];
+  return fromPaths(
+    inflatePathsD(
+      [points.map(([x, y]) => ({ x, y }))],
+      width / 2,
+      JoinType.Round,
+      EndType.Round,
+    ),
+  );
+}
 
 /** Regions ready for Clipper, oriented once: to test many moves of the same outline. */
 export const clipperPaths = (regions: readonly Region[]): PathsD =>

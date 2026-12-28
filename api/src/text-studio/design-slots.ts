@@ -408,7 +408,7 @@ export class DesignSlots {
       if (!slot.editable) continue;
       if (slot.kind === 'DRAWING') {
         const marks = c.marks ?? [];
-        const problem = drawingProblem(marks);
+        const problem = drawingProblem(marks, slot.faces);
         if (problem) throw new BadRequestException(problem);
         if (marks.some((m) => !colours.has(m.colour)))
           throw new BadRequestException(

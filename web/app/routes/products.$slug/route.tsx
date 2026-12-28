@@ -37,11 +37,11 @@ import type { loader as rootLoader } from '~/root';
 import type { Route } from './+types/route';
 import { isLong, OptionList } from './option-list';
 import type { Choices } from './option-picker';
-import { BOARD_STYLES, DRAWING } from '@forgea/text3d/design';
+import { BOARD_STYLES, DRAWING, faceAt } from '@forgea/text3d/design';
 import { BoardDesigner } from './board-designer';
 import { TextDesigner } from './text-designer';
 import { FreeOfferBox } from './free-offer-box';
-import type { SlotChoice } from '@forgea/text3d/design';
+import type { DrawingFace, SlotChoice } from '@forgea/text3d/design';
 import {
   SlotInputs,
   slotChoicesJson,
@@ -277,10 +277,17 @@ function CatalogProduct({
   );
   const [pieces, setPieces] = useState<ModelPieces | null>(null);
   const [marks, setMarks] = useState<readonly Mark[]>([]);
+  const drawingPlace = product.slots?.slots.find((s) => s.kind === 'DRAWING');
   const drawable =
-    !!product.modelKey &&
-    !!slotsOffer?.colours.length &&
-    !!product.slots?.slots.some((s) => s.kind === 'DRAWING');
+    !!product.modelKey && !!slotsOffer?.colours.length && !!drawingPlace;
+  // The only faces that take a drawing, where the writing is inlaid. The same list until it
+  // changes: product data loaded again must not make the drawing again.
+  const facesJson = JSON.stringify(drawingPlace?.faces ?? null);
+  const faces = useMemo(
+    () => (JSON.parse(facesJson) as DrawingFace[] | null) ?? undefined,
+    [facesJson],
+  );
+  const [missed, setMissed] = useState(false);
   const inkNow = useMemo(
     () => colourInPrint(slotsOffer?.colours ?? [], coloursIn(product, choices)),
     [slotsOffer, product, choices],
@@ -294,7 +301,7 @@ function CatalogProduct({
       slotsOffer?.colours.find((c) => c.id === id)?.swatchHex ?? '#888888',
     [slotsOffer],
   );
-  const markExtras = useMarkExtras(drawn, hexOf);
+  const markExtras = useMarkExtras(drawn, hexOf, faces);
   const slotsJson = useMemo(
     () =>
       slotChoicesJson(
@@ -410,7 +417,9 @@ function CatalogProduct({
     () => (slotsOffer?.colours ?? []).filter((c) => inkNow(c.id) === c.id),
     [slotsOffer, inkNow],
   );
-  const ink = inkNow(brush.colour || (inkColours[0]?.id ?? ''));
+  // On the faces with writing it starts in the writing's colour, which shows on them.
+  const firstInk = (faces && drawingPlace?.colour) || inkColours[0]?.id;
+  const ink = inkNow(brush.colour || (firstInk ?? ''));
   const stroke = useRef({ id: 0, going: false });
   const onDraw = useCallback(
     (pick: ModelPick, done: boolean) => {
@@ -419,9 +428,13 @@ function CatalogProduct({
       now.going = !done;
       const spot = pick.own();
       const id = now.id;
+      const off =
+        !!faces && tool !== 'erase' && !faceAt(faces, spot.origin, spot.normal);
+      setMissed(off);
+      if (off) return;
       // Bent to the surface once it is let go: feeling it takes a moment.
       const relief =
-        tool === 'sticker' && done
+        tool === 'sticker' && done && !faces
           ? reliefOf(
               pick.relief(brush.size, brush.turn, DRAWING.reliefSide),
               brush.size,
@@ -435,7 +448,7 @@ function CatalogProduct({
             : drawnTo(all, id, { ...brush, colour: ink }, spot),
       );
     },
-    [tool, brush, ink],
+    [tool, brush, ink, faces],
   );
   const drawing = studio === 'draw' && drawable && tool !== 'turn';
   const main = useStudio(studio !== null, () => setStudio(null));
@@ -691,6 +704,8 @@ function CatalogProduct({
               onBrush={(patch) => setBrush((b) => ({ ...b, ...patch }))}
               colours={inkColours}
               used={usedOf(marks)}
+              onFaces={!!faces}
+              missed={missed}
               onUndo={() => setMarks(undone)}
               onClear={() => setMarks([])}
             />

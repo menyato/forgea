@@ -65,7 +65,7 @@ export function slotsProblem(
 ): string | null {
   for (const slot of slots) {
     if (slot.kind === 'DRAWING') {
-      const problem = drawingProblem(choices[slot.id]?.marks ?? []);
+      const problem = drawingProblem(choices[slot.id]?.marks ?? [], slot.faces);
       if (problem) return problem;
     }
     if (slot.kind !== 'TEXT') continue;
@@ -106,15 +106,18 @@ function drawn(
   return slots
     .filter((s) => s.kind === 'DRAWING')
     .flatMap((slot) =>
-      (choices[slot.id]?.marks ?? []).map((mark) => {
-        const geometry = markGeometry(mark);
-        return {
-          slotId: slot.id,
-          colour: mark.colour,
-          geometry,
-          volumeMm3: volumeMm3(geometry),
-          placement: slot.placement,
-        };
+      (choices[slot.id]?.marks ?? []).flatMap((mark) => {
+        const geometry = markGeometry(mark, slot.faces);
+        if (geometry.getAttribute('position').count === 0) return [];
+        return [
+          {
+            slotId: slot.id,
+            colour: mark.colour,
+            geometry,
+            volumeMm3: volumeMm3(geometry),
+            placement: slot.placement,
+          },
+        ];
       }),
     );
 }

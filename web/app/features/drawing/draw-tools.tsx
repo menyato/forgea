@@ -8,16 +8,25 @@ import { Button } from '~/components/ui/button';
 import type { Brush, Tool } from './drawing';
 import { MotifIcon } from './motif-icon';
 
-const TOOLS: readonly { tool: Tool; label: string; how: string }[] = [
+const TOOLS: readonly {
+  tool: Tool;
+  label: string;
+  how: string;
+  /** Said instead where only the faces with writing take a drawing. */
+  onFaces?: string;
+}[] = [
   {
     tool: 'line',
     label: 'Line',
     how: 'Draw on the model. Start beside it to turn it.',
+    onFaces:
+      'Draw on the flat faces with the writing. Start beside it to turn it.',
   },
   {
     tool: 'sticker',
     label: 'Stickers',
     how: 'Press where the sticker goes, and drag to move it.',
+    onFaces: 'Press on a flat face with the writing, and drag to move it.',
   },
   {
     tool: 'erase',
@@ -39,6 +48,8 @@ export function DrawTools({
   onBrush,
   colours,
   used,
+  onFaces,
+  missed,
   onUndo,
   onClear,
 }: {
@@ -50,11 +61,16 @@ export function DrawTools({
   colours: ProductSlotsOffer['colours'];
   /** How much of the drawing's room is used, 0 to 1. */
   used: number;
+  /** Only the faces with writing take a drawing. */
+  onFaces: boolean;
+  /** The last press was on a part that takes none. */
+  missed: boolean;
   onUndo: () => void;
   onClear: () => void;
 }) {
   const sticker = tool === 'sticker';
   const paints = sticker || tool === 'line';
+  const now = TOOLS.find((t) => t.tool === tool)!;
   return (
     <section aria-label="Draw on it" className="grid gap-5">
       <div className="grid gap-2">
@@ -77,8 +93,13 @@ export function DrawTools({
           ))}
         </div>
         <p className="text-sm text-text-muted">
-          {TOOLS.find((t) => t.tool === tool)!.how}
+          {(onFaces && now.onFaces) || now.how}
         </p>
+        {missed && paints && (
+          <p role="status" className="text-sm text-danger">
+            This part can’t be drawn on. Draw where the writing goes.
+          </p>
+        )}
       </div>
       {sticker && (
         <div
@@ -171,8 +192,9 @@ export function DrawTools({
         </p>
       )}
       <p className="text-sm text-text-muted">
-        Your drawing is printed on the model, a little raised. What you draw on
-        the hair or a hat goes with it when you pick another.
+        {onFaces
+          ? 'Your drawing is printed with the writing, in the colours of the piece. It stops at the edge of the face.'
+          : 'Your drawing is printed on the model, a little raised. What you draw on the hair or a hat goes with it when you pick another.'}
       </p>
     </section>
   );
