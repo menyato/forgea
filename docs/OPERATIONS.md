@@ -324,6 +324,12 @@ on the stand** are the customer's to type, add, drag, size and move to the back;
 figure's own colours, and the price counts the filament changes they take. Look at a customer's logo before
 printing it: other companies' logos need their permission.
 
+**Customers' drawings**: on every product where customers can write a name or add a logo, and on the
+figures, **Design it full screen** also lets them draw on the model and add stickers (hearts, stars…). It needs
+nothing from you. The drawing is raised 0.6 mm, prints in the piece's own colours, and shows on the
+cart and the order as "Your drawing"; the order's 3MF has it in place. Thin lines crossing many layers
+change filament often, so the price follows what is drawn. Look at a drawing before printing it, as at a logo.
+
 **Custom requests by outcome**: Orders → Custom requests filters **New**, **Quote sent**,
 **Accepted**, **Declined** and **Cancelled**; a request's Quotations panel counts its quotations
 (sent, accepted, declined) and opens each **As the customer sees it**. Customers sort theirs the

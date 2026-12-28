@@ -6,7 +6,11 @@ import type {
   SlotPlace,
   SlotPlacement,
 } from '@forgea/text3d';
-import { MAX_FACE_POINTS } from '@forgea/text3d/design';
+import {
+  drawingProblem,
+  MAX_FACE_POINTS,
+  withDrawing,
+} from '@forgea/text3d/design';
 import type { ProductSlotsOffer, SlotSummary } from '@forgea/types';
 import type { DesignSlotDto, SlotChoiceDto } from '@forgea/validation';
 import { PrismaService } from '../database/prisma.service.js';
@@ -53,15 +57,24 @@ export interface OrderedSlot {
   summary: SlotSummary;
 }
 
+/** A slot the owner sets; the drawing's place is never saved. */
+type SavedSlot = DesignSlot & { kind: 'TEXT' | 'LOGO' };
+
+/** The product's slots, as saved. */
+const savedSlots = (p: { designSlots: unknown }): DesignSlot[] =>
+  Array.isArray(p.designSlots) ? (p.designSlots as DesignSlot[]) : [];
+
+/** Every place a customer may fill: the saved slots and, where they may draw, the drawing's. */
+const placesOf = (p: { designSlots: unknown }): DesignSlot[] =>
+  withDrawing(savedSlots(p));
+
 /** The slots as an order line keeps them (OrderItem.slots). */
 export function orderedSlots(
   p: { designSlots: unknown },
   m: MeasuredSlotsResult | null,
 ): OrderedSlot[] | null {
   if (!m) return null;
-  const slots = Array.isArray(p.designSlots)
-    ? (p.designSlots as DesignSlot[])
-    : [];
+  const slots = placesOf(p);
   return m.summary.flatMap((summary) => {
     const slot = slots.find((s) => s.id === summary.slotId);
     if (!slot) return [];
@@ -96,7 +109,7 @@ export class DesignSlots {
 
   /** The product's slots, as saved. */
   of(p: Pick<SlotsProduct, 'designSlots'>): DesignSlot[] {
-    return Array.isArray(p.designSlots) ? (p.designSlots as DesignSlot[]) : [];
+    return savedSlots(p);
   }
 
   /** The colours slots print in: the product's part colours, then its text colours. */
@@ -118,7 +131,7 @@ export class DesignSlots {
   async check(
     slots: readonly DesignSlotDto[],
     groupIds: readonly (string | undefined | null)[],
-  ): Promise<DesignSlot[]> {
+  ): Promise<SavedSlot[]> {
     if (slots.length === 0) return [];
     if (new Set(slots.map((s) => s.id)).size !== slots.length)
       throw new BadRequestException('Two text or logo places share one id');
@@ -140,7 +153,7 @@ export class DesignSlots {
         ...(s.logoChoices ?? []),
       ]),
     );
-    return slots.map((s): DesignSlot => {
+    return slots.map((s): SavedSlot => {
       if (!colours.has(s.colour))
         throw new BadRequestException(
           `${s.label}: choose its colour from the product's colours (pick the colours customers choose from first)`,
@@ -214,7 +227,7 @@ export class DesignSlots {
 
   /** What the product page needs for its slots; null without any. */
   async offer(p: SlotsProduct): Promise<ProductSlotsOffer | null> {
-    const slots = this.of(p);
+    const slots = placesOf(p);
     if (slots.length === 0) return null;
     const hasText = slots.some((s) => s.kind === 'TEXT');
     const logoIds = slots.flatMap((s) => [
@@ -251,7 +264,7 @@ export class DesignSlots {
     p: SlotsProduct,
     given: readonly SlotChoiceDto[],
   ): Promise<MeasuredSlotsResult | null> {
-    const slots = this.of(p);
+    const slots = placesOf(p);
     if (slots.length === 0) return null;
     const choices = await this.choices(p, slots, given);
     const fonts = new Map((await this.fonts.all()).map((f) => [f.id, f]));
@@ -341,9 +354,9 @@ export class DesignSlots {
                   ? (logoNames.get(choice.logoId)?.name ?? 'Your logo')
                   : (logoNames.get(slot.logoId ?? '')?.name ?? null)
                 : null,
-            colour: parts
-              .map((m) => colourNames.get(m.colour) ?? '')
-              .join(', '),
+            colour: [
+              ...new Set(parts.map((m) => colourNames.get(m.colour) ?? '')),
+            ].join(', '),
             grams: share(parts.reduce((n, m) => n + m.volumeMm3, 0)).toFixed(1),
           };
         },
@@ -393,6 +406,33 @@ export class DesignSlots {
       if (!slot)
         throw new BadRequestException('This product changed: reload the page');
       if (!slot.editable) continue;
+      if (slot.kind === 'DRAWING') {
+        const marks = c.marks ?? [];
+        const problem = drawingProblem(marks);
+        if (problem) throw new BadRequestException(problem);
+        if (marks.some((m) => !colours.has(m.colour)))
+          throw new BadRequestException(
+            `${slot.label}: choose one of the colours offered`,
+          );
+        if (marks.length)
+          out[slot.id] = {
+            marks: marks.map(
+              ({ colour, width, points, motif, turn, relief }) => ({
+                colour,
+                width,
+                points,
+                ...(motif
+                  ? {
+                      motif,
+                      ...(turn ? { turn } : {}),
+                      ...(relief ? { relief } : {}),
+                    }
+                  : {}),
+              }),
+            ),
+          };
+        continue;
+      }
       if (c.fontId !== undefined && !fonts.has(c.fontId))
         throw new BadRequestException(
           `${slot.label}: choose one of the fonts offered`,

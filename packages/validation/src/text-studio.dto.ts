@@ -25,6 +25,7 @@ import {
   BOARD_MOTIFS,
   type BoardItemKind,
   type BoardMotif,
+  DRAWING,
   KEYCHAIN_SHAPES,
   type KeychainShape,
   LOGO_PLACE_LIMITS,
@@ -576,6 +577,34 @@ export class DesignSlotDto {
   logoChoices?: string[];
 }
 
+/** A line or a sticker drawn on the model (`drawingProblem` checks its spots). */
+export class DrawnMarkDto {
+  @IsUUID('all', { message: 'Choose one of the colours offered' })
+  colour!: string;
+
+  @IsNumber()
+  width!: number;
+
+  @IsArray()
+  @ArrayMaxSize(DRAWING.maxSpots * 6)
+  @IsInt({ each: true })
+  points!: number[];
+
+  @IsOptional()
+  @IsIn(BOARD_MOTIFS)
+  motif?: BoardMotif;
+
+  @IsOptional()
+  @IsNumber()
+  turn?: number;
+
+  @IsOptional()
+  @IsArray()
+  @ArrayMaxSize(DRAWING.reliefSide ** 2)
+  @IsInt({ each: true })
+  relief?: number[];
+}
+
 /** What a customer chose for one of a product's slots. */
 export class SlotChoiceDto {
   @Matches(/^[a-z0-9-]{1,40}$/)
@@ -620,6 +649,14 @@ export class SlotChoiceDto {
   @IsOptional()
   @Matches(/^[a-z0-9-]{1,40}$/)
   face?: string;
+
+  /** What the customer drew on the model. */
+  @IsOptional()
+  @IsArray()
+  @ArrayMaxSize(DRAWING.maxMarks)
+  @ValidateNested({ each: true })
+  @Type(() => DrawnMarkDto)
+  marks?: DrawnMarkDto[];
 }
 
 /** A logo's name and order, or switched off (a logo is never deleted once used). */

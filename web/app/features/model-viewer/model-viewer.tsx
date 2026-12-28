@@ -1,4 +1,5 @@
 import type { MovableSlot } from '@forgea/text3d';
+import type { ModelPieces, Wear } from '@forgea/types';
 import {
   Component,
   lazy,
@@ -78,6 +79,21 @@ export interface ModelPick {
    * slots editor records the flat face under the click from them.
    */
   triangles: () => Float32Array;
+  /**
+   * The same spot as the file has it, whatever pose the model is shown in, and the choices the
+   * piece under it belongs to (a figure's hair): drawings are kept so.
+   */
+  own: () => {
+    origin: [number, number, number];
+    normal: [number, number, number];
+    wear: Wear | undefined;
+  };
+  /**
+   * How the surface lies around it: how far out of the spot's plane it is (mm, null where there
+   * is none) on `side`² spots of a square `width` mm wide, `turn`ed counter-clockwise from
+   * upright; from its lower left, row by row.
+   */
+  relief: (width: number, turn: number, side: number) => (number | null)[];
 }
 
 import { PrintingLogo } from '~/components/brand/printing-logo';
@@ -114,6 +130,8 @@ export function ModelViewer({
   onMove,
   onPick,
   onDrag,
+  onPieces,
+  held = false,
   still = false,
   eyeLevel,
   parts,
@@ -144,6 +162,10 @@ export function ModelViewer({
   onPick?: ((pick: ModelPick) => void) | undefined;
   /** Press on the model and drag: the spot under the pointer as it moves, then where it was let go. */
   onDrag?: ((pick: ModelPick, done: boolean) => void) | undefined;
+  /** Hears how a model in swappable pieces is made up, once it is loaded (null: any other). */
+  onPieces?: ((pieces: ModelPieces | null) => void) | undefined;
+  /** A finger on it never scrolls the page: it fills the screen, to be drawn on. */
+  held?: boolean;
   /** Never turns on its own (an editor, where things are placed on it). */
   still?: boolean;
   /** A figure of a person: seen straight on, as a face is, instead of from above. */
@@ -168,7 +190,7 @@ export function ModelViewer({
     <div
       role="img"
       aria-label={`3D view of ${label}${lit ? ', its light on' : ''}. Drag sideways to turn it, scroll or pinch to zoom.`}
-      className={`relative aspect-square w-full overflow-hidden transition-colors ${lit ? 'bg-night' : 'bg-surface'} ${className}`}
+      className={`relative aspect-square w-full overflow-hidden transition-colors ${lit ? 'bg-night' : 'forgea-stage'} ${className}`}
     >
       {hydrated ? (
         <SceneBoundary key={modelKey}>
@@ -189,6 +211,8 @@ export function ModelViewer({
               onMove={onMove}
               onPick={onPick}
               onDrag={onDrag}
+              onPieces={onPieces}
+              held={held}
               parts={parts}
               lit={lit}
               lamp={lamp}

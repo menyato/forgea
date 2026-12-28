@@ -45,12 +45,37 @@ export function ProductHeading({
         <h1 className="font-display text-[clamp(2.25rem,4vw,3.5rem)] leading-none font-extrabold tracking-tight text-balance">
           {product.piece?.name ?? product.name}
         </h1>
-        <p className="max-w-[60ch] text-lg text-text-muted">
-          {product.description}
-        </p>
+        <Description text={product.description} />
         {children}
       </header>
     </>
+  );
+}
+
+/** Longer than this, a description starts as its first lines. */
+const SHORT = 180;
+
+function Description({ text }: { text: string }) {
+  const [open, setOpen] = useState(false);
+  const folds = text.length > SHORT;
+  return (
+    <div className="max-w-[60ch]">
+      <p
+        className={`text-text-muted ${folds && !open ? 'line-clamp-3' : ''} ${folds ? '' : 'text-lg'}`}
+      >
+        {text}
+      </p>
+      {folds && (
+        <button
+          type="button"
+          aria-expanded={open}
+          onClick={() => setOpen(!open)}
+          className="min-h-11 text-sm font-semibold underline underline-offset-4"
+        >
+          {open ? 'Read less' : 'Read more'}
+        </button>
+      )}
+    </div>
   );
 }
 

@@ -12,6 +12,7 @@ import {
   PropertyBinding,
   type Scene,
   type Texture,
+  Triangle,
   Vector3,
   type WebGLRenderer,
 } from 'three';
@@ -136,6 +137,11 @@ export function wearPieces(
     const wear = node.userData['wear'] as Wear | undefined;
     if (wear) node.visible = isWorn(wear, worn);
   });
+  // The pointer goes through what isn't shown (three.js would still hit it).
+  model.traverse((node) => {
+    if (node instanceof Mesh)
+      node.raycast = isShown(node, model) ? Mesh.prototype.raycast : () => {};
+  });
   model.traverseVisible((node) => {
     if (node instanceof Mesh) poseMesh(node, model, pose, key);
   });
@@ -161,6 +167,50 @@ function poseMesh(
   mesh.geometry = pose
     ? movedCopy(was.own, frameIn(mesh, model), pose)
     : was.own;
+}
+
+function isShown(node: Object3D, model: Object3D): boolean {
+  for (let o: Object3D | null = node; o && o !== model; o = o.parent)
+    if (!o.visible) return false;
+  return true;
+}
+
+/**
+ * A spot on a mesh as its file has it, whatever pose it is shown in (`at` on the triangle a, b,
+ * c, in the mesh's own numbers), and the choices the mesh belongs to: what is drawn there turns
+ * and goes with it.
+ */
+export function ownSpot(
+  mesh: Mesh,
+  model: Object3D,
+  { a, b, c }: { a: number; b: number; c: number },
+  at: Vector3,
+): { origin: Vector3; normal: Vector3; wear: Wear | undefined } {
+  const corners = (g: BufferGeometry) =>
+    [a, b, c].map((i) =>
+      new Vector3().fromBufferAttribute(g.getAttribute('position'), i),
+    ) as [Vector3, Vector3, Vector3];
+  const shares =
+    Triangle.getBarycoord(
+      at,
+      ...corners(mesh.geometry as BufferGeometry),
+      new Vector3(),
+    ) ?? new Vector3(1, 0, 0);
+  const frame = frameIn(mesh, model);
+  const own = corners(
+    posed.get(mesh)?.own ?? (mesh.geometry as BufferGeometry),
+  ).map((p) => p.applyMatrix4(frame)) as [Vector3, Vector3, Vector3];
+  let wear: Wear | undefined;
+  for (let o: Object3D | null = mesh; o && !wear; o = o.parent)
+    wear = o.userData['wear'] as Wear | undefined;
+  return {
+    origin: new Vector3()
+      .addScaledVector(own[0], shares.x)
+      .addScaledVector(own[1], shares.y)
+      .addScaledVector(own[2], shares.z),
+    normal: new Triangle(...own).getNormal(new Vector3()),
+    wear,
+  };
 }
 
 /** From a mesh's numbers to its file's own frame: millimetres, Z up (glTF: metres, Y up). */

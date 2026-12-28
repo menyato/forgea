@@ -11,6 +11,25 @@ body {
   color-scheme: light dark;
 }
 
+/* Where products are photographed: a spotlight on a warm wall, over a floor. */
+.forgea-stage {
+  --wall: color-mix(
+    in oklab,
+    var(--forgea-color-surface) 94%,
+    var(--forgea-color-accent)
+  );
+  background:
+    radial-gradient(
+      58% 52% at 50% 44%,
+      color-mix(in oklab, var(--wall) 25%, var(--forgea-color-background)),
+      transparent
+    ),
+    linear-gradient(
+      var(--wall) 60%,
+      color-mix(in oklab, var(--wall) 90%, var(--forgea-color-text))
+    );
+}
+
 /* A file chooser has a fixed width of its own: on a narrow phone it would push its box wider. */
 input[type='file'] {
   max-width: 100%;

@@ -235,7 +235,7 @@ export function TextDesigner({
       className={`${PAGE_WIDTH} grid gap-x-12 gap-y-8 pb-10 sm:pt-8 lg:grid-cols-[minmax(0,7fr)_minmax(22rem,5fr)]`}
     >
       <div className="-mx-4 sm:mx-0 lg:sticky lg:top-24 lg:self-start">
-        <div className="relative aspect-square w-full overflow-hidden bg-surface sm:rounded-lg lg:aspect-auto lg:h-[min(78dvh,52rem)]">
+        <div className="relative aspect-square w-full overflow-hidden forgea-stage sm:rounded-lg lg:aspect-auto lg:h-[min(78dvh,52rem)]">
           {hydrated ? (
             <Suspense fallback={<Loading />}>
               <TextPreview

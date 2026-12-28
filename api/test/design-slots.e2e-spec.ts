@@ -234,7 +234,12 @@ describe('Text and logo slots (e2e)', () => {
 
     const page = (await http().get(`/products/${product.slug}`).expect(200))
       .body as ProductDetail;
-    expect(page.slots?.slots).toHaveLength(2);
+    // The two saved, and what customers draw on it.
+    expect(page.slots?.slots.map((s) => s.kind)).toEqual([
+      'TEXT',
+      'LOGO',
+      'DRAWING',
+    ]);
     expect(page.slots?.logos[0]?.id).toBe(logo.id);
     expect(page.slots?.logos[0]?.outline.length).toBeGreaterThan(0);
     expect(page.slots?.fonts.map((f) => f.id)).toContain(font.id);
@@ -459,6 +464,96 @@ describe('Text and logo slots (e2e)', () => {
     expect(model).toContain('name="Model"');
     expect(model).toContain('name="Name: Sara (White)"');
     expect(model).toContain(`name="Logo: Badge ${tag} (White)"`);
+  });
+
+  it("what a customer draws on it is priced, kept, and in the studio's print file", async () => {
+    const line = {
+      colour: white,
+      width: 2,
+      points: [500, 1500, 2000, 1500].flatMap((x, i) => [
+        x,
+        0,
+        i % 2 ? 1000 : 1400,
+        0,
+        -100,
+        0,
+      ]),
+    };
+    const star = {
+      colour: black,
+      width: 8,
+      motif: 'STAR',
+      points: [3000, 0, 3200, 0, -100, 0, 3000, 0, 3500, 0, -100, 0],
+      relief: Array.from({ length: 49 }, () => 0),
+    };
+    const drawing = { slotId: 'drawing', marks: [line, star] };
+    const plain = [{ slotId: 'name', text: 'Sara' }];
+    expect(await price([...plain, drawing])).toBeGreaterThan(
+      await price(plain),
+    );
+
+    const refused = (marks: object[]) =>
+      http()
+        .post(`/products/${product.slug}/price`)
+        .set(CSRF)
+        .send({ options: [], slots: [{ slotId: 'drawing', marks }] })
+        .expect(400);
+    await refused([{ ...line, colour: randomUUID() }]);
+    await refused([{ ...line, width: 90 }]);
+    await refused([{ ...line, points: [1, 2, 3] }]);
+    await refused([{ ...star, relief: [1, 2] }]);
+    await refused(Array.from({ length: 151 }, () => line));
+
+    const customer = await signedInCustomer(app);
+    const cart = (
+      await as(customer.cookie)
+        .post('/cart/items', {
+          productId: product.id,
+          quantity: 1,
+          options: [],
+          slots: [...plain, drawing],
+        })
+        .expect(201)
+    ).body as CartView;
+    const drawn = cart.lines[0]!.slots.find((s) => s.kind === 'DRAWING')!;
+    expect(drawn.colour.split(', ').sort()).toEqual(['Black', 'White']);
+    const placed = await as(customer.cookie)
+      .post('/orders/checkout', {
+        idempotencyKey: randomUUID(),
+        name: 'Sara Haddad',
+        phone: '70 123 456',
+        paymentMethod: 'COD',
+        delivery: false,
+      })
+      .expect(201);
+    const order = await prisma.order.findUniqueOrThrow({
+      where: { orderNumber: placed.body.orderNumber },
+      include: { items: true },
+    });
+    const file = await as(admin.cookie)
+      .get(`/orders/${order.id}/items/${order.items[0]!.id}/slots-project`)
+      .buffer(true)
+      .parse((res, done) => {
+        const chunks: Buffer[] = [];
+        res.on('data', (c: Buffer) => chunks.push(c));
+        res.on('end', () => done(null, Buffer.concat(chunks)));
+      })
+      .expect(200);
+    const model = zipEntries(new Uint8Array(file.body as Buffer), {
+      maxEntries: 20,
+      maxEntryBytes: 50 * 1024 * 1024,
+      maxTotalBytes: 50 * 1024 * 1024,
+    })
+      .find((e) => e.name === '3D/3dmodel.model')!
+      .read()
+      .toString('utf8');
+    const names = [...model.matchAll(/name="([^"]*)"/g)].map((m) => m[1]);
+    expect(names).toEqual(
+      expect.arrayContaining([
+        expect.stringMatching(/drawing.*White/i),
+        expect.stringMatching(/drawing.*Black/i),
+      ]),
+    );
   });
 
   it('a piece printed from several files (a light box) gets the name on the file of its plate', async () => {

@@ -85,6 +85,7 @@ export class PrintFiles {
             in: slots.flatMap((s) => [
               choices[s.id]?.colour ?? s.colour,
               ...(choices[s.id]?.logoColours ?? []),
+              ...(choices[s.id]?.marks ?? []).map((m) => m.colour),
             ]),
           },
         },

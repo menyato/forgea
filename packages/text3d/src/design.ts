@@ -491,7 +491,7 @@ export function fontsOf(design: TextDesign, style: TextStyle): string[] {
  * studio one). The owner sets it on the product's page; customers may change what it says,
  * its font, whether the logo shows, and its colour, when it is `editable`.
  */
-export const SLOT_KINDS = ['TEXT', 'LOGO'] as const;
+export const SLOT_KINDS = ['TEXT', 'LOGO', 'DRAWING'] as const;
 export type SlotKind = (typeof SLOT_KINDS)[number];
 
 /** Where a slot sits, in the model file's own millimetres (Z up, as slicers read it). */
@@ -572,6 +572,108 @@ export interface DesignSlot {
   logoChoices?: string[];
 }
 
+/**
+ * Something a customer drew on the model itself: a line along its surface, or a sticker on it.
+ * `points`: for each spot x, y, z (the model file's millimetres, Z up) and the way out of the
+ * surface there, all times `DRAWING.unit` as whole numbers (it travels with the order).
+ */
+export interface DrawnMark {
+  colour: string;
+  /** How wide the line is, or how big the sticker, mm. */
+  width: number;
+  points: number[];
+  /**
+   * A sticker: which one, turned counter-clockwise by `turn` degrees. Its points are two spots:
+   * its middle, and one that is up from there.
+   */
+  motif?: BoardMotif;
+  turn?: number;
+  /**
+   * A sticker: how the surface under it lies, so it bends with it: how far out of its middle's
+   * plane the surface is (times `DRAWING.unit`), on a square of `DRAWING.reliefSide`² spots as
+   * wide as the sticker, turned with it, from its lower left, row by row. None: flat.
+   */
+  relief?: number[];
+}
+
+export const DRAWING = {
+  /** The place of a drawing among a product's text and logos. */
+  slotId: 'drawing',
+  label: 'Your drawing',
+  /** Points are kept in hundredths. */
+  unit: 100,
+  maxMarks: 150,
+  /** Spots in all the marks together: some 1.5 m of line, 60 kB. */
+  maxSpots: 2000,
+  minLineMm: 0.8,
+  maxLineMm: 6,
+  minStickerMm: 4,
+  maxStickerMm: 25,
+  reliefSide: 7,
+  /** How far it stands out of the surface: three layers, or one line of a wall. */
+  heightMm: 0.6,
+} as const;
+
+/** Why a drawing can't be made, in the customer's words, or null. */
+export function drawingProblem(marks: readonly DrawnMark[]): string | null {
+  if (marks.length > DRAWING.maxMarks)
+    return 'That is a lot of lines: erase some, or draw longer ones';
+  let spots = 0;
+  for (const { width, points, motif, turn = 0, relief } of marks) {
+    const [min, max] = motif
+      ? [DRAWING.minStickerMm, DRAWING.maxStickerMm]
+      : [DRAWING.minLineMm, DRAWING.maxLineMm];
+    if (
+      !(width >= min && width <= max) ||
+      !Number.isFinite(turn) ||
+      (motif && !BOARD_MOTIFS.includes(motif)) ||
+      points.length < 6 ||
+      points.length % 6 !== 0 ||
+      (motif && points.length !== 12) ||
+      (relief !== undefined &&
+        (!motif ||
+          relief.length !== DRAWING.reliefSide ** 2 ||
+          !relief.every(
+            (v) => Number.isInteger(v) && Math.abs(v) <= width * DRAWING.unit,
+          ))) ||
+      !points.every(
+        (v, i) =>
+          Number.isInteger(v) &&
+          Math.abs(v) <= (i % 6 < 3 ? 1000 : 1) * DRAWING.unit,
+      )
+    )
+      return 'A line can’t be read: erase it and draw it again';
+    spots += points.length / 6;
+  }
+  return spots > DRAWING.maxSpots
+    ? 'The drawing is full: erase something to draw more'
+    : null;
+}
+
+/**
+ * A product's places with the one for a drawing: wherever customers may make text or a logo
+ * their own they may draw as well. Not on an inlaid piece: its face prints lying on the plate,
+ * where nothing can stand out of it.
+ */
+export function withDrawing(slots: readonly DesignSlot[]): DesignSlot[] {
+  const main = slots.find((s) => s.editable);
+  if (!main || slots.some((s) => s.relief === 'FLUSH')) return [...slots];
+  return [
+    ...slots,
+    {
+      id: DRAWING.slotId,
+      kind: 'DRAWING',
+      label: DRAWING.label,
+      editable: true,
+      placement: { origin: [0, 0, 0], normal: [0, 0, 1], up: [0, 1, 0] },
+      heightMm: DRAWING.heightMm,
+      maxWidthMm: SLOT_LIMITS.maxWidthMm,
+      depthMm: DRAWING.heightMm,
+      colour: main.colour,
+    },
+  ];
+}
+
 export const SLOT_RELIEFS = ['RAISED', 'FLUSH'] as const;
 export type SlotRelief = (typeof SLOT_RELIEFS)[number];
 
@@ -593,6 +695,8 @@ export interface SlotChoice {
   place?: SlotPlace;
   /** Moved to the face another of the product's places is on (that place's id). */
   face?: string;
+  /** What the customer drew on the model (the drawing's own place). */
+  marks?: DrawnMark[];
 }
 
 export interface SlotPlace {
@@ -629,7 +733,9 @@ export function slotState(slot: DesignSlot, choice: SlotChoice | undefined) {
       slot.kind === 'LOGO'
         ? logoId !== undefined &&
           (own.on ?? (own.logoId ? true : (slot.defaultOn ?? true)))
-        : (own.text ?? slot.defaultText ?? '').trim() !== '',
+        : slot.kind === 'DRAWING'
+          ? !!own.marks?.length
+          : (own.text ?? slot.defaultText ?? '').trim() !== '',
     colour: own.colour ?? slot.colour,
     logoColours: slot.kind === 'LOGO' ? own.logoColours : undefined,
     place: own.place,

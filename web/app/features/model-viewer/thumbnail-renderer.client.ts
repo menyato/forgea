@@ -1,9 +1,5 @@
 import {
   Box3,
-  CylinderGeometry,
-  DirectionalLight,
-  Mesh,
-  MeshBasicMaterial,
   type Object3D,
   PerspectiveCamera,
   Scene,
@@ -11,13 +7,14 @@ import {
   WebGLRenderer,
 } from 'three';
 import { loadModel, paint, studioLook } from './model-assets.client';
-import type { SceneColors } from './theme-colors';
+import { cameraAt, framing } from './framing';
+import { smoothed } from './smoothed';
+import { shadowed, Stage } from './stage.client';
 
 export interface PreparedModel {
   model: Object3D;
   center: Vector3;
-  radius: number;
-  bottom: number;
+  size: Vector3;
 }
 
 /**
@@ -33,20 +30,12 @@ export class ThumbnailRenderer {
   });
   private readonly scene = new Scene();
   private readonly camera = new PerspectiveCamera(30, 4 / 3, 1, 10_000);
-  private readonly plate = new Mesh(
-    new CylinderGeometry(1, 1, 0.04, 64),
-    // The theme's colour as it is, whatever the lights: lit, it would vanish into the card.
-    new MeshBasicMaterial({ toneMapped: false }),
-  );
+  private readonly stage: Stage;
   private readonly prepared = new Map<string, Promise<PreparedModel>>();
 
   constructor() {
     studioLook(this.renderer, this.scene, 0.6);
-    const key = new DirectionalLight('#ffffff', 1.4);
-    key.position.set(2, 4, 3);
-    const rim = new DirectionalLight('#ffffff', 0.9);
-    rim.position.set(-3, 2, -4);
-    this.scene.add(key, rim, this.plate);
+    this.stage = new Stage(this.renderer, this.scene, 'card');
   }
 
   /** Loads (once per model and colour) and measures a model for framing. */
@@ -54,15 +43,15 @@ export class ThumbnailRenderer {
     const id = `${modelKey}|${color}`;
     let pending = this.prepared.get(id);
     if (!pending) {
-      pending = loadModel(modelKey, 'lite').then((model) => {
-        paint(model, color);
+      pending = loadModel(modelKey, 'lite').then((loaded) => {
+        paint(loaded, color);
+        const model = smoothed(loaded);
         const box = new Box3().setFromObject(model);
-        const center = box.getCenter(new Vector3());
+        shadowed(model);
         return {
           model,
-          center,
-          radius: Math.max(box.getSize(new Vector3()).length() / 2, 1e-3),
-          bottom: box.min.y,
+          center: box.getCenter(new Vector3()),
+          size: box.getSize(new Vector3()),
         };
       });
       pending.catch(() => this.prepared.delete(id));
@@ -72,32 +61,20 @@ export class ThumbnailRenderer {
   }
 
   /** Renders the model turned by `angle` (radians) into the card's canvas. */
-  draw(
-    target: HTMLCanvasElement,
-    p: PreparedModel,
-    angle: number,
-    colors: SceneColors,
-  ): void {
+  draw(target: HTMLCanvasElement, p: PreparedModel, angle: number): void {
     const { width, height } = target;
     if (width === 0 || height === 0) return;
     this.renderer.setSize(width, height, false);
     this.camera.aspect = width / height;
 
-    const distance = p.radius / Math.sin((this.camera.fov * Math.PI) / 360);
-    const turn = angle + Math.PI / 4;
-    this.camera.position.set(
-      p.center.x + Math.sin(turn) * distance * 0.95,
-      p.center.y + distance * 0.45,
-      p.center.z + Math.cos(turn) * distance * 0.95,
-    );
-    this.camera.near = distance / 100;
-    this.camera.far = distance * 100;
+    const from = framing(p, this.camera.fov, this.camera.aspect);
+    const [x, y, z] = cameraAt(from, angle);
+    this.camera.position.set(p.center.x + x, p.center.y + y, p.center.z + z);
+    this.camera.near = from.distance / 100;
+    this.camera.far = from.distance * 100;
     this.camera.lookAt(p.center);
     this.camera.updateProjectionMatrix();
-
-    this.plate.material.color.set(colors.plate);
-    this.plate.scale.set(p.radius * 0.95, p.radius, p.radius * 0.95);
-    this.plate.position.set(p.center.x, p.bottom - p.radius * 0.02, p.center.z);
+    this.stage.around(p.center, p.size);
 
     this.scene.add(p.model);
     this.renderer.render(this.scene, this.camera);

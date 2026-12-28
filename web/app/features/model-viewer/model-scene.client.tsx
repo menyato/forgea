@@ -19,7 +19,6 @@ import {
   BufferGeometry,
   Color,
   DataTexture,
-  FrontSide,
   type Group,
   LinearFilter,
   Mesh,
@@ -28,6 +27,8 @@ import {
   type Object3D,
   PerspectiveCamera,
   Plane as Plane3,
+  Raycaster,
+  Matrix3,
   RGBAFormat,
   SRGBColorSpace,
   Vector3,
@@ -38,6 +39,7 @@ import { STLLoader } from 'three/addons/loaders/STLLoader.js';
 import {
   gltfLoader,
   markPaintable,
+  ownSpot,
   paint,
   recolourable,
   showLooks,
@@ -47,6 +49,7 @@ import {
 } from './model-assets.client';
 import type { MovableSlot } from '@forgea/text3d';
 import { draggedTo } from '@forgea/text3d/design';
+import type { ModelPieces } from '@forgea/types';
 import type {
   ExtraLook,
   ModelExtra,
@@ -56,7 +59,8 @@ import type {
   MoveExtra,
   PartLooks,
 } from './model-viewer';
-import { useSceneColors } from './theme-colors';
+import { cameraAt, framing } from './framing';
+import { shadowed, Stage } from './stage.client';
 
 /** How an STL shows when no colour was chosen: it carries none of its own. */
 const STL_COLOUR = '#b87333';
@@ -90,6 +94,8 @@ export interface SceneProps {
   onPick?: ((pick: ModelPick) => void) | undefined;
   /** Pressing on the model and dragging: the spot under the pointer as it moves, then where it was let go. */
   onDrag?: ((pick: ModelPick, done: boolean) => void) | undefined;
+  onPieces?: ((pieces: ModelPieces | null) => void) | undefined;
+  held?: boolean | undefined;
   /** A GLB's named parts as they show now (by node name). */
   parts?: PartLooks | undefined;
   /** The light inside is on: the room dims, glowing parts and lit faces give off light. */
@@ -113,15 +119,6 @@ export default function ModelScene(props: SceneProps) {
       frameloop={props.spin ? 'always' : 'demand'}
     >
       <StudioLight dim={props.lit ? LIT_ROOM : 1} />
-      <directionalLight
-        position={[2, 4, 3]}
-        intensity={1.4 * (props.lit ? LIT_ROOM : 1)}
-      />
-      {/* A rim light from behind, so dark filament keeps its outline. */}
-      <directionalLight
-        position={[-3, 2, -4]}
-        intensity={0.9 * (props.lit ? LIT_ROOM : 1)}
-      />
       {props.format === 'stl' ? <Stl {...props} /> : <Glb {...props} />}
     </Canvas>
   );
@@ -138,6 +135,7 @@ function Stl({
   onMove,
   onPick,
   onDrag,
+  held,
   parts,
   lit = false,
   lamp,
@@ -161,6 +159,7 @@ function Stl({
       eyeLevel={eyeLevel}
       lit={lit}
       controlsRef={controls}
+      held={held}
     >
       <mesh geometry={geometry} onClick={picker(onPick, 1)} {...drag}>
         <meshStandardMaterial
@@ -221,6 +220,8 @@ function Glb({
   onMove,
   onPick,
   onDrag,
+  onPieces,
+  held,
   parts,
   lit = false,
   lamp,
@@ -259,6 +260,9 @@ function Glb({
     // glTF is in metres; printing (and the estimate) works in millimetres.
     onMeasured?.(measure(model, 1000));
   }, [model, onMeasured]);
+  useEffect(() => {
+    onPieces?.((model.userData['pieces'] as ModelPieces | undefined) ?? null);
+  }, [model, onPieces]);
   const compiled = useCompiled(model);
   return (
     <Framed
@@ -267,6 +271,7 @@ function Glb({
       eyeLevel={eyeLevel}
       lit={lit}
       controlsRef={controls}
+      held={held}
     >
       {compiled && (
         <primitive object={model} onClick={picker(onPick, 1000)} {...drag} />
@@ -603,9 +608,10 @@ function pickOf(
   if (!e.face) return null;
   const root = e.eventObject;
   const local = root.worldToLocal(e.point.clone());
+  // The normal matrix, not the mesh's own: the copies' meshes are squeezed unevenly.
   const normal = e.face.normal
     .clone()
-    .transformDirection(e.object.matrixWorld)
+    .applyNormalMatrix(new Matrix3().getNormalMatrix(e.object.matrixWorld))
     .transformDirection(root.matrixWorld.clone().invert())
     .normalize();
   // Y up (the scene) back to Z up (the file): x, y, z = x, -z, y.
@@ -613,7 +619,65 @@ function pickOf(
     origin: [local.x * toMm, -local.z * toMm, local.y * toMm],
     normal: [normal.x, -normal.z, normal.y],
     triangles: () => fileTriangles(root, toMm),
+    relief: (width, turn, side) =>
+      reliefAround(root, e.point, normal, width / toMm, turn, side).map(
+        (v) => v && v * toMm,
+      ),
+    own: () => {
+      // An STL is its file as it is: no pieces, no poses.
+      if (toMm === 1 || !(e.object instanceof Mesh))
+        return {
+          origin: [local.x * toMm, -local.z * toMm, local.y * toMm],
+          normal: [normal.x, -normal.z, normal.y],
+          wear: undefined,
+        };
+      const spot = ownSpot(
+        e.object,
+        root,
+        e.face!,
+        e.object.worldToLocal(e.point.clone()),
+      );
+      return {
+        origin: spot.origin.toArray(),
+        normal: spot.normal.toArray(),
+        wear: spot.wear,
+      };
+    },
   };
+}
+
+/** The surface around a point, felt from outside (`ModelPick.relief`, in the scene's units). */
+function reliefAround(
+  root: Object3D,
+  at: Vector3,
+  normal: Vector3,
+  width: number,
+  turn: number,
+  side: number,
+): (number | null)[] {
+  const out = normal.clone().transformDirection(root.matrixWorld);
+  // As stickers stand: up is the model's own, or its back where the surface looks up.
+  const up = new Vector3(0, 1, 0);
+  if (Math.abs(normal.y) >= 0.99) up.set(0, 0, -1);
+  up.addScaledVector(normal, -up.dot(normal))
+    .transformDirection(root.matrixWorld)
+    .applyAxisAngle(out, (turn * Math.PI) / 180);
+  const right = up.clone().cross(out);
+  const ray = new Raycaster();
+  return Array.from({ length: side * side }, (_, i) => {
+    const [x, y] = [i % side, Math.floor(i / side)].map(
+      (v) => (v / (side - 1) - 0.5) * width,
+    ) as [number, number];
+    const from = at
+      .clone()
+      .addScaledVector(right, x)
+      .addScaledVector(up, y)
+      .addScaledVector(out, width);
+    ray.set(from, out.clone().negate());
+    ray.far = width * 2;
+    const hit = ray.intersectObject(root, true)[0];
+    return hit ? width - hit.distance : null;
+  });
 }
 
 /**
@@ -709,23 +773,36 @@ export function StudioLight({ dim = 1 }: { dim?: number }) {
   return null;
 }
 
-/** The print plate the model stands on, in the theme's plate colour. */
-export function Plate({ radius, y }: { radius: number; y: number }) {
-  const { plate } = useSceneColors();
-  // Only its top face, drawn from above: turned to look under the model, the plate is not
-  // there, so the underside's details show.
-  return (
-    <mesh position={[0, y - radius * 0.002, 0]} rotation={[-Math.PI / 2, 0, 0]}>
-      <circleGeometry args={[radius, 64]} />
-      {/* The theme's colour as it is, whatever the lights: lit, it would vanish into the page. */}
-      <meshBasicMaterial color={plate} side={FrontSide} toneMapped={false} />
-    </mesh>
-  );
+/**
+ * Lights a piece standing in the middle of the scene (`size` as it stands, y up) and puts its
+ * shadow under it. The piece goes in the group the ref is given to.
+ */
+export function useStage(size: Vector3, dim = 1) {
+  const { gl, scene, invalidate } = useThree();
+  const group = useRef<Group>(null);
+  const stage = useRef<Stage | null>(null);
+  useEffect(() => {
+    const made = new Stage(gl, scene, 'page');
+    stage.current = made;
+    return () => {
+      made.dispose();
+      stage.current = null;
+    };
+  }, [gl, scene]);
+  useEffect(() => {
+    stage.current?.around({ x: 0, y: 0, z: 0 }, size, dim);
+    invalidate();
+  }, [size, dim, invalidate, gl, scene]);
+  // Drawn again for a reason (a piece swapped, a name typed): its shadows follow.
+  useEffect(() => {
+    if (group.current) shadowed(group.current);
+    stage.current?.changed();
+  });
+  return group;
 }
 
-/** Where the camera starts, in shares of its distance: a little to the side, or facing a face. */
-const FROM_ABOVE = [0.75, 0.55, 0.9] as const;
-const EYE_LEVEL = [0.35, 0.16, 0.98] as const;
+/** How far to each side a turning piece goes (radians): what is on its front stays in view. */
+const SWAY = 0.75;
 
 /** Centres the model on the turntable and moves the camera back until all of it fits. */
 function Framed({
@@ -734,6 +811,7 @@ function Framed({
   eyeLevel = false,
   lit,
   controlsRef,
+  held = false,
   children,
 }: {
   object: Object3D;
@@ -742,40 +820,46 @@ function Framed({
   lit: boolean;
   /** Where the turntable controls are kept, so a drag on the model can hold them still. */
   controlsRef?: MutableRefObject<OrbitControls | null>;
+  held?: boolean | undefined;
   children: React.ReactNode;
 }) {
   const { camera, gl, invalidate } = useThree();
-  const { center, radius, bottom } = useMemo(() => {
+  const { center, size, radius } = useMemo(() => {
     const box = new Box3().setFromObject(object);
-    const center = box.getCenter(new Vector3());
+    const size = box.getSize(new Vector3());
     return {
-      center,
-      radius: Math.max(box.getSize(new Vector3()).length() / 2, 1e-3),
-      bottom: box.min.y - center.y,
+      center: box.getCenter(new Vector3()),
+      size,
+      radius: Math.max(size.length() / 2, 1e-3),
     };
   }, [object]);
 
+  const group = useStage(size, lit ? LIT_ROOM : 1);
+
   useEffect(() => {
     if (!(camera instanceof PerspectiveCamera)) return;
-    const distance = radius / Math.sin((camera.fov * Math.PI) / 360);
-    const [x, y, z] = eyeLevel ? EYE_LEVEL : FROM_ABOVE;
-    camera.position.set(distance * x, distance * y, distance * z);
+    const from = framing({ size, eyeLevel }, camera.fov, camera.aspect);
+    const { distance } = from;
+    camera.position.set(...cameraAt(from));
     camera.near = distance / 100;
     camera.far = distance * 100;
     camera.updateProjectionMatrix();
     const controls = new OrbitControls(camera, gl.domElement);
     controls.enableDamping = true;
     controls.autoRotate = spin;
-    controls.autoRotateSpeed = 1.2;
     controls.minDistance = radius * 1.2;
     controls.maxDistance = distance * 4;
     controls.addEventListener('change', () => invalidate());
     if (controlsRef) controlsRef.current = controls;
-    // OrbitControls claims every touch; give vertical swipes back to the page so phones can
-    // scroll past the viewer. Sideways drags still turn the model, two fingers still zoom.
-    gl.domElement.style.touchAction = 'pan-y';
     let frame = 0;
+    // From side to side, easing round at each end; turned further by hand, it comes back.
+    let way = -1;
+    controls.autoRotateSpeed = 0;
     const tick = () => {
+      const at = controls.getAzimuthalAngle();
+      if (at > SWAY) way = 1;
+      else if (at < -SWAY) way = -1;
+      controls.autoRotateSpeed += (way * 1.6 - controls.autoRotateSpeed) * 0.03;
       controls.update();
       frame = requestAnimationFrame(tick);
     };
@@ -785,14 +869,18 @@ function Framed({
       controls.dispose();
       if (controlsRef) controlsRef.current = null;
     };
-  }, [camera, gl, invalidate, radius, spin, eyeLevel, controlsRef]);
+  }, [camera, gl, invalidate, size, radius, spin, eyeLevel, controlsRef]);
+
+  // OrbitControls claims every touch when it is made; give vertical swipes back to the page so
+  // phones can scroll past the viewer. Sideways drags still turn the model, two fingers zoom.
+  useEffect(() => {
+    gl.domElement.style.touchAction = held ? 'none' : 'pan-y';
+  }, [gl, held, radius, spin, eyeLevel, camera, invalidate, controlsRef]);
 
   return (
-    <>
-      {/* In the dark room it would only be a grey disc. */}
-      {!lit && <Plate radius={radius * 0.95} y={bottom} />}
-      <group position={[-center.x, -center.y, -center.z]}>{children}</group>
-    </>
+    <group ref={group} position={[-center.x, -center.y, -center.z]}>
+      {children}
+    </group>
   );
 }
 

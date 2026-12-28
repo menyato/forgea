@@ -38,7 +38,9 @@ export function printLine(i: Item): PrintLine {
     details.push(
       s.kind === 'TEXT'
         ? `${s.label}: “${s.text}” in ${s.colour}`
-        : `${s.label}: ${s.logo ?? 'logo'} in ${s.colour}`,
+        : s.kind === 'DRAWING'
+          ? `${s.label} in ${s.colour}`
+          : `${s.label}: ${s.logo ?? 'logo'} in ${s.colour}`,
     );
   // Its own light panel: how it is made, in which filaments.
   const light = orderedLightOf(i.light);

@@ -2,6 +2,7 @@ import type { BufferGeometry } from 'three';
 import { Matrix4, Vector3 } from 'three';
 import {
   type DesignSlot,
+  drawingProblem,
   type LogoShape,
   SLOT_LIMITS,
   type SlotChoice,
@@ -24,6 +25,7 @@ import {
   FITS_WITHIN_MM2,
   slotFrame,
 } from './face.js';
+import { markGeometry } from './drawing.js';
 import { partGeometry, volumeMm3 } from './geometry.js';
 import {
   boundsOf,
@@ -62,6 +64,10 @@ export function slotsProblem(
   choices: Readonly<Record<string, SlotChoice>>,
 ): string | null {
   for (const slot of slots) {
+    if (slot.kind === 'DRAWING') {
+      const problem = drawingProblem(choices[slot.id]?.marks ?? []);
+      if (problem) return problem;
+    }
     if (slot.kind !== 'TEXT') continue;
     const state = slotState(slot, choices[slot.id]);
     const problem = slotTextProblem(slot, state.text);
@@ -86,7 +92,31 @@ export function buildSlots(
   choices: Readonly<Record<string, SlotChoice>>,
   logos: ReadonlyMap<string, LogoShape>,
 ): BuiltSlot[] {
-  return solidsOf(layoutSlots(fonts, slots, choices, logos));
+  return [
+    ...solidsOf(layoutSlots(fonts, slots, choices, logos)),
+    ...drawn(slots, choices),
+  ];
+}
+
+/** What was drawn on the model, a solid for each line and sticker. */
+function drawn(
+  slots: readonly DesignSlot[],
+  choices: Readonly<Record<string, SlotChoice>>,
+): BuiltSlot[] {
+  return slots
+    .filter((s) => s.kind === 'DRAWING')
+    .flatMap((slot) =>
+      (choices[slot.id]?.marks ?? []).map((mark) => {
+        const geometry = markGeometry(mark);
+        return {
+          slotId: slot.id,
+          colour: mark.colour,
+          geometry,
+          volumeMm3: volumeMm3(geometry),
+          placement: slot.placement,
+        };
+      }),
+    );
 }
 
 /**
@@ -163,6 +193,7 @@ function layoutSlots(
   logos: ReadonlyMap<string, LogoShape>,
 ): LaidSlot[] {
   const shown = slots
+    .filter((s) => s.kind !== 'DRAWING')
     .map((s) => settled(s, slots))
     .flatMap((home, _i, all): ShownSlot[] => {
       const state = slotState(home, choices[home.id]);

@@ -4,10 +4,14 @@ import type {
   Page,
   ProductListItem,
 } from '@forgea/types';
+import { useState } from 'react';
 import { Link } from 'react-router';
 import { PAGE_WIDTH } from '~/components/layout/page-width';
 import { buttonClass } from '~/components/ui/button';
+import { Money } from '~/components/money';
 import { ProductCard } from '~/features/catalog/product-card';
+import { NEUTRAL_MODEL } from '~/features/model-viewer/model-source';
+import { ModelThumbnail } from '~/features/model-viewer/model-thumbnail';
 import { seoMeta, siteOrigin } from '~/features/seo/seo';
 import { apiContext } from '~/lib/request.server';
 import type { Route } from './+types/route';
@@ -73,6 +77,7 @@ export async function loader({ context }: Route.LoaderArgs) {
 
 export default function Design({ loaderData }: Route.ComponentProps) {
   const { figures, fromLogo, shelves, lbp } = loaderData;
+  const [feature, ...more] = figures;
   return (
     <main className={`${PAGE_WIDTH} grid gap-12 py-10`}>
       <header className="grid max-w-2xl gap-3">
@@ -87,24 +92,8 @@ export default function Design({ loaderData }: Route.ComponentProps) {
         </p>
       </header>
 
-      {figures.length > 0 && (
-        <section aria-labelledby="figures" className="grid gap-5">
-          <div className="grid max-w-2xl gap-1">
-            <h2
-              id="figures"
-              className="font-display text-2xl font-bold tracking-tight"
-            >
-              Make your own figure
-            </h2>
-            <p className="text-sm text-text-muted">
-              Choose the face, the hair or hijab, the clothes and what goes on
-              the head, put a letter on the stand, then colour every part. You
-              see each change in 3D.
-            </p>
-          </div>
-          <Cards products={figures} lbp={lbp} />
-        </section>
-      )}
+      {feature && <FigureFeature product={feature} />}
+      {more.length > 0 && <Cards products={more} lbp={lbp} />}
 
       {fromLogo.length > 0 && (
         <section aria-labelledby="from-logo" className="grid gap-5">
@@ -165,6 +154,57 @@ export default function Design({ loaderData }: Route.ComponentProps) {
         </Link>
       </p>
     </main>
+  );
+}
+
+/** The piece with the most to make one's own opens the page, large. */
+function FigureFeature({ product }: { product: ProductListItem }) {
+  const [active, setActive] = useState(false);
+  return (
+    <section
+      aria-labelledby={`figure-${product.id}`}
+      onPointerEnter={() => setActive(true)}
+      onPointerLeave={() => setActive(false)}
+      className="forgea-stage grid items-center overflow-hidden rounded-lg md:grid-cols-2"
+    >
+      <div className="order-last grid content-center gap-5 p-6 sm:p-10 md:order-first">
+        <h2
+          id={`figure-${product.id}`}
+          className="font-display text-4xl leading-none font-extrabold tracking-tight text-balance sm:text-5xl"
+        >
+          Make your own figure
+        </h2>
+        <p className="max-w-[44ch] text-text-muted">
+          Pick the face, the hair or hijab, the outfit and the pose. Colour
+          every part, put a name on the stand and draw on it. You see it all in
+          3D as you go.
+        </p>
+        <div className="flex flex-wrap items-center gap-4">
+          <Link
+            to={`/products/${product.slug}`}
+            className={buttonClass('primary', 'px-6 py-3 text-base')}
+          >
+            Start designing
+          </Link>
+          <p>
+            from{' '}
+            <span className="text-xl font-semibold">
+              <Money amount={product.price} />
+            </span>
+          </p>
+        </div>
+      </div>
+      <div className="aspect-square md:aspect-[5/6] md:max-h-[34rem] md:w-full">
+        {product.modelKey && (
+          <ModelThumbnail
+            modelKey={product.modelKey}
+            color={product.previewColor ?? NEUTRAL_MODEL}
+            turning={active}
+            fallback={null}
+          />
+        )}
+      </div>
+    </section>
   );
 }
 

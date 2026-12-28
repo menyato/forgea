@@ -9,7 +9,10 @@ import { Canvas, useThree } from '@react-three/fiber';
 import { useEffect, useMemo, useState } from 'react';
 import { Box3, Color, PerspectiveCamera, Vector3 } from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
-import { Plate, StudioLight } from '~/features/model-viewer/model-scene.client';
+import {
+  StudioLight,
+  useStage,
+} from '~/features/model-viewer/model-scene.client';
 import { geometryOf, text3d } from '~/features/text3d-worker/text3d.client';
 import { useSceneColors } from '~/features/model-viewer/theme-colors';
 
@@ -112,8 +115,6 @@ export default function TextPreview({
         gl={renderer()}
       >
         <StudioLight />
-        <directionalLight position={[2, 4, 3]} intensity={1.4} />
-        <directionalLight position={[-3, 2, -4]} intensity={0.9} />
         {/* Framed for the largest size: a bigger size shows bigger. */}
         <Controls radius={largestWidth(offer) * 0.6} lying={lying} />
         {built && <Piece built={built} hex={hex} lying={lying} />}
@@ -122,7 +123,7 @@ export default function TextPreview({
   );
 }
 
-/** The piece, centred; its plate just under it. */
+/** The piece, centred in the studio's light. */
 function Piece({
   built,
   hex,
@@ -134,38 +135,34 @@ function Piece({
 }) {
   const { accent } = useSceneColors();
   const { invalidate } = useThree();
-  const { center, size } = useMemo(() => {
+  const { center, stands } = useMemo(() => {
     const box = new Box3();
     for (const p of built.parts) {
       p.geometry.computeBoundingBox();
       box.union(p.geometry.boundingBox!);
     }
+    const size = box.getSize(new Vector3());
     return {
       center: box.getCenter(new Vector3()),
-      size: box.getSize(new Vector3()),
+      stands: lying ? new Vector3(size.x, size.z, size.y) : size,
     };
-  }, [built]);
+  }, [built, lying]);
+  const group = useStage(stands);
   useEffect(() => invalidate(), [built, invalidate]);
   return (
-    <>
-      <Plate
-        radius={Math.max(size.x, size.y) * 0.7}
-        y={lying ? -size.z / 2 : -size.y / 2}
-      />
-      <group rotation={lying ? [-Math.PI / 2, 0, 0] : [0, 0, 0]}>
-        <group position={[-center.x, -center.y, -center.z]}>
-          {built.parts.map((p, i) => (
-            <mesh key={i} geometry={p.geometry}>
-              <meshStandardMaterial
-                color={new Color(hex.get(p.colour) ?? accent)}
-                roughness={0.55}
-                metalness={0.05}
-              />
-            </mesh>
-          ))}
-        </group>
+    <group ref={group} rotation={lying ? [-Math.PI / 2, 0, 0] : [0, 0, 0]}>
+      <group position={[-center.x, -center.y, -center.z]}>
+        {built.parts.map((p, i) => (
+          <mesh key={i} geometry={p.geometry}>
+            <meshStandardMaterial
+              color={new Color(hex.get(p.colour) ?? accent)}
+              roughness={0.55}
+              metalness={0.05}
+            />
+          </mesh>
+        ))}
       </group>
-    </>
+    </group>
   );
 }
 

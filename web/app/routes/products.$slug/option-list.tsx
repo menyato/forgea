@@ -3,20 +3,21 @@ import {
   type ProductLook,
   type ProductOption,
 } from '@forgea/types';
+import { useState } from 'react';
 import { Button } from '~/components/ui/button';
 import { type Choices, OptionPicker } from './option-picker';
 
-/** More options than this fold into rows, so the model stays in view while choosing. */
+/** More options than this are chosen in the editor, beside the model. */
 const MOST_OPEN = 7;
 
-/** Whether the choices are many: folded into rows, the model kept in view above them on phones. */
+/** Whether the choices are many: made in the editor, the page itself only a start. */
 export const isLong = (options: readonly ProductOption[]) =>
   options.length > MOST_OPEN;
 
 /**
  * Everything a product lets customers choose. A few options are all open; a piece made to one's
- * own taste (a figure: face, hair, outfit, then a colour for every part) has a row for each, with
- * what is chosen now, one open at a time.
+ * own taste (a figure: face, hair, outfit, then a colour for every part) has its size and its
+ * ready-made looks on the page, and the rest in the editor, a part at a time.
  */
 export function OptionList({
   options,
@@ -29,6 +30,7 @@ export function OptionList({
   onStartAgain,
   share,
   full,
+  page,
 }: {
   options: readonly ProductOption[];
   choices: Choices;
@@ -44,6 +46,8 @@ export function OptionList({
   share: React.ReactNode;
   /** Whether a choice can't be made now: the print already holds all the colours it takes. */
   full: (option: ProductOption, value: string) => boolean;
+  /** In the editor: only these, everything open. */
+  page?: 'looks' | 'shape' | 'colours' | undefined;
 }) {
   const picker = (o: ProductOption, named = true) => (
     <OptionPicker
@@ -56,7 +60,7 @@ export function OptionList({
     />
   );
   const quick = <Looks looks={looks} wears={wears} onLook={onLook} />;
-  if (!isLong(options))
+  if (!isLong(options) && !page)
     return (
       <>
         {quick}
@@ -66,9 +70,18 @@ export function OptionList({
   const size = options.filter((o) => o.groupId === PRODUCT_SIZE_GROUP_ID);
   const shapes = options.filter((o) => !o.recolours && !size.includes(o));
   const colours = options.filter((o) => o.recolours);
+  if (page === 'shape' || page === 'colours')
+    return (
+      <OneByOne
+        key={page}
+        options={page === 'shape' ? shapes : [...size, ...colours]}
+        choices={choices}
+        picker={picker}
+      />
+    );
   return (
     <>
-      {size.map((o) => picker(o))}
+      {!page && size.map((o) => picker(o))}
       <div className="flex flex-wrap gap-3">
         <Button variant="secondary" onClick={onSurprise}>
           Surprise me
@@ -79,14 +92,53 @@ export function OptionList({
         {share}
       </div>
       {quick}
-      <Rows title="Shape" options={shapes} choices={choices} picker={picker} />
-      <Rows
-        title="Colours"
-        options={colours}
-        choices={choices}
-        picker={picker}
-      />
     </>
+  );
+}
+
+/** The parts in a row of buttons, the choices of the one picked under it: the editor's way. */
+function OneByOne({
+  options,
+  choices,
+  picker,
+}: {
+  options: readonly ProductOption[];
+  choices: Choices;
+  picker: (option: ProductOption, named: boolean) => React.ReactNode;
+}) {
+  const [picked, setPicked] = useState<string | null>(null);
+  const now = options.find((o) => o.groupId === picked) ?? options[0];
+  if (!now) return null;
+  return (
+    <div className="grid gap-5">
+      <div role="tablist" aria-label="Part" className="flex flex-wrap gap-2">
+        {options.map((o) => {
+          const hex = o.choices.find(
+            (c) => c.id === choices[o.groupId],
+          )?.swatchHex;
+          return (
+            <button
+              key={o.groupId}
+              type="button"
+              role="tab"
+              aria-selected={o === now}
+              onClick={() => setPicked(o.groupId)}
+              className="flex min-h-11 items-center gap-2 rounded-md bg-surface px-3 text-sm text-text-muted hover:text-text aria-selected:bg-text aria-selected:text-background"
+            >
+              {hex && (
+                <span
+                  aria-hidden="true"
+                  className="size-4 rounded-full border border-border"
+                  style={{ backgroundColor: hex }}
+                />
+              )}
+              {o.name}
+            </button>
+          );
+        })}
+      </div>
+      {picker(now, true)}
+    </div>
   );
 }
 
@@ -120,58 +172,4 @@ function Looks({
       </div>
     </fieldset>
   ));
-}
-
-function Rows({
-  title,
-  options,
-  choices,
-  picker,
-}: {
-  title: string;
-  options: readonly ProductOption[];
-  choices: Choices;
-  picker: (option: ProductOption, named: boolean) => React.ReactNode;
-}) {
-  if (options.length === 0) return null;
-  return (
-    <section aria-label={title}>
-      <h2 className="mb-2 text-lg font-semibold">{title}</h2>
-      <div className="divide-y divide-border rounded-md border border-border">
-        {options.map((o, i) => {
-          const chosen = o.choices.find((c) => c.id === choices[o.groupId]);
-          return (
-            // One name: opening a row closes the one before it, without any script.
-            <details
-              key={o.groupId}
-              name={`options-${title}`}
-              open={i === 0 || undefined}
-              className="group px-3"
-            >
-              <summary className="flex cursor-pointer list-none items-center justify-between gap-3 py-3 text-sm [&::-webkit-details-marker]:hidden">
-                <span className="font-semibold">{o.name}</span>
-                <span className="flex items-center gap-2 text-text-muted">
-                  {chosen?.swatchHex && (
-                    <span
-                      aria-hidden="true"
-                      className="size-4 rounded-full border border-border"
-                      style={{ backgroundColor: chosen.swatchHex }}
-                    />
-                  )}
-                  {chosen?.label}
-                  <span
-                    aria-hidden="true"
-                    className="transition-transform group-open:rotate-180"
-                  >
-                    ▾
-                  </span>
-                </span>
-              </summary>
-              <div className="pb-3">{picker(o, false)}</div>
-            </details>
-          );
-        })}
-      </div>
-    </section>
-  );
 }

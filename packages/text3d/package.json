@@ -14,6 +14,10 @@
       "types": "./dist/design.d.ts",
       "default": "./dist/design.js"
     },
+    "./drawing": {
+      "types": "./dist/drawing.d.ts",
+      "default": "./dist/drawing.js"
+    },
     "./trace": {
       "types": "./dist/trace.d.ts",
       "default": "./dist/trace.js"

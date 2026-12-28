@@ -4,13 +4,14 @@ import {
   formatSizeCm,
   type CurrencyQuote,
   type CustomerLogoView,
+  type ModelPieces,
   OptionKind,
   type OptionSelection,
   type ProductDetail,
   type ProductOption,
 } from '@forgea/types';
 import { ProductPriceDto } from '@forgea/validation';
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   data,
   NavigationType,
@@ -22,9 +23,12 @@ import {
 } from 'react-router';
 import { PAGE_WIDTH } from '~/components/layout/page-width';
 import { Money } from '~/components/money';
-import { buttonClass } from '~/components/ui/button';
+import { Button, buttonClass } from '~/components/ui/button';
 import { WhatsAppLink } from '~/features/contact/whatsapp-link';
-import { ModelViewer } from '~/features/model-viewer/model-viewer';
+import {
+  type ModelPick,
+  ModelViewer,
+} from '~/features/model-viewer/model-viewer';
 import { productJsonLd, seoMeta, siteOrigin } from '~/features/seo/seo';
 import { jsonField, validateForm } from '~/lib/forms.server';
 import { apiContext } from '~/lib/request.server';
@@ -33,7 +37,7 @@ import type { loader as rootLoader } from '~/root';
 import type { Route } from './+types/route';
 import { isLong, OptionList } from './option-list';
 import type { Choices } from './option-picker';
-import { BOARD_STYLES } from '@forgea/text3d/design';
+import { BOARD_STYLES, DRAWING } from '@forgea/text3d/design';
 import { BoardDesigner } from './board-designer';
 import { TextDesigner } from './text-designer';
 import { FreeOfferBox } from './free-offer-box';
@@ -71,6 +75,28 @@ import { ProductMedia, viewSize } from './product-media';
 import { LikenessBox } from './likeness-box';
 import { ShareDesign } from './share-design';
 import { StylePicker } from './style-picker';
+import {
+  STUDIO_PAGES,
+  StudioHeader,
+  StudioTiles,
+  type StudioPage,
+  useStudio,
+} from './studio';
+import {
+  type Brush,
+  colourInPrint,
+  drawnTo,
+  erasedAt,
+  type Mark,
+  marksNow,
+  reliefOf,
+  stuckOn,
+  type Tool,
+  undone,
+  usedOf,
+} from '~/features/drawing/drawing';
+import { DrawTools } from '~/features/drawing/draw-tools';
+import { useMarkExtras } from '~/features/drawing/use-mark-extras';
 
 export function meta({ loaderData: d, matches }: Route.MetaArgs) {
   if (!d) return [{ title: 'Product not found — Forgea' }];
@@ -224,6 +250,8 @@ function CatalogProduct({
     () =>
       product.slots && {
         ...product.slots,
+        // What is drawn on it goes its own way: it follows the pointer.
+        slots: product.slots.slots.filter((s) => s.kind !== 'DRAWING'),
         logos: [
           ...product.slots.logos,
           ...ownLogos.map((l) => ({
@@ -242,7 +270,40 @@ function CatalogProduct({
       ? slotsInPrint(allSlots, slotsMade, inPrint)
       : { offer: allSlots, choices: slotsMade };
   }, [product, choices, allSlots, slotsMade]);
-  const slotsJson = slotChoicesJson(slotChoices);
+  // What the customer drew on it, kept on the pieces as the file has them.
+  const picked = useMemo(
+    () => pickedPieces(product, choices),
+    [product, choices],
+  );
+  const [pieces, setPieces] = useState<ModelPieces | null>(null);
+  const [marks, setMarks] = useState<readonly Mark[]>([]);
+  const drawable =
+    !!product.modelKey &&
+    !!slotsOffer?.colours.length &&
+    !!product.slots?.slots.some((s) => s.kind === 'DRAWING');
+  const inkNow = useMemo(
+    () => colourInPrint(slotsOffer?.colours ?? [], coloursIn(product, choices)),
+    [slotsOffer, product, choices],
+  );
+  const drawn = useMemo(
+    () => marksNow(marks, pieces, picked, inkNow),
+    [marks, pieces, picked, inkNow],
+  );
+  const hexOf = useCallback(
+    (id: string) =>
+      slotsOffer?.colours.find((c) => c.id === id)?.swatchHex ?? '#888888',
+    [slotsOffer],
+  );
+  const markExtras = useMarkExtras(drawn, hexOf);
+  const slotsJson = useMemo(
+    () =>
+      slotChoicesJson(
+        drawn.length
+          ? { ...slotChoices, [DRAWING.slotId]: { marks: drawn } }
+          : slotChoices,
+      ),
+    [slotChoices, drawn],
+  );
   const {
     extras,
     movable,
@@ -283,8 +344,12 @@ function CatalogProduct({
   );
   const lamp = useMemo(() => (light ? lampOf(light) : undefined), [light]);
   const shownExtras = useMemo(
-    () => (ownPanel.extra ? [...extras, ownPanel.extra] : extras),
-    [extras, ownPanel.extra],
+    () => [
+      ...extras,
+      ...markExtras,
+      ...(ownPanel.extra ? [ownPanel.extra] : []),
+    ],
+    [extras, markExtras, ownPanel.extra],
   );
   const { mapNow } = ownPanel;
   const preparePanel = useMemo(() => {
@@ -330,6 +395,51 @@ function CatalogProduct({
     [],
   );
 
+  // The editor over the whole page, and what the pointer does on the model there.
+  const [studio, setStudio] = useState<StudioPage | null>(null);
+  const [tool, setTool] = useState<Tool>('line');
+  const [brush, setBrush] = useState<Brush>({
+    colour: '',
+    width: 1.6,
+    motif: 'HEART',
+    size: 8,
+    turn: 0,
+  });
+  // Only colours the print has now.
+  const inkColours = useMemo(
+    () => (slotsOffer?.colours ?? []).filter((c) => inkNow(c.id) === c.id),
+    [slotsOffer, inkNow],
+  );
+  const ink = inkNow(brush.colour || (inkColours[0]?.id ?? ''));
+  const stroke = useRef({ id: 0, going: false });
+  const onDraw = useCallback(
+    (pick: ModelPick, done: boolean) => {
+      const now = stroke.current;
+      if (!now.going) now.id++;
+      now.going = !done;
+      const spot = pick.own();
+      const id = now.id;
+      // Bent to the surface once it is let go: feeling it takes a moment.
+      const relief =
+        tool === 'sticker' && done
+          ? reliefOf(
+              pick.relief(brush.size, brush.turn, DRAWING.reliefSide),
+              brush.size,
+            )
+          : undefined;
+      setMarks((all) =>
+        tool === 'erase'
+          ? erasedAt(all, spot)
+          : tool === 'sticker'
+            ? stuckOn(all, id, { ...brush, colour: ink }, spot, relief)
+            : drawnTo(all, id, { ...brush, colour: ink }, spot),
+      );
+    },
+    [tool, brush, ink],
+  );
+  const drawing = studio === 'draw' && drawable && tool !== 'turn';
+  const main = useStudio(studio !== null, () => setStudio(null));
+
   // Re-price as choices change; typing a name waits for a pause.
   const { submit: requestPrice } = pricing;
   const complete = missing.length === 0;
@@ -370,25 +480,68 @@ function CatalogProduct({
     () => modelColours(product, choices),
     [product, choices],
   );
-  const picked = useMemo(
-    () => pickedPieces(product, choices),
-    [product, choices],
-  );
   const { modelKey } = product;
   const long = isLong(options);
+  const nameable = !!slotsOffer?.slots.some((s) => s.editable);
+  const has: Record<StudioPage, boolean> = {
+    looks: long || product.looks.length > 0,
+    shape: options.some(
+      (o) => !o.recolours && o.groupId !== PRODUCT_SIZE_GROUP_ID,
+    ),
+    colours: options.some(
+      (o) => o.recolours || o.groupId === PRODUCT_SIZE_GROUP_ID,
+    ),
+    draw: drawable,
+    name: nameable,
+  };
+  const pages = (Object.keys(STUDIO_PAGES) as StudioPage[]).filter(
+    (p) => has[p],
+  );
+  // What the page itself leaves to the editor, each with what is there.
+  const some = (all: readonly ProductOption[]) =>
+    all.length > 3
+      ? `${all
+          .slice(0, 3)
+          .map((o) => o.name)
+          .join(', ')} and ${all.length - 3} more`
+      : all.map((o) => o.name).join(', ');
+  const about: Partial<Record<StudioPage, string>> = {
+    ...(long && {
+      shape: some(
+        options.filter(
+          (o) => !o.recolours && o.groupId !== PRODUCT_SIZE_GROUP_ID,
+        ),
+      ),
+      colours: some(options.filter((o) => o.recolours)),
+      name: 'Your words or your logo on it',
+    }),
+    draw: 'Draw on it, add hearts and stars',
+  };
+  const on = (page: StudioPage) =>
+    studio === null ? !long || !modelKey || page === 'looks' : studio === page;
 
   return (
     <main
-      className={`${PAGE_WIDTH} flex flex-col gap-x-12 gap-y-8 pb-10 sm:pt-8 lg:grid lg:grid-cols-[minmax(0,7fr)_minmax(22rem,5fr)]`}
+      ref={main}
+      className={
+        studio
+          ? 'fixed inset-0 z-50 grid grid-rows-[minmax(0,45fr)_minmax(0,55fr)] bg-background lg:grid-cols-[minmax(0,1fr)_26rem] lg:grid-rows-1'
+          : `${PAGE_WIDTH} flex flex-col gap-x-12 gap-y-8 pb-10 sm:pt-8 lg:grid lg:grid-cols-[minmax(0,7fr)_minmax(22rem,5fr)]`
+      }
     >
       {/* Edge to edge on phones, and in view above a long list of choices; beside the details,
           and sticky, on wider screens. */}
       <div
-        className={`-mx-4 sm:mx-0 lg:sticky lg:top-24 lg:self-start ${long ? 'max-lg:sticky max-lg:top-18 max-lg:z-10 max-lg:bg-background' : ''}`}
+        className={
+          studio
+            ? 'min-h-0'
+            : `-mx-4 sm:mx-0 lg:sticky lg:top-24 lg:self-start ${long ? 'max-lg:sticky max-lg:top-18 max-lg:z-10 max-lg:bg-background' : ''}`
+        }
       >
         {modelKey || product.imageKeys.length > 0 ? (
           <ProductMedia
             small={long}
+            fill={studio !== null}
             name={product.name}
             photos={product.imageKeys}
             focus={
@@ -406,10 +559,18 @@ function CatalogProduct({
                       extras={shownExtras}
                       movable={movable}
                       onMove={moveSlot}
+                      onPieces={setPieces}
+                      onDrag={drawing ? onDraw : undefined}
+                      held={studio !== null}
                       eyeLevel={product.likeness}
                       // A logo or a picture to place: it must not turn away from whoever is
                       // placing it.
-                      still={movable.length > 0 || panelInput !== null}
+                      still={
+                        studio !== null ||
+                        marks.length > 0 ||
+                        movable.length > 0 ||
+                        panelInput !== null
+                      }
                       parts={parts}
                       lit={lit}
                       lamp={lamp}
@@ -441,119 +602,191 @@ function CatalogProduct({
         )}
       </div>
 
-      <div className="grid content-start gap-6 lg:py-4">
-        <ProductHeading product={product}>
-          {product.size && (
-            <p className="text-sm">
-              Size: {formatSizeCm(product.size)}{' '}
-              <span className="text-text-muted">(width × depth × height)</span>
-            </p>
-          )}
-          {product.designer && (
-            <p className="text-sm">Designed by {product.designer}</p>
-          )}
-        </ProductHeading>
-
-        <StylePicker
-          styles={product.styles}
-          current={product.slug}
-          choices={named(product, choices)}
-        />
-
-        <OptionList
-          options={options}
-          choices={choices}
-          onChoose={(o, v) => setChoices((c) => choose(product, c, o, v) ?? c)}
-          looks={product.looks}
-          wears={(look) => isWearing(product, choices, look)}
-          onLook={(look) => setChoices((c) => wearing(product, c, look.picks))}
-          onSurprise={() => setChoices((c) => surprise(product, c))}
-          onStartAgain={() => setChoices(startingWith(product, null))}
-          share={
-            <ShareDesign
-              name={product.name}
-              path={`/products/${product.slug}${designQuery(product, choices)}`}
-            />
-          }
-          full={(o, v) =>
-            !!o.recolours && choose(product, choices, o, v) === null
-          }
-        />
-        {product.colouring?.max && options.some((o) => o.recolours) && (
-          <p className="text-sm text-text-muted">
-            One print takes up to {product.colouring.max} colours. A colour that
-            is greyed out fits once two parts share one.
-          </p>
-        )}
-
-        {slotsOffer && (
-          <SlotInputs
-            offer={slotsOffer}
-            choices={slotChoices}
-            movable={movable}
-            onChange={setSlotChoices}
-            onLogo={addOwnLogo}
+      <div
+        className={
+          studio
+            ? 'flex min-h-0 flex-col border-border max-lg:border-t lg:border-l'
+            : 'grid content-start gap-6 lg:py-4'
+        }
+      >
+        {studio ? (
+          <StudioHeader
+            name={product.piece?.name ?? product.name}
+            pages={pages}
+            page={studio}
+            onPage={setStudio}
+            onClose={() => setStudio(null)}
           />
-        )}
-        {slotProblem && <p className="text-sm text-danger">{slotProblem}</p>}
-
-        {light?.panel && (
-          <LightMaker
-            light={light}
-            working={ownPanel.working}
-            problem={ownPanel.problem}
-            onInput={onPanel}
-          />
-        )}
-
-        <div aria-live="polite" className="grid gap-1">
-          <p className="text-3xl font-bold">
-            {missing.length > 0 && 'from '}
-            <Money amount={unitPrice} />
-            {pricing.state !== 'idle' && (
-              <span className="ml-2 text-sm font-normal text-text-muted">
-                updating…
-              </span>
+        ) : (
+          <ProductHeading product={product}>
+            {product.size && (
+              <p className="text-sm">
+                Size: {formatSizeCm(product.size)}{' '}
+                <span className="text-text-muted">
+                  (width × depth × height)
+                </span>
+              </p>
             )}
-          </p>
-          {lbpPrice && lbp && (
-            <p className="text-sm text-text-muted">
-              ≈ <Money amount={lbpPrice} currency={lbp} /> each
-            </p>
-          )}
-          {product.isCustom && deposit && <p className="text-sm">{deposit}</p>}
-          {priceError && <p className="text-sm text-danger">{priceError}</p>}
-        </div>
-
-        {freeOffer && (
-          <FreeOfferBox
-            offer={freeOffer}
-            productId={product.id}
-            optionsJson={optionsJson}
-            slotsJson={slotsJson}
-            disabled={missing.length > 0}
-          />
+            {product.designer && (
+              <p className="text-sm">Designed by {product.designer}</p>
+            )}
+          </ProductHeading>
         )}
 
-        <AddToCartForm
-          fields={{
-            productId: product.id,
-            options: optionsJson,
-            slots: slotsJson,
-          }}
-          sameAs={`${optionsJson}${slotsJson}${ownPanel.version}`}
-          prepare={preparePanel}
-          waiting={
-            missing.length > 0
-              ? `Choose ${missing.map((o) => o.name).join(' and ')}`
-              : (panelWaiting ??
-                (ownPanel.working ? 'Making your panel…' : null))
+        <div
+          className={
+            studio
+              ? 'grid min-h-0 flex-1 content-start gap-6 overflow-y-auto px-4 py-5 sm:px-6'
+              : 'contents'
           }
-          blocked={
-            missing.length > 0 || panelWaiting !== null || ownPanel.working
+        >
+          {!studio && (
+            <>
+              <StylePicker
+                styles={product.styles}
+                current={product.slug}
+                choices={named(product, choices)}
+              />
+              {modelKey && (drawable || long) && (
+                <StudioTiles pages={pages} about={about} onOpen={setStudio} />
+              )}
+            </>
+          )}
+
+          {(on('looks') || on('shape') || on('colours')) && (
+            <OptionList
+              page={
+                studio === 'looks' || studio === 'shape' || studio === 'colours'
+                  ? studio
+                  : undefined
+              }
+              options={options}
+              choices={choices}
+              onChoose={(o, v) =>
+                setChoices((c) => choose(product, c, o, v) ?? c)
+              }
+              looks={product.looks}
+              wears={(look) => isWearing(product, choices, look)}
+              onLook={(look) =>
+                setChoices((c) => wearing(product, c, look.picks))
+              }
+              onSurprise={() => setChoices((c) => surprise(product, c))}
+              onStartAgain={() => setChoices(startingWith(product, null))}
+              share={
+                <ShareDesign
+                  name={product.name}
+                  path={`/products/${product.slug}${designQuery(product, choices)}`}
+                />
+              }
+              full={(o, v) =>
+                !!o.recolours && choose(product, choices, o, v) === null
+              }
+            />
+          )}
+          {studio === 'draw' && (
+            <DrawTools
+              tool={tool}
+              onTool={setTool}
+              brush={{ ...brush, colour: ink }}
+              onBrush={(patch) => setBrush((b) => ({ ...b, ...patch }))}
+              colours={inkColours}
+              used={usedOf(marks)}
+              onUndo={() => setMarks(undone)}
+              onClear={() => setMarks([])}
+            />
+          )}
+          {on('colours') &&
+            product.colouring?.max &&
+            options.some((o) => o.recolours) && (
+              <p className="text-sm text-text-muted">
+                One print takes up to {product.colouring.max} colours. A colour
+                that is greyed out fits once two parts share one.
+              </p>
+            )}
+
+          {slotsOffer && on('name') && (
+            <SlotInputs
+              offer={slotsOffer}
+              choices={slotChoices}
+              movable={movable}
+              onChange={setSlotChoices}
+              onLogo={addOwnLogo}
+            />
+          )}
+          {slotProblem && <p className="text-sm text-danger">{slotProblem}</p>}
+        </div>
+        {light?.panel && (
+          // Out of sight in the editor, not gone: it holds the customer's picture.
+          <div className={studio ? 'hidden' : 'contents'}>
+            <LightMaker
+              light={light}
+              working={ownPanel.working}
+              problem={ownPanel.problem}
+              onInput={onPanel}
+            />
+          </div>
+        )}
+
+        <div
+          className={
+            studio
+              ? 'flex flex-wrap items-end gap-x-5 gap-y-2 border-t border-border px-4 py-3 sm:px-6'
+              : 'contents'
           }
-        />
-        {product.likeness && (
+        >
+          <div aria-live="polite" className="grid gap-1">
+            <p className={`font-bold ${studio ? 'text-2xl' : 'text-3xl'}`}>
+              {missing.length > 0 && 'from '}
+              <Money amount={unitPrice} />
+              {!studio && pricing.state !== 'idle' && (
+                <span className="ml-2 text-sm font-normal text-text-muted">
+                  updating…
+                </span>
+              )}
+            </p>
+            {!studio && lbpPrice && lbp && (
+              <p className="text-sm text-text-muted">
+                ≈ <Money amount={lbpPrice} currency={lbp} /> each
+              </p>
+            )}
+            {!studio && product.isCustom && deposit && (
+              <p className="text-sm">{deposit}</p>
+            )}
+            {priceError && <p className="text-sm text-danger">{priceError}</p>}
+          </div>
+
+          {!studio && freeOffer && (
+            <FreeOfferBox
+              offer={freeOffer}
+              productId={product.id}
+              optionsJson={optionsJson}
+              slotsJson={slotsJson}
+              disabled={missing.length > 0}
+            />
+          )}
+
+          <div className={studio ? 'min-w-0 flex-1' : 'contents'}>
+            <AddToCartForm
+              fields={{
+                productId: product.id,
+                options: optionsJson,
+                slots: slotsJson,
+              }}
+              sameAs={`${optionsJson}${slotsJson}${ownPanel.version}`}
+              prepare={preparePanel}
+              waiting={
+                missing.length > 0
+                  ? `Choose ${missing.map((o) => o.name).join(' and ')}`
+                  : (panelWaiting ??
+                    (ownPanel.working ? 'Making your panel…' : null))
+              }
+              blocked={
+                missing.length > 0 || panelWaiting !== null || ownPanel.working
+              }
+            />
+          </div>
+        </div>
+        {!studio && product.likeness && (
           <LikenessBox
             slug={product.slug}
             colours={options
@@ -561,7 +794,7 @@ function CatalogProduct({
               .map((o) => [o.name, named(product, choices)[o.name] ?? ''])}
           />
         )}
-        {store && (
+        {!studio && store && (
           <WhatsAppLink
             phone={store.whatsappPhone}
             message={`Hello Forgea! A question about "${product.name}".`}

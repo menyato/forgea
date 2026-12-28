@@ -18,6 +18,8 @@ export function SlotLines({ slots }: { slots: readonly SlotSummary[] }) {
               </span>{' '}
               in {s.font}, {s.colour}
             </>
+          ) : s.kind === 'DRAWING' ? (
+            s.colour
           ) : (
             <>
               {s.logo}, {s.colour}

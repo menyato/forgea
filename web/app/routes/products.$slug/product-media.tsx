@@ -22,6 +22,7 @@ export function ProductMedia({
   model,
   focus,
   small = false,
+  fill = false,
 }: {
   name: string;
   /** Object keys of the product's photos, in the owner's order. */
@@ -32,6 +33,8 @@ export function ProductMedia({
   focus: string;
   /** Low on phones, where it stays in view above the choices. */
   small?: boolean;
+  /** As large as what holds it, the model alone (the editor). */
+  fill?: boolean;
 }) {
   const first = model ? MODEL : 0;
   const [picked, setPicked] = useState(first);
@@ -41,16 +44,20 @@ export function ProductMedia({
     setPicked(first);
   }
   // A photo the owner has since removed: back to the first view.
-  const shown = picked < photos.length ? picked : first;
-  const strip = photos.length + (model ? 1 : 0) > 1;
-  const size = `${viewSize(strip)} ${small ? 'max-lg:aspect-auto max-lg:h-[36dvh]' : ''}`;
+  const shown = !fill && picked < photos.length ? picked : first;
+  const strip = !fill && photos.length + (model ? 1 : 0) > 1;
+  const size = fill
+    ? 'aspect-auto h-full'
+    : `${viewSize(strip)} ${small ? 'max-lg:aspect-auto max-lg:h-[36dvh]' : ''}`;
   const photo = shown === MODEL ? undefined : photos[shown];
 
   return (
-    <div className="grid gap-3">
+    <div className={`grid gap-3 ${fill ? 'h-full' : ''}`}>
       <div className="grid grid-cols-1 *:[grid-area:1/1]">
         {model && (
-          <div className={shown === MODEL ? undefined : 'invisible'}>
+          <div
+            className={`${shown === MODEL ? '' : 'invisible'} ${fill ? 'h-full min-h-0' : ''}`}
+          >
             {model(size)}
           </div>
         )}

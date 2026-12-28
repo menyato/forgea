@@ -195,7 +195,7 @@ export function BoardDesigner({
             </button>
           ))}
         </div>
-        <div className="relative aspect-square w-full overflow-hidden bg-surface sm:rounded-lg lg:aspect-auto lg:h-[min(72dvh,48rem)]">
+        <div className="relative aspect-square w-full overflow-hidden forgea-stage sm:rounded-lg lg:aspect-auto lg:h-[min(72dvh,48rem)]">
           {!hydrated ? (
             <Loading />
           ) : (

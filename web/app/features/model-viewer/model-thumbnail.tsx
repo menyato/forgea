@@ -1,7 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { PrintingLogo } from '~/components/brand/printing-logo';
 import { prefersReducedMotion } from './model-viewer';
-import { useSceneColors } from './theme-colors';
 // Types only: the renderer itself (and three.js) loads when a card scrolls into view.
 import type {
   PreparedModel,
@@ -13,11 +12,12 @@ interface Loaded {
   model: PreparedModel;
 }
 
-/** Radians per millisecond while the card is hovered: a slow turntable. */
+/** While the card is hovered it turns from side to side: how fast, and how far (radians). */
 const TURN_SPEED = 0.0012;
+const SWAY = 0.7;
 
 /**
- * A product's 3D model, standing on its print plate, drawn into a plain canvas — so every
+ * A product's 3D model, photographed in the studio's light, drawn into a plain canvas — so every
  * card in the shop shows the real object. It loads when the card scrolls near the screen,
  * and turns while `turning` (the card is hovered or focused) unless motion is reduced.
  */
@@ -37,7 +37,6 @@ export function ModelThumbnail({
   const loaded = useRef<Loaded | null>(null);
   const angle = useRef(0);
   const [state, setState] = useState<'loading' | 'ready' | 'failed'>('loading');
-  const colors = useSceneColors();
 
   useEffect(() => {
     const el = canvas.current;
@@ -73,7 +72,7 @@ export function ModelThumbnail({
     const ready = loaded.current;
     if (state !== 'ready' || !el || !ready) return;
     const draw = () =>
-      ready.renderer.draw(el, ready.model, angle.current, colors);
+      ready.renderer.draw(el, ready.model, Math.sin(angle.current) * SWAY);
     const fit = () => {
       const dpr = Math.min(window.devicePixelRatio, 2);
       el.width = Math.round(el.clientWidth * dpr);
@@ -99,7 +98,7 @@ export function ModelThumbnail({
       cancelAnimationFrame(frame);
       resized.disconnect();
     };
-  }, [state, colors, turning]);
+  }, [state, turning]);
 
   return (
     <div className="relative h-full w-full">

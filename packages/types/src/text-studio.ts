@@ -196,7 +196,7 @@ export interface ProductSlotsOffer {
 export interface SlotSummary {
   slotId: string;
   label: string;
-  kind: 'TEXT' | 'LOGO';
+  kind: 'TEXT' | 'LOGO' | 'DRAWING';
   /** Text: what it says. */
   text: string | null;
   font: string | null;

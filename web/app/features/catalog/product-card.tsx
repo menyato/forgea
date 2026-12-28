@@ -9,8 +9,8 @@ import { NEUTRAL_MODEL } from '~/features/model-viewer/model-source';
 import { ModelThumbnail } from '~/features/model-viewer/model-thumbnail';
 
 /**
- * One catalog tile: the product's real 3D model on its print plate (it turns while the card
- * is hovered or focused), then name, price and the next step.
+ * One catalog tile: the product's real 3D model in the studio's light (it turns while the
+ * card is hovered or focused), then name, price and the next step.
  */
 export function ProductCard({
   product,
@@ -37,7 +37,7 @@ export function ProductCard({
       onFocus={() => setActive(true)}
       onBlur={() => setActive(false)}
     >
-      <div className="aspect-[4/3] overflow-hidden rounded-lg bg-surface transition-colors group-hover:bg-surface-raised">
+      <div className="forgea-stage aspect-square overflow-hidden rounded-lg shadow-sm transition-shadow duration-300 group-hover:shadow-lg">
         {product.modelKey ? (
           <ModelThumbnail
             modelKey={product.modelKey}

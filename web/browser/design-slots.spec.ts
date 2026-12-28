@@ -77,11 +77,35 @@ test('the owner puts a name and a logo on any product; a customer writes their o
   ).toBeVisible();
   await page.getByRole('textbox', { name: 'Name', exact: true }).fill('Sara');
   await page.getByLabel('Show the logo').uncheck();
+
+  // They draw on it too, over the whole page: a line and a sticker, one of them undone.
+  await page.getByRole('button', { name: 'Design it full screen' }).click();
+  await page.getByRole('tab', { name: 'Draw' }).click();
+  const model = page.locator('canvas');
+  await expect(model).toBeVisible({ timeout: 20_000 });
+  const undo = page.getByRole('button', { name: 'Undo' });
+  await expect(undo).toBeDisabled();
+  const on = (await model.boundingBox())!;
+  const [x, y] = [on.x + on.width / 2, on.y + on.height * 0.6];
+  await expect(async () => {
+    await page.mouse.move(x - 20, y);
+    await page.mouse.down();
+    await page.mouse.move(x + 20, y, { steps: 6 });
+    await page.mouse.up();
+    await expect(undo).toBeEnabled({ timeout: 1_000 });
+  }).toPass({ timeout: 20_000 });
+  await page.getByText('Stickers', { exact: true }).click();
+  await page.mouse.click(x, y + 10);
+  await undo.click();
+  await expect(undo).toBeEnabled();
+  await page.keyboard.press('Escape');
+  await expect(page.getByRole('tab', { name: 'Draw' })).toHaveCount(0);
   await page.getByRole('button', { name: 'Add to cart' }).click();
   await expect(page.getByText('In your cart.')).toBeVisible();
   await page.goto('/cart');
   const line = page.getByRole('article').filter({ hasText: name }).first();
   await expect(line.getByText('“Sara”')).toBeVisible();
+  await expect(line.getByText(/Your drawing/)).toBeVisible();
   // Turned off: no logo on it.
   await expect(line.getByText(`Badge ${tag}`)).toHaveCount(0);
 });
