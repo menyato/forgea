@@ -214,13 +214,15 @@ test('the print bed on the home page keeps turning by itself', async ({
   page,
 }) => {
   test.setTimeout(90_000);
+  // CI asks every page for less motion (playwright.config.ts), and then the bed stays still.
+  await page.emulateMedia({ reducedMotion: 'no-preference' });
   await page.goto('/');
   const bed = page.locator('figure [data-bed="ready"] canvas');
   await expect(bed).toBeVisible({ timeout: 30_000 });
   // The models print first (about five seconds); what moves after that is the bed itself.
   await page.waitForTimeout(7_000);
   const before = await bed.screenshot();
-  // Without a graphics card (CI) a frame takes seconds and turns the bed less than a pixel.
+  // Without a graphics card (CI) a frame can take seconds.
   await expect
     .poll(async () => (await bed.screenshot()).equals(before), {
       timeout: 40_000,
