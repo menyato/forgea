@@ -293,7 +293,7 @@ describe('3MF products and own prices (e2e)', () => {
     // On a product in the shop: shoppers get its coloured copies, never the 3MF itself.
     await http().get(`/media/${slicedKey}`).expect(404);
     await http()
-      .get(`/media/${slicedKey.replace(/\.3mf$/, '.view2.glb')}`)
+      .get(`/media/${slicedKey.replace(/\.3mf$/, '.view3.glb')}`)
       .expect(200);
     // And its picture, which the shop's cards show.
     const still = await http()

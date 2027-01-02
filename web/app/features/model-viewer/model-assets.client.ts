@@ -49,7 +49,7 @@ export function uprightStl(loaded: BufferGeometry): BufferGeometry {
 
 /**
  * How printed plastic looks: slightly glossy, never metallic (copper silk is a colour). A mesh
- * without normals (the lite copies) shows its facets.
+ * without normals (an STL's, a 3MF's) shows its facets.
  */
 const plasticMaterial = (color: string, geometry: BufferGeometry) =>
   new MeshStandardMaterial({

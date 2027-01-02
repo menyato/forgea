@@ -83,7 +83,7 @@ export type ModelVariant = 'view' | 'lite' | 'still';
  * is made changes, give it a new name, and every model gets the new copy.
  */
 const MODEL_VARIANT_FILES: Readonly<Record<ModelVariant, string>> = {
-  view: 'view2.glb',
+  view: 'view3.glb',
   lite: 'lite.glb',
   still: 'still.webp',
 };
@@ -91,7 +91,7 @@ export const MODEL_VARIANTS = Object.keys(
   MODEL_VARIANT_FILES,
 ) as readonly ModelVariant[];
 const MODEL_VARIANT_KEY =
-  /^(clean\/[0-9a-f-]{36})\.(view2\.glb|lite\.glb|still\.webp)$/;
+  /^(clean\/[0-9a-f-]{36})\.(view3\.glb|lite\.glb|still\.webp)$/;
 
 /** The key of a model's compressed copy: clean/<id>.stl → clean/<id>.lite.glb. */
 export function modelVariantKey(key: string, variant: ModelVariant): string {

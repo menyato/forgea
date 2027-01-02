@@ -15,13 +15,14 @@ export const isModelKey = (key: string) => /\.(stl|glb|3mf)$/.test(key);
 /** An STL has no colours of its own: the shop draws it in the product's (3D). */
 const hasStill = (key: string) => !key.endsWith('.stl');
 
-/** How the detailed copy was named until it got its own normals and fewer triangles. */
-const oldViewKey = (key: string) => key.replace(/\.[a-z0-9]+$/, '.view.glb');
+/** How the detailed copy was named before it was made as it is now. */
+const oldViewKeys = (key: string) =>
+  ['.view.glb', '.view2.glb'].map((end) => key.replace(/\.[a-z0-9]+$/, end));
 
 /** Every file made from a model. */
 export const modelCopies = (key: string): string[] => [
   ...MODEL_VARIANTS.map((v) => modelVariantKey(key, v)),
-  oldViewKey(key),
+  ...oldViewKeys(key),
 ];
 
 /**
@@ -149,7 +150,7 @@ export class ModelVariants {
         copies[variant],
       );
     }
-    await this.storage.remove(oldViewKey(originalKey));
+    for (const old of oldViewKeys(originalKey)) await this.storage.remove(old);
   }
 
   private async exists(key: string): Promise<boolean> {

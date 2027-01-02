@@ -13,7 +13,7 @@ import type { EnvironmentVariables } from '../config/environment.js';
  * the detailed copy was named before).
  */
 const KEY =
-  /^((quarantine|clean)\/[0-9a-f-]{36}(\.[a-z0-9]{2,5})?|clean\/[0-9a-f-]{36}\.((view2?|lite)\.glb|still\.webp))$/;
+  /^((quarantine|clean)\/[0-9a-f-]{36}(\.[a-z0-9]{2,5})?|clean\/[0-9a-f-]{36}\.((view[23]?|lite)\.glb|still\.webp))$/;
 
 function assertValidKey(key: string): void {
   if (!KEY.test(key))
