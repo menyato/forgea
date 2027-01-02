@@ -25,7 +25,7 @@ export function SiteHeader(props: HeaderProps) {
   return (
     <header className="print:hidden sticky top-0 z-20 border-b border-border bg-background/90 backdrop-blur">
       <div
-        className={`${PAGE_WIDTH} flex h-[4.5rem] items-center justify-between gap-6`}
+        className={`${PAGE_WIDTH} flex h-16 items-center justify-between gap-6 sm:h-[4.5rem]`}
       >
         <Link
           to="/"
@@ -34,7 +34,7 @@ export function SiteHeader(props: HeaderProps) {
         >
           <Logo
             variant="compact"
-            className="block w-28 [&_svg]:h-auto [&_svg]:w-full"
+            className="block w-22 sm:w-25 [&_svg]:h-auto [&_svg]:w-full"
           />
         </Link>
 
@@ -49,7 +49,7 @@ export function SiteHeader(props: HeaderProps) {
         </nav>
 
         {/* Phone: the cart stays in reach; the rest folds into a menu. */}
-        <div className="flex items-center gap-4 text-sm md:hidden">
+        <div className="flex items-center gap-4 text-sm md:hidden [&>a]:inline-flex [&>a]:min-h-11 [&>a]:items-center">
           {!inDashboard && <CartLink count={cartCount} />}
           <PhoneMenu {...props} />
         </div>
@@ -203,16 +203,16 @@ function PhoneMenu(props: HeaderProps) {
   }, [pathname]);
   return (
     <details ref={menu} className="group">
-      <summary className="cursor-pointer list-none rounded-md border border-border px-3 py-1.5 font-medium [&::-webkit-details-marker]:hidden">
+      <summary className="flex min-h-11 cursor-pointer list-none items-center rounded-md border border-border px-4 font-medium [&::-webkit-details-marker]:hidden">
         <span className="group-open:hidden">Menu</span>
         <span className="hidden group-open:inline">Close</span>
       </summary>
       <nav
         aria-label="Main"
-        className={`absolute inset-x-0 top-full grid gap-5 border-b border-border bg-background py-6 text-base shadow-lg ${PAGE_WIDTH}`}
+        className={`absolute inset-x-0 top-full grid max-h-[calc(100dvh-4.5rem)] gap-1 overflow-y-auto border-b border-border bg-background py-4 text-base shadow-lg [&>a]:flex [&>a]:min-h-11 [&>a]:items-center ${PAGE_WIDTH}`}
       >
         <Links {...props} />
-        <div className="flex flex-wrap items-center gap-4 border-t border-border pt-5">
+        <div className="mt-2 flex flex-wrap items-center gap-4 border-t border-border pt-4 [&_a]:inline-flex [&_a]:min-h-11 [&_a]:items-center [&_button]:min-h-11">
           <Account {...props} />
         </div>
       </nav>

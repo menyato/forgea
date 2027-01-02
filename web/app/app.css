@@ -1,3 +1,5 @@
+@import '@fontsource-variable/inter';
+@import '@fontsource-variable/league-spartan';
 @import 'tailwindcss';
 /* Both generated from packages/brand/src/tokens.ts — edit the tokens, not these. */
 @import '@forgea/brand/tokens.css';

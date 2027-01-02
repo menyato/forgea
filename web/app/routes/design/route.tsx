@@ -9,7 +9,7 @@ import { Link } from 'react-router';
 import { PAGE_WIDTH } from '~/components/layout/page-width';
 import { buttonClass } from '~/components/ui/button';
 import { Money } from '~/components/money';
-import { ProductCard } from '~/features/catalog/product-card';
+import { PRODUCT_GRID, ProductCard } from '~/features/catalog/product-card';
 import { NEUTRAL_MODEL } from '~/features/model-viewer/model-source';
 import { ModelThumbnail } from '~/features/model-viewer/model-thumbnail';
 import { seoMeta, siteOrigin } from '~/features/seo/seo';
@@ -216,7 +216,7 @@ function Cards({
   lbp: CurrencyQuote | undefined;
 }) {
   return (
-    <ul className="grid grid-cols-[repeat(auto-fill,minmax(min(100%,17rem),1fr))] gap-x-6 gap-y-10">
+    <ul className={PRODUCT_GRID}>
       {products.map((p) => (
         <li key={p.id}>
           <ProductCard product={p} lbp={lbp} />

@@ -21,10 +21,7 @@ import {
 } from 'react-router';
 
 import type { Route } from './+types/root';
-// Self-hosted brand fonts (tokens.ts names them); loaded before the app's own styles.
-import '@fontsource-variable/inter';
-import '@fontsource-variable/league-spartan';
-import './app.css';
+import styles from './app.css?url';
 import { PrintingLogo } from './components/brand/printing-logo';
 import { ErrorScreen } from './components/error-screen';
 import { OfferBanner } from './components/layout/offer-banner';
@@ -115,6 +112,9 @@ export function Layout({ children }: { children: React.ReactNode }) {
       <head>
         <meta charSet="utf-8" />
         <meta name="viewport" content="width=device-width, initial-scale=1" />
+        {/* Before <Links>, which lists the page's scripts first: on a slow line the page is
+            shown as soon as its styles are there, so nothing may queue ahead of them. */}
+        <link rel="stylesheet" href={styles} />
         <Meta />
         <Links />
         {/* After tokens.css, so the owner's colours win; only #rrggbb values reach it. */}

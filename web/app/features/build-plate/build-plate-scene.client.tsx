@@ -22,6 +22,7 @@ import {
   paint,
   studioLook,
 } from '~/features/model-viewer/model-assets.client';
+import { hasMouse } from '~/features/model-viewer/device';
 import { useSceneColors } from '~/features/model-viewer/theme-colors';
 
 export interface PlateItem {
@@ -81,7 +82,7 @@ export default function BuildPlateScene(props: BuildPlateProps) {
   return (
     <Canvas
       camera={{ fov: 30, near: 5, far: 5000 }}
-      dpr={[1, 2]}
+      dpr={[1, hasMouse() ? 2 : 1.5]}
       gl={renderer({ antialias: true, alpha: true })}
       onCreated={({ gl }) => {
         gl.localClippingEnabled = true;
@@ -152,6 +153,9 @@ function Studio() {
 /** Frames the whole bed whatever the canvas shape, and lets the visitor turn it. */
 function Rig() {
   const { camera, gl, size, invalidate } = useThree();
+  const turned = useRef<OrbitControls | null>(null);
+  // Damping keeps easing after a drag ends; each step asks for the next frame ('change').
+  useFrame(() => void turned.current?.update());
   useEffect(() => {
     if (!(camera instanceof PerspectiveCamera)) return;
     const vertical = (camera.fov * Math.PI) / 180;
@@ -174,15 +178,10 @@ function Rig() {
     controls.addEventListener('change', () => invalidate());
     // Vertical swipes scroll the page on phones; sideways drags turn the bed.
     gl.domElement.style.touchAction = 'pan-y';
-    let frame = 0;
-    const tick = () => {
-      // Damping keeps easing after a drag ends; update returns true while it does.
-      if (controls.update()) invalidate();
-      frame = requestAnimationFrame(tick);
-    };
-    tick();
+    turned.current = controls;
+    controls.update();
     return () => {
-      cancelAnimationFrame(frame);
+      turned.current = null;
       controls.dispose();
     };
   }, [camera, gl, size, invalidate]);

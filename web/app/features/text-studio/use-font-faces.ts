@@ -8,7 +8,8 @@ const added = new Set<string>();
 
 /**
  * Registers the shop's fonts with the browser (FontFace), so the font picker shows each name
- * written in its own font. Each file is fetched once; the server renders with a fallback.
+ * written in its own font. The browser downloads each only once something on the page is
+ * written in it; until then, and if it can't be loaded, the page's own font shows.
  */
 export function useFontFaces(
   fonts: readonly Pick<ProductTextOffer['fonts'][number], 'id' | 'fileKey'>[],
@@ -17,12 +18,11 @@ export function useFontFaces(
     for (const f of fonts) {
       if (added.has(f.id)) continue;
       added.add(f.id);
-      const face = new FontFace(fontFamilyOf(f.id), `url(/media/${f.fileKey})`);
-      face
-        .load()
-        .then((loaded) => document.fonts.add(loaded))
-        // A font that won't load just shows in the page's own font.
-        .catch(() => added.delete(f.id));
+      document.fonts.add(
+        new FontFace(fontFamilyOf(f.id), `url(/media/${f.fileKey})`, {
+          display: 'swap',
+        }),
+      );
     }
   }, [fonts]);
 }

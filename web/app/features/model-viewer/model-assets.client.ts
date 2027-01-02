@@ -21,6 +21,7 @@ import {
   type ModelPieces,
   type Move,
   poseOf,
+  thinColour,
   type Wear,
   wornChoices,
 } from '@forgea/types';
@@ -47,15 +48,15 @@ export function uprightStl(loaded: BufferGeometry): BufferGeometry {
 }
 
 /**
- * How printed plastic looks: slightly glossy, never metallic (copper silk is a colour). Flat
- * shading shows the facets as an STL has them; the compressed copies carry no normals.
+ * How printed plastic looks: slightly glossy, never metallic (copper silk is a colour). A mesh
+ * without normals (the lite copies) shows its facets.
  */
-const plasticMaterial = (color: string) =>
+const plasticMaterial = (color: string, geometry: BufferGeometry) =>
   new MeshStandardMaterial({
     color,
     roughness: 0.5,
     metalness: 0.05,
-    flatShading: true,
+    flatShading: !geometry.hasAttribute('normal'),
   });
 
 /** Reads GLB, including the API's compressed copies (meshopt; the decoder ships with three). */
@@ -67,7 +68,7 @@ export function markPaintable(model: Object3D): Object3D {
   model.traverse((child) => {
     if (child instanceof Mesh) {
       child.userData['paintable'] = true;
-      child.material = plasticMaterial('#888888');
+      child.material = plasticMaterial('#888888', child.geometry);
     }
   });
   return model;
@@ -243,7 +244,10 @@ function movedCopy(
   const copy = new BufferGeometry();
   copy.setAttribute('position', new BufferAttribute(points, 3));
   copy.setIndex(own.getIndex());
-  return copy.applyMatrix4(frame.invert());
+  copy.applyMatrix4(frame.invert());
+  // Light falls on it as it is posed now. (Edges stay sharp: their corners are apart.)
+  if (own.hasAttribute('normal')) copy.computeVertexNormals();
+  return copy;
 }
 
 const FILE_COLOUR = /^#[0-9a-f]{6}$/;
@@ -350,6 +354,10 @@ export function showLooks(
     ) {
       const m = node.material;
       if (look.colour) m.color.set(look.colour);
+      else if (look.glow && !lit)
+        m.color.setRGB(
+          ...thinColour([m.color.r, m.color.g, m.color.b], look.glow),
+        );
       if (lit && look.glow) {
         m.color.multiplyScalar(GLOWING_BODY);
         m.emissive.set(look.glow);
@@ -397,7 +405,7 @@ function place(
 export function paint(model: Object3D, color: string): void {
   model.traverse((child) => {
     if (child instanceof Mesh && child.userData['paintable'] === true) {
-      child.material = plasticMaterial(color);
+      child.material = plasticMaterial(color, child.geometry);
     }
   });
 }

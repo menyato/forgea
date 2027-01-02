@@ -1,13 +1,7 @@
-import {
-  Box3,
-  type Object3D,
-  PerspectiveCamera,
-  Scene,
-  Vector3,
-  WebGLRenderer,
-} from 'three';
+import { Box3, type Object3D, PerspectiveCamera, Scene, Vector3 } from 'three';
+import { cameraAt, framing } from '@forgea/types';
 import { loadModel, paint, studioLook } from './model-assets.client';
-import { cameraAt, framing } from './framing';
+import { renderer } from './three-console.client';
 import { smoothed } from './smoothed';
 import { shadowed, Stage } from './stage.client';
 
@@ -23,11 +17,11 @@ export interface PreparedModel {
  * pixels into the card's own 2D canvas.
  */
 export class ThumbnailRenderer {
-  private readonly renderer = new WebGLRenderer({
+  private readonly renderer = renderer({
     antialias: true,
     alpha: true,
     preserveDrawingBuffer: true,
-  });
+  })({});
   private readonly scene = new Scene();
   private readonly camera = new PerspectiveCamera(30, 4 / 3, 1, 10_000);
   private readonly stage: Stage;

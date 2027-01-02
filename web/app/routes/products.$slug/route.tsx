@@ -29,6 +29,7 @@ import {
   type ModelPick,
   ModelViewer,
 } from '~/features/model-viewer/model-viewer';
+import { useWants3D } from '~/features/model-viewer/device';
 import { productJsonLd, seoMeta, siteOrigin } from '~/features/seo/seo';
 import { jsonField, validateForm } from '~/lib/forms.server';
 import { apiContext } from '~/lib/request.server';
@@ -275,6 +276,7 @@ function CatalogProduct({
     () => pickedPieces(product, choices),
     [product, choices],
   );
+  const wants3D = useWants3D();
   const [pieces, setPieces] = useState<ModelPieces | null>(null);
   const [marks, setMarks] = useState<readonly Mark[]>([]);
   const drawingPlace = product.slots?.slots.find((s) => s.kind === 'DRAWING');
@@ -315,7 +317,8 @@ function CatalogProduct({
     extras,
     movable,
     problem: slotProblem,
-  } = useSlotExtras(slotsOffer, slotChoices);
+    // Made for the 3D view: not before there is one.
+  } = useSlotExtras(wants3D ? slotsOffer : null, slotChoices);
   // Its light: on or off, its panel taken out to see its back, the customer's own panel.
   // The same object until its settings change: product data loaded again (after adding to the
   // cart, say) must not make the customer's panel again.
@@ -548,7 +551,7 @@ function CatalogProduct({
         className={
           studio
             ? 'min-h-0'
-            : `-mx-4 sm:mx-0 lg:sticky lg:top-24 lg:self-start ${long ? 'max-lg:sticky max-lg:top-18 max-lg:z-10 max-lg:bg-background' : ''}`
+            : `-mx-4 sm:mx-0 lg:sticky lg:top-24 lg:self-start ${long ? 'max-lg:sticky max-lg:top-16 max-lg:z-10 sm:max-lg:top-18 max-lg:bg-background' : ''}`
         }
       >
         {modelKey || product.imageKeys.length > 0 ? (

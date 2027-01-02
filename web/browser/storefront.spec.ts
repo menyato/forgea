@@ -175,6 +175,7 @@ test('the theme button works without JavaScript', async ({ browser }) => {
 
 test('the home page and the shop show each product as its 3D model', async ({
   page,
+  isMobile,
 }) => {
   const warnings: string[] = [];
   page.on('console', (m) => {
@@ -184,6 +185,10 @@ test('the home page and the shop show each product as its 3D model', async ({
   // The print bed draws in WebGL; the products standing on it are also plain links.
   const onPlate = page.locator('figcaption').getByRole('link');
   await expect(onPlate.first()).toBeVisible();
+  // A phone is shown the models at once, and draws the bed only when asked.
+  const ask = page.getByRole('button', { name: 'Print them in 3D' });
+  if (isMobile) await ask.click();
+  await expect(ask).toBeHidden();
   await expect(page.locator('figure canvas')).toBeVisible();
   // Its models download alongside three.js from the page's own code, not as <link rel=preload>
   // (the browser warns about preloads a later-starting scene doesn't use in time).

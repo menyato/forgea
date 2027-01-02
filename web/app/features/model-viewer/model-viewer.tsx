@@ -5,6 +5,8 @@ import {
   lazy,
   type ReactNode,
   Suspense,
+  useCallback,
+  useState,
   useSyncExternalStore,
 } from 'react';
 
@@ -97,7 +99,9 @@ export interface ModelPick {
 }
 
 import { PrintingLogo } from '~/components/brand/printing-logo';
+import { useWants3D } from './device';
 import { modelSource } from './model-source';
+import { hasStill, ModelStill } from './model-still';
 
 // three.js is large: it loads only when a page shows a model, and only in the browser.
 const ModelScene = lazy(() => import('./model-scene.client'));
@@ -180,7 +184,22 @@ export function ModelViewer({
   className?: string;
 }) {
   const hydrated = useHydrated();
-  const placeholder = (
+  const wants3D = useWants3D();
+  // Its picture stands there from the first moment until the 3D is drawn over it. Not where the
+  // file itself is measured: it was only just chosen, and has no picture yet.
+  const [noPicture, setNoPicture] = useState<string | null>(null);
+  const pictured = !onMeasured && hasStill(modelKey) && noPicture !== modelKey;
+  const [shown, setShown] = useState<string | null>(null);
+  const onShown = useCallback(() => setShown(modelKey), [modelKey]);
+  const drawn = shown === modelKey;
+  const [failed, setFailed] = useState<string | null>(null);
+  const caption =
+    failed === modelKey
+      ? NO_3D
+      : wants3D
+        ? 'Loading 3D view…'
+        : hydrated && 'Tap to turn it in 3D';
+  const loading = (
     <div className="grid h-full place-content-center justify-items-center gap-3 text-sm text-text-muted">
       <PrintingLogo mode="loop" className="w-14" />
       Loading 3D view…
@@ -192,9 +211,26 @@ export function ModelViewer({
       aria-label={`3D view of ${label}${lit ? ', its light on' : ''}. Drag sideways to turn it, scroll or pinch to zoom.`}
       className={`relative aspect-square w-full overflow-hidden transition-colors ${lit ? 'bg-night' : 'forgea-stage'} ${className}`}
     >
-      {hydrated ? (
-        <SceneBoundary key={modelKey}>
-          <Suspense fallback={placeholder}>
+      {pictured && !drawn && (
+        <div className="absolute inset-0">
+          <ModelStill
+            modelKey={modelKey}
+            eager
+            onMissing={() => setNoPicture(modelKey)}
+          />
+          <p className="absolute inset-x-0 bottom-3 text-center text-sm text-text-muted">
+            {caption}
+          </p>
+        </div>
+      )}
+      {wants3D ? (
+        <SceneBoundary
+          key={modelKey}
+          // Its picture stays, saying so.
+          fallback={pictured ? null : undefined}
+          onFailed={() => setFailed(modelKey)}
+        >
+          <Suspense fallback={pictured ? null : loading}>
             <ModelScene
               // The compressed copy, except where the dashboard measures the model: that
               // needs the uploaded file itself.
@@ -216,11 +252,12 @@ export function ModelViewer({
               parts={parts}
               lit={lit}
               lamp={lamp}
+              onShown={onShown}
             />
           </Suspense>
         </SceneBoundary>
       ) : (
-        placeholder
+        !pictured && loading
       )}
     </div>
   );
@@ -233,25 +270,35 @@ export function ModelViewer({
   );
 }
 
+const NO_3D = "The 3D view isn't available on this device.";
+
 /**
  * A model that can't be loaded (or a browser without WebGL) must never break the page.
  * A class because React has no hook for catching render errors.
  */
 export class SceneBoundary extends Component<
-  { children: ReactNode },
+  {
+    children: ReactNode;
+    /** Shown in its place; without one, a line saying so. */
+    fallback?: ReactNode;
+    onFailed?: () => void;
+  },
   { failed: boolean }
 > {
   override state = { failed: false };
   static getDerivedStateFromError() {
     return { failed: true };
   }
+  override componentDidCatch() {
+    this.props.onFailed?.();
+  }
   override render() {
-    return this.state.failed ? (
+    if (!this.state.failed) return this.props.children;
+    if (this.props.fallback !== undefined) return this.props.fallback;
+    return (
       <div className="grid h-full place-items-center p-6 text-center text-sm text-text-muted">
-        The 3D view isn't available on this device.
+        {NO_3D}
       </div>
-    ) : (
-      this.props.children
     );
   }
 }

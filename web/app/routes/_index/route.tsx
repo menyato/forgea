@@ -9,7 +9,7 @@ import { useState } from 'react';
 import { Link, useNavigate } from 'react-router';
 import { PAGE_WIDTH } from '~/components/layout/page-width';
 import { buttonClass } from '~/components/ui/button';
-import { ProductCard } from '~/features/catalog/product-card';
+import { PRODUCT_GRID, ProductCard } from '~/features/catalog/product-card';
 import { apiContext } from '~/lib/request.server';
 import { depositRule } from '~/features/orders/deposit-rule';
 import type { Route } from './+types/route';
@@ -110,7 +110,7 @@ export default function Home({ loaderData }: Route.ComponentProps) {
             />
           </div>
           {plate.length > 0 && (
-            <figcaption className="flex flex-wrap items-baseline gap-x-4 gap-y-1 text-sm text-text-muted">
+            <figcaption className="flex flex-wrap items-baseline gap-x-4 gap-y-1 text-sm text-text-muted max-sm:[&>a]:py-2.5">
               <span>On the plate:</span>
               {plate.map((p) => (
                 <Link
@@ -125,9 +125,6 @@ export default function Home({ loaderData }: Route.ComponentProps) {
                   {p.name}
                 </Link>
               ))}
-              <span className="hidden sm:inline">
-                Drag the plate to turn it.
-              </span>
             </figcaption>
           )}
         </figure>
@@ -183,9 +180,9 @@ export default function Home({ loaderData }: Route.ComponentProps) {
               See everything in the shop
             </Link>
           </div>
-          <ul className="grid grid-cols-[repeat(auto-fill,minmax(min(100%,17rem),1fr))] gap-x-6 gap-y-10">
+          <ul className={PRODUCT_GRID}>
             {products.map((p) => (
-              <li key={p.id}>
+              <li key={p.id} className="min-w-0">
                 <ProductCard product={p} lbp={lbp} />
               </li>
             ))}

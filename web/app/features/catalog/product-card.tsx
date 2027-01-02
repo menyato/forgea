@@ -8,16 +8,24 @@ import { AddToCart } from '~/features/cart/add-to-cart';
 import { NEUTRAL_MODEL } from '~/features/model-viewer/model-source';
 import { ModelThumbnail } from '~/features/model-viewer/model-thumbnail';
 
+/** The cards side by side: two across on a phone, as many as fit on wider screens. */
+export const PRODUCT_GRID =
+  'grid grid-cols-2 gap-x-3 gap-y-8 sm:grid-cols-[repeat(auto-fill,minmax(min(100%,17rem),1fr))] sm:gap-x-6 sm:gap-y-10';
+/** How many of them a phone shows before any scrolling. */
+const IN_VIEW = 4;
+
 /**
- * One catalog tile: the product's real 3D model in the studio's light (it turns while the
- * card is hovered or focused), then name, price and the next step.
+ * One catalog tile: the product's picture in the studio's light (its 3D model turns under a
+ * mouse), then name, price and the next step. `place`: which one it is in its list.
  */
 export function ProductCard({
   product,
   lbp,
+  place = IN_VIEW,
 }: {
   product: ProductListItem;
   lbp: CurrencyQuote | null | undefined;
+  place?: number;
 }) {
   const [active, setActive] = useState(false);
   const name = product.piece?.name ?? product.name;
@@ -43,15 +51,16 @@ export function ProductCard({
             modelKey={product.modelKey}
             color={product.previewColor ?? NEUTRAL_MODEL}
             turning={active}
+            eager={place < IN_VIEW}
             fallback={materialTile}
           />
         ) : (
           materialTile
         )}
       </div>
-      <div className="flex items-start justify-between gap-4">
+      <div className="flex flex-col justify-between gap-1.5 sm:flex-row sm:gap-4">
         <div className="grid min-w-0 gap-0.5">
-          <h2 className="font-display text-xl font-bold leading-tight">
+          <h2 className="font-display text-base leading-tight font-bold sm:text-xl">
             <Link
               to={`/products/${product.slug}`}
               className="rounded-sm after:absolute after:inset-0 focus-visible:outline-2 focus-visible:outline-focus-ring group-hover:underline"
@@ -60,10 +69,12 @@ export function ProductCard({
             </Link>
           </h2>
           {product.category && (
-            <p className="text-sm text-text-muted">{product.category.name}</p>
+            <p className="text-xs text-text-muted sm:text-sm">
+              {product.category.name}
+            </p>
           )}
         </div>
-        <p className="shrink-0 text-right">
+        <p className="shrink-0 sm:text-right">
           <span className="block text-lg font-semibold">
             {product.hasOptions && (
               <span className="text-sm font-normal text-text-muted">from </span>
@@ -77,7 +88,7 @@ export function ProductCard({
           )}
         </p>
       </div>
-      <p className="line-clamp-2 text-sm text-text-muted">
+      <p className="line-clamp-2 text-sm text-text-muted max-sm:hidden">
         {product.piece
           ? `${product.piece.styles.length} styles to choose from: ${product.piece.styles.join(', ')}.`
           : product.description}

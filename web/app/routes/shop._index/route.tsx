@@ -8,7 +8,7 @@ import { Form, Link, useSearchParams } from 'react-router';
 import { PAGE_WIDTH } from '~/components/layout/page-width';
 import { Field } from '~/components/ui/field';
 import { buttonClass } from '~/components/ui/button';
-import { ProductCard } from '~/features/catalog/product-card';
+import { PRODUCT_GRID, ProductCard } from '~/features/catalog/product-card';
 import { seoMeta, siteOrigin } from '~/features/seo/seo';
 import { apiContext } from '~/lib/request.server';
 import type { Route } from './+types/route';
@@ -102,7 +102,7 @@ export default function Shop({ loaderData }: Route.ComponentProps) {
               key={c.slug ?? 'all'}
               to={filterTo(c.slug)}
               aria-current={category === c.slug ? 'page' : undefined}
-              className={`shrink-0 rounded-pill border px-4 py-1.5 text-sm whitespace-nowrap ${
+              className={`inline-flex min-h-10 shrink-0 items-center rounded-pill border px-4 text-sm whitespace-nowrap sm:min-h-8.5 ${
                 category === c.slug
                   ? 'border-accent bg-accent text-on-accent'
                   : 'border-border text-text-muted hover:text-text'
@@ -126,10 +126,10 @@ export default function Shop({ loaderData }: Route.ComponentProps) {
           )}
         </p>
       ) : (
-        <ul className="grid grid-cols-[repeat(auto-fill,minmax(min(100%,17rem),1fr))] gap-x-6 gap-y-10">
-          {products.items.map((p) => (
-            <li key={p.id}>
-              <ProductCard product={p} lbp={lbp} />
+        <ul className={PRODUCT_GRID}>
+          {products.items.map((p, i) => (
+            <li key={p.id} className="min-w-0">
+              <ProductCard product={p} lbp={lbp} place={i} />
             </li>
           ))}
         </ul>

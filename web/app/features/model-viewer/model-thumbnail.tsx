@@ -1,5 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { PrintingLogo } from '~/components/brand/printing-logo';
+import { hasMouse } from './device';
+import { hasStill, ModelStill } from './model-still';
 import { prefersReducedMotion } from './model-viewer';
 // Types only: the renderer itself (and three.js) loads when a card scrolls into view.
 import type {
@@ -16,22 +18,53 @@ interface Loaded {
 const TURN_SPEED = 0.0012;
 const SWAY = 0.7;
 
-/**
- * A product's 3D model, photographed in the studio's light, drawn into a plain canvas — so every
- * card in the shop shows the real object. It loads when the card scrolls near the screen,
- * and turns while `turning` (the card is hovered or focused) unless motion is reduced.
- */
-export function ModelThumbnail({
-  modelKey,
-  color,
-  turning,
-  fallback,
-}: {
+interface ThumbnailProps {
   modelKey: string;
   color: string;
   turning: boolean;
   /** Shown when the model can't be drawn (no WebGL, failed download). */
   fallback: React.ReactNode;
+  /** In view as the page opens: its picture loads with it. */
+  eager?: boolean;
+}
+
+/**
+ * A product as the shop's cards show it: its ready-made picture, so a page of products costs a
+ * phone next to nothing. Under a mouse (`turning`) the real 3D model takes the picture's place
+ * and turns; it is also drawn in 3D where there is no picture.
+ */
+export function ModelThumbnail(props: ThumbnailProps) {
+  const { modelKey, turning, eager } = props;
+  const [pictured, setPictured] = useState(hasStill(modelKey));
+  // Once asked for, the 3D stays: the next time it turns at once.
+  const [asked, setAsked] = useState(false);
+  useEffect(() => {
+    if (turning && hasMouse() && !prefersReducedMotion()) setAsked(true);
+  }, [turning]);
+  const still = pictured ? (
+    <ModelStill
+      modelKey={modelKey}
+      eager={eager}
+      onMissing={() => setPictured(false)}
+    />
+  ) : null;
+  if (still && !asked) return still;
+  return <ModelDrawing key={modelKey} {...props} still={still} />;
+}
+
+/**
+ * The 3D model, photographed in the studio's light, drawn into a plain canvas. It loads when the
+ * card scrolls near the screen, and turns while `turning` unless motion is reduced.
+ */
+function ModelDrawing({
+  modelKey,
+  color,
+  turning,
+  fallback,
+  still,
+}: ThumbnailProps & {
+  /** Stands in its place until it is drawn, or if it can't be. */
+  still: React.ReactNode;
 }) {
   const canvas = useRef<HTMLCanvasElement>(null);
   const loaded = useRef<Loaded | null>(null);
@@ -103,18 +136,20 @@ export function ModelThumbnail({
   return (
     <div className="relative h-full w-full">
       {state === 'failed' ? (
-        fallback
+        (still ?? fallback)
       ) : (
         <>
           {state === 'loading' && (
             <span className="absolute inset-0 grid place-items-center">
-              <PrintingLogo mode="loop" className="w-10 opacity-70" />
+              {still ?? (
+                <PrintingLogo mode="loop" className="w-10 opacity-70" />
+              )}
             </span>
           )}
           <canvas
             ref={canvas}
             aria-hidden="true"
-            className={`h-full w-full transition-opacity duration-300 ${state === 'ready' ? 'opacity-100' : 'opacity-0'}`}
+            className={`h-full w-full ${still ? '' : 'transition-opacity duration-300'} ${state === 'ready' ? 'opacity-100' : 'opacity-0'}`}
           />
         </>
       )}

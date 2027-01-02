@@ -3,6 +3,7 @@ import { meshVolume } from '@forgea/pricing';
 import {
   Canvas,
   type ThreeEvent,
+  useFrame,
   useLoader,
   useThree,
 } from '@react-three/fiber';
@@ -49,7 +50,7 @@ import {
 } from './model-assets.client';
 import type { MovableSlot } from '@forgea/text3d';
 import { draggedTo } from '@forgea/text3d/design';
-import type { ModelPieces } from '@forgea/types';
+import { cameraAt, framing, type ModelPieces } from '@forgea/types';
 import type {
   ExtraLook,
   ModelExtra,
@@ -59,7 +60,7 @@ import type {
   MoveExtra,
   PartLooks,
 } from './model-viewer';
-import { cameraAt, framing } from './framing';
+import { hasMouse } from './device';
 import { shadowed, Stage } from './stage.client';
 
 /** How an STL shows when no colour was chosen: it carries none of its own. */
@@ -101,6 +102,8 @@ export interface SceneProps {
   /** The light inside is on: the room dims, glowing parts and lit faces give off light. */
   lit?: boolean | undefined;
   lamp?: ModelLamp | undefined;
+  /** Called once the model is on the screen. */
+  onShown?: (() => void) | undefined;
 }
 
 /** How much of the studio's light is left in the room with a piece's own light on. */
@@ -113,10 +116,12 @@ export default function ModelScene(props: SceneProps) {
   return (
     <Canvas
       camera={{ fov: 35, near: 0.1, far: 10_000 }}
-      dpr={[1, 2]}
+      // A phone's three pixels a point would be four times the work, for what nobody sees.
+      dpr={[1, hasMouse() ? 2 : 1.5]}
       gl={renderer({ antialias: true, preserveDrawingBuffer: false })}
-      // Rendered only when something changes, except while it spins: kind to phone batteries.
-      frameloop={props.spin ? 'always' : 'demand'}
+      // Rendered only when something changes (turning asks for its next frame itself, see
+      // useTurntable): kind to phone batteries.
+      frameloop="demand"
     >
       <StudioLight dim={props.lit ? LIT_ROOM : 1} />
       {props.format === 'stl' ? <Stl {...props} /> : <Glb {...props} />}
@@ -139,6 +144,7 @@ function Stl({
   parts,
   lit = false,
   lamp,
+  onShown,
 }: SceneProps) {
   const controls = useRef<OrbitControls | null>(null);
   const drag = useDrag(onDrag, 1, controls);
@@ -178,6 +184,7 @@ function Stl({
         lit={lit}
       />
       <Lamp lamp={lamp} lit={lit} unit={1} />
+      <Shown onShown={onShown} />
     </Framed>
   );
 }
@@ -225,6 +232,7 @@ function Glb({
   parts,
   lit = false,
   lamp,
+  onShown,
 }: SceneProps) {
   const gltf = useLoader(GLTFLoader, src, (loader) => gltfLoader(loader));
   const controls = useRef<OrbitControls | null>(null);
@@ -274,7 +282,10 @@ function Glb({
       held={held}
     >
       {compiled && (
-        <primitive object={model} onClick={picker(onPick, 1000)} {...drag} />
+        <>
+          <primitive object={model} onClick={picker(onPick, 1000)} {...drag} />
+          <Shown onShown={onShown} />
+        </>
       )}
       {/* glTF is in metres: the extras, in millimetres, shrink to match. */}
       <Extras
@@ -289,6 +300,17 @@ function Glb({
       <Lamp lamp={lamp} lit={lit} unit={0.001} />
     </Framed>
   );
+}
+
+/** Says when the model beside it is on the screen: at the frame after its first. */
+function Shown({ onShown }: { onShown: (() => void) | undefined }) {
+  const frames = useRef(0);
+  useFrame(({ invalidate }) => {
+    if (frames.current > 1) return;
+    if (++frames.current === 1) invalidate();
+    else onShown?.();
+  });
+  return null;
 }
 
 /**
@@ -835,6 +857,7 @@ function Framed({
   }, [object]);
 
   const group = useStage(size, lit ? LIT_ROOM : 1);
+  const turntable = useTurntable();
 
   useEffect(() => {
     if (!(camera instanceof PerspectiveCamera)) return;
@@ -851,21 +874,12 @@ function Framed({
     controls.maxDistance = distance * 4;
     controls.addEventListener('change', () => invalidate());
     if (controlsRef) controlsRef.current = controls;
-    let frame = 0;
-    // From side to side, easing round at each end; turned further by hand, it comes back.
-    let way = -1;
     controls.autoRotateSpeed = 0;
-    const tick = () => {
-      const at = controls.getAzimuthalAngle();
-      if (at > SWAY) way = 1;
-      else if (at < -SWAY) way = -1;
-      controls.autoRotateSpeed += (way * 1.6 - controls.autoRotateSpeed) * 0.03;
-      controls.update();
-      frame = requestAnimationFrame(tick);
-    };
-    tick();
+    controls.update();
+    turntable.current = controls;
+    invalidate();
     return () => {
-      cancelAnimationFrame(frame);
+      turntable.current = null;
       controls.dispose();
       if (controlsRef) controlsRef.current = null;
     };
@@ -882,6 +896,46 @@ function Framed({
       {children}
     </group>
   );
+}
+
+/** On a phone it turns this long (seconds), enough to say it can be turned, then rests. */
+const TURNS_FOR = 9;
+
+/**
+ * The controls of a model that turns by itself: from side to side, easing round at each end;
+ * turned further by hand, it comes back. It asks for the next frame only while it is on the
+ * screen, so a viewer scrolled away costs nothing.
+ */
+function useTurntable() {
+  const { gl, invalidate } = useThree();
+  const controls = useRef<OrbitControls | null>(null);
+  const seen = useRef(true);
+  const way = useRef(-1);
+  const turned = useRef(0);
+  useEffect(() => {
+    const observer = new IntersectionObserver(([entry]) => {
+      seen.current = entry?.isIntersecting ?? true;
+      if (seen.current) invalidate();
+    });
+    observer.observe(gl.domElement);
+    return () => observer.disconnect();
+  }, [gl, invalidate]);
+  useFrame((_, seconds) => {
+    const c = controls.current;
+    if (!c) return;
+    if (c.autoRotate && seen.current) {
+      turned.current += Math.min(seconds, 0.1);
+      if (turned.current > TURNS_FOR && !hasMouse()) c.autoRotate = false;
+      const at = c.getAzimuthalAngle();
+      if (at > SWAY) way.current = 1;
+      else if (at < -SWAY) way.current = -1;
+      c.autoRotateSpeed += (way.current * 1.6 - c.autoRotateSpeed) * 0.03;
+      invalidate();
+    }
+    // Out of sight it stands still; a drag's last easing asks for its own frames ('change').
+    if (seen.current) c.update();
+  });
+  return controls;
 }
 
 /** Size and volume in millimetres, for the dashboard's grams and hours suggestion. */
