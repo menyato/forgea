@@ -23,6 +23,7 @@ import {
   studioLook,
 } from '~/features/model-viewer/model-assets.client';
 import { hasMouse } from '~/features/model-viewer/device';
+import { useOnScreen } from '~/features/model-viewer/on-screen.client';
 import { useSceneColors } from '~/features/model-viewer/theme-colors';
 
 export interface PlateItem {
@@ -40,6 +41,8 @@ export interface BuildPlateProps {
   hovered: string | null;
   onHover: (slug: string | null) => void;
   onOpen: (slug: string) => void;
+  /** Called once every model is on the bed: whatever stood in for it can go. */
+  onReady?: () => void;
 }
 
 /** A 256 × 256 mm bed, like a common desktop printer; models stand on it at real size. */
@@ -77,7 +80,12 @@ export default function BuildPlateScene(props: BuildPlateProps) {
     return () => clearTimeout(timer);
   }, []);
   // The clock starts once everything is on the bed, so no model pops in half-printed.
-  const started = printing && (ready >= items.length || patienceOver);
+  const complete = ready >= items.length || patienceOver;
+  const started = printing && complete;
+  const { onReady: onComplete } = props;
+  useEffect(() => {
+    if (complete) onComplete?.();
+  }, [complete, onComplete]);
 
   return (
     <Canvas
@@ -94,7 +102,7 @@ export default function BuildPlateScene(props: BuildPlateProps) {
       <Studio />
       <directionalLight position={[120, 300, 200]} intensity={1.5} />
       <directionalLight position={[-200, 150, -260]} intensity={0.8} />
-      <Rig />
+      <Rig turning={props.animate} />
       <Bed />
       {items.map((item, i) => (
         <PrintedModel
@@ -150,12 +158,21 @@ function Studio() {
   return null;
 }
 
-/** Frames the whole bed whatever the canvas shape, and lets the visitor turn it. */
-function Rig() {
+/** How fast the bed turns by itself: once round in this many seconds. */
+const TURN_SECONDS = 40;
+
+/**
+ * Frames the whole bed whatever the canvas shape. It turns slowly by itself (`turning`) while it
+ * is on the screen, and the visitor can turn it.
+ */
+function Rig({ turning }: { turning: boolean }) {
   const { camera, gl, size, invalidate } = useThree();
   const turned = useRef<OrbitControls | null>(null);
-  // Damping keeps easing after a drag ends; each step asks for the next frame ('change').
-  useFrame(() => void turned.current?.update());
+  const seen = useOnScreen();
+  // Each step asks for the next frame ('change'): the bed's turning, a drag's last easing.
+  useFrame((_, seconds) => {
+    if (seen.current) turned.current?.update(Math.min(seconds, 0.1));
+  });
   useEffect(() => {
     if (!(camera instanceof PerspectiveCamera)) return;
     const vertical = (camera.fov * Math.PI) / 180;
@@ -173,6 +190,9 @@ function Rig() {
     controls.enableZoom = false; // the page scrolls; the bed doesn't zoom
     controls.enablePan = false;
     controls.enableDamping = true;
+    controls.autoRotate = turning;
+    // OrbitControls counts a speed of 1 as once round a minute.
+    controls.autoRotateSpeed = 60 / TURN_SECONDS;
     controls.minPolarAngle = 0.35;
     controls.maxPolarAngle = 1.25;
     controls.addEventListener('change', () => invalidate());
@@ -184,7 +204,7 @@ function Rig() {
       turned.current = null;
       controls.dispose();
     };
-  }, [camera, gl, size, invalidate]);
+  }, [camera, gl, size, invalidate, turning]);
   return null;
 }
 

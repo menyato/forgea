@@ -4,15 +4,20 @@ import { useSyncExternalStore } from 'react';
 export const hasMouse = () =>
   window.matchMedia('(hover: hover) and (pointer: fine)').matches;
 
-/** A slow mobile line, or a visitor saving data (where the browser says: Chrome, Android). */
-function onSlowLine(): boolean {
-  const { connection } = navigator as Navigator & {
-    connection?: { saveData?: boolean; effectiveType?: string };
-  };
-  return (
-    !!connection?.saveData || /2g|3g/.test(connection?.effectiveType ?? '')
-  );
-}
+/** What the browser says of the line (Chrome, Android). */
+const line = () =>
+  (
+    navigator as Navigator & {
+      connection?: { saveData?: boolean; effectiveType?: string };
+    }
+  ).connection;
+
+/** The visitor asked their browser to save data. */
+export const savesData = () => !!line()?.saveData;
+
+/** A slow mobile line, or a visitor saving data. */
+const onSlowLine = () =>
+  savesData() || /2g|3g/.test(line()?.effectiveType ?? '');
 
 /** Whether this page shows 3D without being asked; on a slow line, from the first tap on. */
 let wanted: boolean | undefined;

@@ -1,7 +1,7 @@
-import { lazy, Suspense, useEffect, useState } from 'react';
+import { lazy, Suspense, useCallback, useEffect, useState } from 'react';
 import { PrintingLogo } from '~/components/brand/printing-logo';
 import { Button } from '~/components/ui/button';
-import { hasMouse, useWants3D } from '~/features/model-viewer/device';
+import { hasMouse, savesData } from '~/features/model-viewer/device';
 import { prefetchModel } from '~/features/model-viewer/model-prefetch';
 import { modelSource } from '~/features/model-viewer/model-source';
 import { ModelThumbnail } from '~/features/model-viewer/model-thumbnail';
@@ -14,41 +14,78 @@ import type { BuildPlateProps } from './build-plate-scene.client';
 
 const BuildPlateScene = lazy(() => import('./build-plate-scene.client'));
 
-type Props = Omit<BuildPlateProps, 'animate'>;
+type Props = Omit<BuildPlateProps, 'animate' | 'onReady'>;
 
 /**
- * The print bed with the studio's models on it. With a mouse it is printed in 3D as the page
- * opens; a phone (or a slow line) shows the models' pictures at once, and the 3D bed when asked
- * for: five models and three.js are a lot to send to somebody passing through.
+ * The print bed with the studio's models on it, printed and turning on the visitor's own device.
+ * With a mouse it starts as the page opens. A phone shows the models' pictures first and starts
+ * the bed by itself once the page has loaded, so nothing waits for it; a visitor saving data is
+ * asked. Decorative for screen readers: the same products are listed as links right below it.
  */
 export function BuildPlate(props: Props) {
   const hydrated = useHydrated();
-  const wants3D = useWants3D();
-  const [asked, setAsked] = useState(false);
+  const [started, setStarted] = useState(false);
+  const [asks, setAsks] = useState(false);
+  const [bed, setBed] = useState<'loading' | 'ready' | 'failed'>('loading');
+  const start = useCallback(() => setStarted(true), []);
+  const onReady = useCallback(() => setBed('ready'), []);
+
+  useEffect(() => {
+    if (hasMouse()) return start();
+    if (savesData()) return setAsks(true);
+    return afterLoad(start);
+  }, [start]);
+
   const empty = props.items.length === 0;
-  const byItself = hydrated && wants3D && hasMouse();
-  if (!empty && (asked || byItself)) return <PrintedBed {...props} />;
   // Before the page's code runs only CSS knows about the mouse: the logo waits for the 3D there.
-  const waiting = empty || !hydrated || byItself;
+  const logo = empty || !hydrated || hasMouse();
   return (
     <div className="relative h-full w-full">
-      {waiting && (
-        <div className={empty ? 'h-full' : 'hidden h-full pointer-fine:block'}>
+      {bed !== 'ready' && logo && (
+        <div
+          className={`absolute inset-0 ${empty ? '' : 'hidden pointer-fine:block'}`}
+        >
           <LoadingBed />
         </div>
       )}
-      {!empty && (
+      {bed !== 'ready' && !empty && (
         <div
-          className={`grid h-full grid-rows-[minmax(0,1fr)_auto] justify-items-center gap-2 ${waiting ? 'pointer-fine:hidden' : ''}`}
+          className={`grid h-full grid-rows-[minmax(0,1fr)_auto] justify-items-center gap-2 ${bed === 'failed' ? '' : 'pointer-fine:hidden'}`}
         >
           <PicturedBed {...props} />
-          <Button variant="secondary" onClick={() => setAsked(true)}>
-            Print them in 3D
-          </Button>
+          {asks && !started && (
+            <Button variant="secondary" onClick={start}>
+              Print them in 3D
+            </Button>
+          )}
+        </div>
+      )}
+      {!empty && started && bed !== 'failed' && (
+        <div
+          aria-hidden="true"
+          data-bed={bed}
+          className={`absolute inset-0 ${bed === 'ready' ? '' : 'pointer-events-none opacity-0'}`}
+        >
+          <SceneBoundary fallback={null} onFailed={() => setBed('failed')}>
+            <PrintedBed {...props} onReady={onReady} />
+          </SceneBoundary>
         </div>
       )}
     </div>
   );
+}
+
+/** Calls `then` once the page has loaded and the browser has a moment; returns its undoing. */
+function afterLoad(then: () => void): () => void {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  // A moment after, not requestIdleCallback: Safari has none.
+  const loaded = () => (timer = setTimeout(then, 300));
+  if (document.readyState === 'complete') loaded();
+  else window.addEventListener('load', loaded, { once: true });
+  return () => {
+    clearTimeout(timer);
+    window.removeEventListener('load', loaded);
+  };
 }
 
 const LoadingBed = () => (
@@ -57,11 +94,7 @@ const LoadingBed = () => (
   </div>
 );
 
-/**
- * The bed in 3D. Decorative for screen readers: the same products are listed as links right
- * below it. While three.js loads, the printing logo stands in its place.
- */
-function PrintedBed(props: Props) {
+function PrintedBed(props: Omit<BuildPlateProps, 'animate'>) {
   // The models download alongside three.js (the scene's own chunk), not after it: the bed is
   // ready to print as soon as the scene is.
   const keys = props.items.map((i) => i.modelKey).join('|');
@@ -70,13 +103,9 @@ function PrintedBed(props: Props) {
       prefetchModel(modelSource(key, 'lite').src);
   }, [keys]);
   return (
-    <div aria-hidden="true" className="relative h-full w-full">
-      <SceneBoundary>
-        <Suspense fallback={<LoadingBed />}>
-          <BuildPlateScene {...props} animate={!prefersReducedMotion()} />
-        </Suspense>
-      </SceneBoundary>
-    </div>
+    <Suspense fallback={null}>
+      <BuildPlateScene {...props} animate={!prefersReducedMotion()} />
+    </Suspense>
   );
 }
 

@@ -185,11 +185,10 @@ test('the home page and the shop show each product as its 3D model', async ({
   // The print bed draws in WebGL; the products standing on it are also plain links.
   const onPlate = page.locator('figcaption').getByRole('link');
   await expect(onPlate.first()).toBeVisible();
-  // A phone is shown the models at once, and draws the bed only when asked.
-  const ask = page.getByRole('button', { name: 'Print them in 3D' });
-  if (isMobile) await ask.click();
-  await expect(ask).toBeHidden();
-  await expect(page.locator('figure canvas')).toBeVisible();
+  // By itself on a phone too, once the page has loaded: pictures stand in until it is drawn.
+  await expect(page.locator('figure [data-bed="ready"] canvas')).toBeVisible({
+    timeout: isMobile ? 30_000 : 15_000,
+  });
   // Its models download alongside three.js from the page's own code, not as <link rel=preload>
   // (the browser warns about preloads a later-starting scene doesn't use in time).
   expect(
@@ -209,4 +208,34 @@ test('the home page and the shop show each product as its 3D model', async ({
   await expect(card.locator('canvas')).toHaveClass(/opacity-100/);
   await card.getByRole('link', { name: 'Phone stand', exact: true }).click();
   await expect(page).toHaveURL(/\/products\/phone-stand$/);
+});
+
+test('the print bed on the home page keeps turning by itself', async ({
+  page,
+}) => {
+  await page.goto('/');
+  const bed = page.locator('figure [data-bed="ready"] canvas');
+  await expect(bed).toBeVisible({ timeout: 30_000 });
+  // The models print first (about five seconds); what moves after that is the bed itself.
+  await page.waitForTimeout(7_000);
+  const before = await bed.screenshot();
+  await page.waitForTimeout(1_500);
+  const after = await bed.screenshot();
+  expect(after.equals(before)).toBe(false);
+  await test.info().attach('bed', { body: after, contentType: 'image/png' });
+});
+
+test('the print bed stays still for a visitor who asked for less motion', async ({
+  browser,
+}) => {
+  const context = await browser.newContext({ reducedMotion: 'reduce' });
+  const page = await context.newPage();
+  await page.goto('/');
+  const bed = page.locator('figure [data-bed="ready"] canvas');
+  await expect(bed).toBeVisible({ timeout: 30_000 });
+  await page.waitForTimeout(2_000);
+  const before = await bed.screenshot();
+  await page.waitForTimeout(1_500);
+  expect((await bed.screenshot()).equals(before)).toBe(true);
+  await context.close();
 });

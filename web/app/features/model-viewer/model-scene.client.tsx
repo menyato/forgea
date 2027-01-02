@@ -61,6 +61,7 @@ import type {
   PartLooks,
 } from './model-viewer';
 import { hasMouse } from './device';
+import { useOnScreen } from './on-screen.client';
 import { shadowed, Stage } from './stage.client';
 
 /** How an STL shows when no colour was chosen: it carries none of its own. */
@@ -907,19 +908,11 @@ const TURNS_FOR = 9;
  * screen, so a viewer scrolled away costs nothing.
  */
 function useTurntable() {
-  const { gl, invalidate } = useThree();
+  const { invalidate } = useThree();
   const controls = useRef<OrbitControls | null>(null);
-  const seen = useRef(true);
+  const seen = useOnScreen();
   const way = useRef(-1);
   const turned = useRef(0);
-  useEffect(() => {
-    const observer = new IntersectionObserver(([entry]) => {
-      seen.current = entry?.isIntersecting ?? true;
-      if (seen.current) invalidate();
-    });
-    observer.observe(gl.domElement);
-    return () => observer.disconnect();
-  }, [gl, invalidate]);
   useFrame((_, seconds) => {
     const c = controls.current;
     if (!c) return;
