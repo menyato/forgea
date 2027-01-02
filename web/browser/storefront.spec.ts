@@ -213,16 +213,19 @@ test('the home page and the shop show each product as its 3D model', async ({
 test('the print bed on the home page keeps turning by itself', async ({
   page,
 }) => {
+  test.setTimeout(90_000);
   await page.goto('/');
   const bed = page.locator('figure [data-bed="ready"] canvas');
   await expect(bed).toBeVisible({ timeout: 30_000 });
   // The models print first (about five seconds); what moves after that is the bed itself.
   await page.waitForTimeout(7_000);
   const before = await bed.screenshot();
-  await page.waitForTimeout(1_500);
-  const after = await bed.screenshot();
-  expect(after.equals(before)).toBe(false);
-  await test.info().attach('bed', { body: after, contentType: 'image/png' });
+  // Without a graphics card (CI) a frame takes seconds and turns the bed less than a pixel.
+  await expect
+    .poll(async () => (await bed.screenshot()).equals(before), {
+      timeout: 40_000,
+    })
+    .toBe(false);
 });
 
 test('the print bed stays still for a visitor who asked for less motion', async ({

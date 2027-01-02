@@ -169,9 +169,12 @@ function Rig({ turning }: { turning: boolean }) {
   const { camera, gl, size, invalidate } = useThree();
   const turned = useRef<OrbitControls | null>(null);
   const seen = useOnScreen();
-  // Each step asks for the next frame ('change'): the bed's turning, a drag's last easing.
   useFrame((_, seconds) => {
-    if (seen.current) turned.current?.update(Math.min(seconds, 0.1));
+    if (!seen.current) return;
+    turned.current?.update(Math.min(seconds, 0.1));
+    // Turning asks for the next frame whatever this one moved: a step too small to count as a
+    // 'change' (the first after printing) would end it. A drag's last easing does by 'change'.
+    if (turning) invalidate();
   });
   useEffect(() => {
     if (!(camera instanceof PerspectiveCamera)) return;
