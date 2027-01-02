@@ -1,6 +1,7 @@
 import { Worker } from 'node:worker_threads';
 import type { ModelVariant } from '@forgea/validation';
 import { Injectable } from '@nestjs/common';
+import type { Glow } from './model-still.js';
 import type { Recolour } from './print-ready.js';
 import type { ThreeMfInfo } from './three-mf.js';
 
@@ -22,6 +23,7 @@ type Result =
       ok: true;
       view?: Uint8Array;
       lite?: Uint8Array;
+      still?: Uint8Array;
       volumeMm3?: number | null;
       info?: ThreeMfInfo;
       project?: Uint8Array;
@@ -47,13 +49,23 @@ export class ModelOptimizer {
   async variants(
     load: Load,
     extension: string,
-  ): Promise<Record<ModelVariant, Uint8Array>> {
+  ): Promise<Record<Exclude<ModelVariant, 'still'>, Uint8Array>> {
     const result = await this.run(load, (data) => ({
       task: 'variants',
       data,
       extension,
     }));
     return { view: result.view!, lite: result.lite! };
+  }
+
+  /** A model's picture (model-still.ts), from its `lite` copy. */
+  async still(loadLite: Load, glow: Glow): Promise<Uint8Array> {
+    const result = await this.run(loadLite, (data) => ({
+      task: 'still',
+      data,
+      glow,
+    }));
+    return result.still!;
   }
 
   /** An STL's volume in mm³, or null when it can't be measured. */

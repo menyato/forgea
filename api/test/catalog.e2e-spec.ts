@@ -295,7 +295,7 @@ describe('Catalog (e2e)', () => {
     // Now that an active product shows it, anyone can load the model.
     await http().get(`/media/${ids.modelKey}`).expect(200);
     // A copy that is missing (a model uploaded before copies existed) is made when asked for.
-    const view = ids.modelKey.replace(/\.stl$/, '.view.glb');
+    const view = ids.modelKey.replace(/\.stl$/, '.view2.glb');
     rmSync(join(resolve('.uploads-test'), view));
     const copy = await http()
       .get(`/media/${view}`)

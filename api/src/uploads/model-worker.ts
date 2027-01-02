@@ -3,7 +3,9 @@
 // one) never stalls requests; ModelOptimizer ends it after a time limit, which also frees all
 // its memory.
 import { parentPort, workerData } from 'node:worker_threads';
+import type { Glow } from './model-still.js';
 import {
+  makeStill,
   makeVariants,
   measureVolume,
   projectWith,
@@ -14,6 +16,7 @@ import { recoloured } from './recolour.js';
 
 const job = workerData as
   | { task: 'variants'; data: Uint8Array; extension: string }
+  | { task: 'still'; data: Uint8Array; glow: Glow }
   | { task: 'volume'; data: Uint8Array }
   | { task: 'info'; data: Uint8Array }
   | {
@@ -75,6 +78,12 @@ const run = async () => {
   }
   if (job.task === 'volume') {
     parentPort!.postMessage({ ok: true, volumeMm3: measureVolume(job.data) });
+    return;
+  }
+  if (job.task === 'still') {
+    // Copied out of the image library's own memory, which can't be moved to another thread.
+    const still = Uint8Array.from(await makeStill(job.data, job.glow));
+    parentPort!.postMessage({ ok: true, still }, [still.buffer]);
     return;
   }
   const { view, lite } = await makeVariants(job.data, job.extension);

@@ -243,7 +243,7 @@ cookie domain), so staging and production never see each other's sessions.
    that isn't published yet stays private. Everyone else gets 404, as if it didn't exist.
    The API streams the file through the storefront (`/media/<key>`); the files sit on a
    private Docker volume that only the API mounts, and nothing serves them directly.
-   Compressed copies of 3D models (`<id>.view.glb`, `<id>.lite.glb`) follow their original's rules.
+   Compressed copies of 3D models (`<id>.view2.glb`, `<id>.lite.glb`) and their pictures (`<id>.still.webp`) follow their original's rules.
    A **3MF** is the studio's print project (the design, its colours and slicer settings): shoppers
    only ever get its compressed copies, never the file itself; staff download it from the
    product (`catalog.view`) or from an order line (`orders.view`). A file the team attaches to

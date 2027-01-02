@@ -22,6 +22,8 @@ import {
   MeshoptSimplifier,
 } from 'meshoptimizer';
 import { glbProblem } from './glb-check.js';
+import { withNormals } from './mesh-normals.js';
+import { type Glow, stillOf } from './model-still.js';
 import { readThreeMf, type ThreeMfInfo } from './three-mf.js';
 import { stlFromPositions } from '@forgea/text3d';
 import { printProject } from '../text-studio/print-project.js';
@@ -30,6 +32,12 @@ import { printProject } from '../text-studio/print-project.js';
 export const LITE_TRIANGLES = 30_000;
 /** How far `lite` may drift from the original, as a share of the model's size. */
 const LITE_MAX_ERROR = 0.005;
+/**
+ * How far `view` may drift from the original (metres): a quarter of a printed layer, which
+ * nobody sees. A sculpted figure loses five triangles in six to it, and a phone waits for a
+ * fifth of the download.
+ */
+const VIEW_MAX_ERROR = 0.00005;
 /** More than any printable model has (a 100 MB binary STL holds 2 million). */
 const MAX_TRIANGLES = 3_000_000;
 
@@ -41,18 +49,21 @@ const MAX_TRIANGLES = 3_000_000;
  *
  * STL (millimetres, Z-up, one flat triangle list) becomes an indexed, welded mesh in metres,
  * Y-up, positions stored as 16-bit numbers (0.0015% of the model's size: far finer than any
- * printer), no normals (flat-shaded, as STL facets are). GLB files are re-encoded as they are;
- * both copies are the same.
+ * printer). The `view` copy has normals, so it looks as detailed as the file in far fewer
+ * triangles; the `lite` one has none (flat-shaded, as STL facets are). GLB files are re-encoded
+ * as they are; both copies are the same.
  */
 export async function makeVariants(
   data: Uint8Array,
   extension: string,
-): Promise<Record<ModelVariant, Uint8Array>> {
+): Promise<Record<Exclude<ModelVariant, 'still'>, Uint8Array>> {
   const io = await nodeIo();
   if (extension === 'stl') {
     const mesh = weldedStl(data);
     return {
-      view: await io.writeBinary(meshDocument([{ mesh, hex: null }])),
+      view: await io.writeBinary(
+        meshDocument([{ mesh: detailed(mesh), hex: null }]),
+      ),
       lite: await io.writeBinary(
         meshDocument([{ mesh: simplified(mesh, LITE_TRIANGLES), hex: null }]),
       ),
@@ -72,7 +83,12 @@ export async function makeVariants(
     const meshes = first ? every.filter((m) => isWorn(m.wear, first)) : every;
     const total = meshes.reduce((n, m) => n + m.mesh.indices.length / 3, 0);
     return {
-      view: await io.writeBinary(meshDocument(every, pieces)),
+      view: await io.writeBinary(
+        meshDocument(
+          every.map((m) => ({ ...m, mesh: detailed(m.mesh) })),
+          pieces,
+        ),
+      ),
       lite: await io.writeBinary(
         meshDocument(
           meshes.map(({ mesh, hex }) => ({
@@ -104,6 +120,14 @@ export async function makeVariants(
     return { view, lite: view };
   }
   throw new Error(`Not a 3D model: .${extension}`);
+}
+
+/** A model's picture for the shop's cards, from its `lite` copy. */
+export async function makeStill(
+  lite: Uint8Array,
+  glow: Glow,
+): Promise<Uint8Array> {
+  return stillOf(await (await nodeIo()).readBinary(lite), glow);
 }
 
 /**
@@ -228,6 +252,8 @@ interface IndexedMesh {
   /** x, y, z per vertex, metres, Y-up. */
   positions: Float32Array;
   indices: Uint32Array;
+  /** Signed bytes, x, y, z per vertex; without them a mesh is shown in its flat facets. */
+  normals?: Int8Array;
 }
 
 /**
@@ -266,6 +292,24 @@ function welded(raw: Float32Array): IndexedMesh {
   return compact({ positions, indices: indices.subarray(0, kept) });
 }
 
+/**
+ * The mesh as it looks, in as few triangles as show it: it keeps how light falls on every
+ * detail (the normals of the whole mesh) while the flat and gently curved parts need fewer.
+ */
+function detailed(mesh: IndexedMesh): IndexedMesh {
+  const smooth = withNormals(mesh.positions, mesh.indices);
+  const [indices] = MeshoptSimplifier.simplify(
+    smooth.indices,
+    smooth.positions,
+    3,
+    0,
+    VIEW_MAX_ERROR,
+    ['ErrorAbsolute'],
+  );
+  // Too thin to keep anything of at that tolerance: as it is.
+  return compact(indices.length > 0 ? { ...smooth, indices } : smooth);
+}
+
 /** Fewer triangles, same outline. A model already small enough is left as it is. */
 function simplified(mesh: IndexedMesh, triangles: number): IndexedMesh {
   if (mesh.indices.length / 3 <= triangles) return mesh;
@@ -284,12 +328,14 @@ function compact(mesh: IndexedMesh): IndexedMesh {
   const indices = mesh.indices.slice();
   const [remap, unique] = MeshoptEncoder.reorderMesh(indices, true, true);
   const positions = new Float32Array(unique * 3);
+  const normals = mesh.normals && new Int8Array(unique * 3);
   for (let i = 0; i < remap.length; i++) {
     const to = remap[i]!;
     if (to === 0xffffffff) continue;
     positions.set(mesh.positions.subarray(i * 3, i * 3 + 3), to * 3);
+    normals?.set(mesh.normals!.subarray(i * 3, i * 3 + 3), to * 3);
   }
-  return { positions, indices };
+  return { positions, indices, ...(normals && { normals }) };
 }
 
 /**
@@ -365,6 +411,18 @@ function meshDocument(
       .createPrimitive()
       .setAttribute('POSITION', position)
       .setIndices(index);
+    if (mesh.normals) {
+      // The node stretches the box back to size: normals go the other way.
+      primitive.setAttribute(
+        'NORMAL',
+        document
+          .createAccessor()
+          .setType('VEC3')
+          .setArray(stretched(mesh.normals, extent))
+          .setNormalized(true)
+          .setBuffer(buffer),
+      );
+    }
     if (hex) {
       primitive.setMaterial(
         document
@@ -384,6 +442,18 @@ function meshDocument(
       method: EXTMeshoptCompression.EncoderMethod.QUANTIZE,
     });
   return document;
+}
+
+/** Normals for a mesh kept in a box of 1 × 1 × 1 that its node stretches to `extent`. */
+function stretched(normals: Int8Array, extent: readonly number[]) {
+  const out = new Int8Array(normals.length);
+  for (let i = 0; i < normals.length; i += 3) {
+    const n = [0, 1, 2].map((axis) => normals[i + axis]! * extent[axis]!);
+    const k = 127 / (Math.hypot(...n) || 1);
+    for (let axis = 0; axis < 3; axis++)
+      out[i + axis] = Math.round(n[axis]! * k);
+  }
+  return out;
 }
 
 /** #RRGGBB as glTF wants colours: linear, 0–1. */

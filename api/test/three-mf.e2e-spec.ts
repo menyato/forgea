@@ -293,8 +293,14 @@ describe('3MF products and own prices (e2e)', () => {
     // On a product in the shop: shoppers get its coloured copies, never the 3MF itself.
     await http().get(`/media/${slicedKey}`).expect(404);
     await http()
-      .get(`/media/${slicedKey.replace(/\.3mf$/, '.view.glb')}`)
+      .get(`/media/${slicedKey.replace(/\.3mf$/, '.view2.glb')}`)
       .expect(200);
+    // And its picture, which the shop's cards show.
+    const still = await http()
+      .get(`/media/${slicedKey.replace(/\.3mf$/, '.still.webp')}`)
+      .expect(200)
+      .expect('Content-Type', 'image/webp');
+    expect((still.body as Buffer).subarray(8, 12).toString()).toBe('WEBP');
   });
 
   it('sells at the owner’s own price; sizes and options still add what they change', async () => {

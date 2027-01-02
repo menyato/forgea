@@ -101,22 +101,25 @@ describe('ModelOptimizer', () => {
       'EXT_meshopt_compression',
       'KHR_mesh_quantization',
     ]);
-    // 12 triangles of 3 corners each in the STL; a cube has 8 corners.
-    expect(model.vertices).toBe(8);
+    // 12 triangles of 3 corners each in the STL; a cube has 8 corners, each on 3 flat faces.
+    expect(model.vertices).toBe(24);
     expect(model.triangles).toBe(12);
     model.size.forEach((s) => expect(s).toBeCloseTo(0.03, 5));
     // Z-up → Y-up: it stands on y = 0 and extends towards -z.
     expect(model.min[1]).toBeCloseTo(0, 5);
     expect(model.min[2]).toBeCloseTo(-0.03, 5);
-    // Small models are not simplified.
-    expect((await read(lite)).triangles).toBe(12);
+    // Small models are not simplified; the lite copy's facets need no normals.
+    const light = await read(lite);
+    expect([light.vertices, light.triangles]).toEqual([8, 12]);
   });
 
-  it('simplifies a detailed model for the lite copy, keeping its size', async () => {
+  it('keeps of a detailed model what can be seen, and its size', async () => {
     const stl = sphereStl(40, 250); // 250 000 triangles, 12.5 MB
     const { view, lite } = await optimizer.variants(load(stl), 'stl');
     const [full, light] = [await read(view), await read(lite)];
-    expect(full.triangles).toBeGreaterThan(240_000);
+    // A smooth ball needs few triangles to stay within 0.05 mm of its shape.
+    expect(full.triangles).toBeLessThan(25_000);
+    full.size.forEach((s) => expect(Math.abs(s - 0.08)).toBeLessThan(0.0001));
     expect(light.triangles).toBeLessThanOrEqual(LITE_TRIANGLES);
     light.size.forEach((s, axis) => expect(s).toBeCloseTo(full.size[axis]!, 2));
     // Both copies together stay far smaller than the STL.

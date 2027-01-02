@@ -17,7 +17,7 @@ import {
 } from '../generated/prisma/enums.js';
 import { FileInspector } from './file-inspector.js';
 import { FileStorage } from './file-storage.js';
-import { isModelKey, ModelVariants } from './model-variants.js';
+import { isModelKey, modelCopies, ModelVariants } from './model-variants.js';
 import { UPLOAD_POLICIES } from './upload-policies.js';
 
 export interface IncomingFile {
@@ -150,13 +150,16 @@ export class UploadsService {
     await this.removeFiles(upload.storageKey);
   }
 
+  /** Makes a product model's picture behind the scenes; `anew`: even if there is one. */
+  pictureInBackground(key: string, anew: boolean): void {
+    this.variants.pictureInBackground(key, anew);
+  }
+
   /** An upload's bytes (and a model's compressed copies), once it is marked removed. */
   async removeFiles(storageKey: string): Promise<void> {
     await this.storage.remove(storageKey);
     if (isModelKey(storageKey)) {
-      for (const variant of ['view', 'lite'] as const) {
-        await this.storage.remove(modelVariantKey(storageKey, variant));
-      }
+      for (const key of modelCopies(storageKey)) await this.storage.remove(key);
     }
   }
 
@@ -337,16 +340,19 @@ export class UploadsService {
     }
     if (!isModelKey(key)) throw new NotFoundException('File not found');
     let file = await this.storage.open(requestedKey);
+    const still = copy?.variant === 'still';
     if (!file) {
       // A copy that can't be made (refused file, busy queue) is simply not there: 404.
-      await this.variants.ensure(key).catch(() => undefined);
+      await (
+        still ? this.variants.still(key) : this.variants.ensure(key)
+      ).catch(() => undefined);
       file = await this.storage.open(requestedKey);
     }
     if (!file) throw new NotFoundException('File not found');
     return {
       ...file,
-      mimeType: 'model/gltf-binary',
-      name: `${sanitizeName(upload.originalName).replace(/\.[^.]*$/, '')}.glb`,
+      mimeType: still ? 'image/webp' : 'model/gltf-binary',
+      name: `${sanitizeName(upload.originalName).replace(/\.[^.]*$/, '')}.${still ? 'webp' : 'glb'}`,
     };
   }
 }

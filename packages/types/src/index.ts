@@ -42,6 +42,8 @@ export { EXPENSE_EVERY, EXPENSE_SOON_DAYS } from './expenses.js';
 export type * from './people.js';
 export { SHARE_BASES, SHARE_REASONS } from './people.js';
 export { HTTP } from './http.js';
+export { cameraAt, framing, type Framing } from './framing.js';
+export { thinColour } from './thin-colour.js';
 export type * from './auth.js';
 export {
   canChangeOrderStatus,

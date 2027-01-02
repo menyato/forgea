@@ -308,16 +308,26 @@ export class ProductsService {
       await this.withParts(await this.checkSetup(dto)),
     );
     await this.checkComponents(dto, null);
-    return this.toAdmin(
-      await this.withSample(
-        await this.products.create(
-          dto,
-          await this.slicedFile(dto),
-          await this.printFilesOf(dto),
-        ),
+    return this.saved(
+      await this.products.create(
+        dto,
+        await this.slicedFile(dto),
+        await this.printFilesOf(dto),
       ),
       mayPrice,
     );
+  }
+
+  /** What every save ends with: the example's model, its picture for the shop's cards. */
+  private async saved(
+    product: ConfigurableProduct,
+    mayPrice: boolean,
+  ): Promise<AdminProduct> {
+    const p = await this.withSample(product);
+    // A light's picture shows the parts it shines through, which are only known now.
+    if (p.modelFileKey)
+      this.uploads.pictureInBackground(p.modelFileKey, p.light !== null);
+    return this.toAdmin(p, mayPrice);
   }
 
   async update(
@@ -387,14 +397,12 @@ export class ProductsService {
       await this.withParts(await this.checkSetup(dto)),
     );
     await this.checkComponents(dto, id);
-    return this.toAdmin(
-      await this.withSample(
-        await this.products.update(
-          id,
-          dto,
-          await this.slicedFile(dto),
-          await this.printFilesOf(dto),
-        ),
+    return this.saved(
+      await this.products.update(
+        id,
+        dto,
+        await this.slicedFile(dto),
+        await this.printFilesOf(dto),
       ),
       mayPrice,
     );

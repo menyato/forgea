@@ -73,15 +73,29 @@ export const STORAGE_KEY_PATTERN = /^clean\/[0-9a-f-]{36}\.[a-z0-9]{2,5}$/;
 
 /**
  * Compressed copies of an uploaded 3D model, made by the API: `view` keeps every detail (the
- * product page), `lite` is simplified (shop cards, the home page bed). The upload itself
- * stays the original, for printing and exact measuring.
+ * product page), `lite` is simplified (cards turned in 3D, the home page bed), `still` is its
+ * picture (shop cards, and wherever a phone shows a product). The upload itself stays the
+ * original, for printing and exact measuring.
  */
-export type ModelVariant = 'view' | 'lite';
-const MODEL_VARIANT_KEY = /^(clean\/[0-9a-f-]{36})\.(view|lite)\.glb$/;
+export type ModelVariant = 'view' | 'lite' | 'still';
+/**
+ * How each copy's file is named. Browsers and Cloudflare keep a copy by its name: when how one
+ * is made changes, give it a new name, and every model gets the new copy.
+ */
+const MODEL_VARIANT_FILES: Readonly<Record<ModelVariant, string>> = {
+  view: 'view2.glb',
+  lite: 'lite.glb',
+  still: 'still.webp',
+};
+export const MODEL_VARIANTS = Object.keys(
+  MODEL_VARIANT_FILES,
+) as readonly ModelVariant[];
+const MODEL_VARIANT_KEY =
+  /^(clean\/[0-9a-f-]{36})\.(view2\.glb|lite\.glb|still\.webp)$/;
 
 /** The key of a model's compressed copy: clean/<id>.stl → clean/<id>.lite.glb. */
 export function modelVariantKey(key: string, variant: ModelVariant): string {
-  return key.replace(/\.[a-z0-9]{2,5}$/, `.${variant}.glb`);
+  return key.replace(/\.[a-z0-9]{2,5}$/, `.${MODEL_VARIANT_FILES[variant]}`);
 }
 
 /** What /media serves: an accepted upload, or a compressed copy of a model. */
@@ -94,7 +108,10 @@ export function parseModelVariantKey(
   key: string,
 ): { stem: string; variant: ModelVariant } | null {
   const match = MODEL_VARIANT_KEY.exec(key);
-  return match ? { stem: match[1]!, variant: match[2] as ModelVariant } : null;
+  const variant = MODEL_VARIANTS.find(
+    (v) => MODEL_VARIANT_FILES[v] === match?.[2],
+  );
+  return match && variant ? { stem: match[1]!, variant } : null;
 }
 export const PRODUCT_IMAGES_MAX = 8;
 /** Custom work shown to visitors: pictures of each kind, and how long its words may be. */
