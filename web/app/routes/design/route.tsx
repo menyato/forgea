@@ -143,7 +143,7 @@ export default function Design({ loaderData }: Route.ComponentProps) {
                 to={`/shop?category=${shelf.slug}`}
                 className={buttonClass('quiet')}
               >
-                {t('All of')} {shelf.name.toLowerCase()}
+                {t('All of')} {t(shelf.name).toLowerCase()}
               </Link>
             )}
           </div>

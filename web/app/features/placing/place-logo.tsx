@@ -337,10 +337,13 @@ export function PlaceLogo({
         </button>
       </div>
       <p className="text-sm text-text-muted">
-        {t.rich(
-          'Drag the {0} to move it, a corner to size it; stretch makes it wider or narrower.',
-          what,
-        )}{' '}
+        {what === 'text'
+          ? t(
+              'Drag the text to move it, a corner to size it; stretch makes it wider or narrower.',
+            )
+          : t(
+              'Drag the logo to move it, a corner to size it; stretch makes it wider or narrower.',
+            )}{' '}
         {t(stays)}
       </p>
     </div>

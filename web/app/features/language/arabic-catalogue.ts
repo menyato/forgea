@@ -17,6 +17,22 @@ export const catalogue: Dictionary = {
   Figures: 'مجسّمات شخصية',
   'Studio pieces': 'قطع من تصميمنا',
   'More to make yours': 'المزيد لتصمّمه على ذوقك',
+  'Keychains with your name, your plate number, your logo or a sign, made to order.':
+    'ميداليات مفاتيح باسمك أو رقم سيارتك أو شعارك أو برمز تختاره، تُصنع عند الطلب.',
+  'Names, initials and letters you design yourself: for a baby, a room, a desk or a gift.':
+    'أسماء وأحرف تصمّمها بنفسك: لمولود أو غرفة أو مكتب أو هدية.',
+  'Pieces for car lovers: brake disc keychains with your name, logos and more.':
+    'قطع لعشّاق السيارات: ميداليات قرص فرامل باسمك وشعارات وغيرها.',
+  'Standing frames for your 15 x 21 photos, in the colour you choose.':
+    'إطارات تقف وحدها لصورك قياس 15 × 21، باللون الذي تختاره.',
+  'Lamps, vases, calendars and pieces for your home and desk.':
+    'مصابيح ومزهريات وروزنامات وقطع لبيتك ومكتبك.',
+  'Jars, trays, cups and dishes for your vanity, as a set or one by one.':
+    'علب وصوانٍ وأكواب وصحون لطاولة الزينة، طقمًا كاملًا أو كل قطعة وحدها.',
+  'Trophies and desk awards made around a name, a profession or a logo.':
+    'دروع وجوائز مكتبية نصمّمها حول اسم أو مهنة أو شعار.',
+  'Little figures you make yours: pick the style, then every colour, and watch the figure change in 3D. Take it in colour, or in white to paint yourself.':
+    'مجسّمات صغيرة تصمّمها على ذوقك: اختر الشكل ثم كل لون، وشاهد المجسّم يتغيّر أمامك ثلاثي الأبعاد. خذه ملوّنًا، أو أبيض لتلوّنه بنفسك.',
 
   // Products
   Figure: 'مجسّم شخصي',
@@ -74,6 +90,51 @@ export const catalogue: Dictionary = {
   'Car logo: Volkswagen': 'شعار سيارة: فولكس فاغن',
   'Car logo: BMW': 'شعار سيارة: بي إم دبليو',
   'Car logo: Infiniti': 'شعار سيارة: إنفينيتي',
+  'Car logo: Mazda': 'شعار سيارة: مازدا',
+  'Car logo: Lexus': 'شعار سيارة: لكزس',
+  'Car logo: Audi': 'شعار سيارة: أودي',
+  'Car logo: Mercedes': 'شعار سيارة: مرسيدس',
+  'Mini plate keychain': 'ميدالية لوحة صغيرة',
+  "A 7 cm plate keychain with a name, a number and a sign: the cedar, a mother and child, a teacher's book and apple, or the pharmacy cross.":
+    'ميدالية على شكل لوحة بطول 7 سم، عليها اسم ورقم ورمز: الأرزة، أو أم وطفلها، أو كتاب المعلّم وتفاحته، أو صليب الصيدلية.',
+  'Lebanese plate keychain': 'ميدالية لوحة سيارة لبنانية',
+  'A Lebanese plate keychain with your name, your number and a small map of Lebanon in real relief. Name in Arabic or English. 8.5 x 3 cm.':
+    'ميدالية على شكل لوحة سيارة لبنانية، عليها اسمك ورقمك وخريطة لبنان صغيرة بتضاريسها الحقيقية. الاسم بالعربية أو الإنكليزية. 8.5 × 3 سم.',
+  'Name keychain': 'ميدالية باسمك',
+  'Your name in raised letters on a backing that follows them, with a ring for your keys. Arabic or English, in the fonts and colours you choose.':
+    'اسمك بأحرف بارزة على خلفية تتبع شكلها، مع حلقة لمفاتيحك. بالعربية أو الإنكليزية، بالخطوط والألوان التي تختارها.',
+  'Two names and a heart': 'اسمان وقلب',
+  'Your two names with a heart between them, standing as one piece. For an anniversary, a wedding table or a gift.':
+    'اسماكما وبينهما قلب، قطعة واحدة تقف وحدها. لذكرى زواج أو طاولة عرس أو هدية.',
+  'Single letters': 'أحرف منفصلة',
+  'Letters as separate pieces, each in its own font and colour: a word for a wall, a door, a shelf.':
+    'كل حرف قطعة وحده، بخطّه ولونه: كلمة لحائط أو باب أو رفّ.',
+  'Curved initials': 'أحرف أولى متداخلة',
+  'Up to three initials curving together, the middle one larger and in front, each in its own font and colour.':
+    'حتى ثلاثة أحرف أولى تنحني معًا، أوسطها أكبر وفي الأمام، ولكل حرف خطّه ولونه.',
+  'Your name, standing': 'اسمك واقفًا',
+  'A big name for a desk or a shelf, its letters joined on one backing so it stands as one piece. Arabic or English.':
+    'اسم كبير لمكتب أو رفّ، أحرفه موصولة على خلفية واحدة فيقف قطعة واحدة. بالعربية أو الإنكليزية.',
+  'A brake disc for your keys, 4 cm across. The drilled disc really spins inside the red caliper: four printed parts that snap together, in white, red and black.':
+    'قرص فرامل لمفاتيحك، قطره 4 سم. القرص المثقّب يدور فعلًا داخل الملقط الأحمر: أربع قطع مطبوعة تتركّب معًا، بالأبيض والأحمر والأسود.',
+  'Arch photo frame (15 x 21)': 'إطار صورة مقوّس (15 × 21)',
+  'A beige arch frame for a 15 x 21 cm photo, standing. Forgea photo-frame line, in development.':
+    'إطار بيج مقوّس لصورة 15 × 21 سم، يقف وحده. من مجموعة إطارات Forgea، قيد التطوير.',
+  'Bubble photo frame (15 x 21)': 'إطار صورة بالفقاعات (15 × 21)',
+  'A white bubble frame for a 15 x 21 cm photo, standing with its own stand. Forgea photo-frame line, in development.':
+    'إطار أبيض بشكل فقاعات لصورة 15 × 21 سم، مع حامل خاص به. من مجموعة إطارات Forgea، قيد التطوير.',
+  'Flip Calendar': 'روزنامة قلّابة',
+  'Track the month and the date through this desk product':
+    'روزنامة لمكتبك تتابع بها الشهر والتاريخ.',
+  'Pink twist lamp': 'مصباح زهري ملتفّ',
+  'A table lamp: a hot-pink base of two tubes twisted round each other on two feet, under a white shade of three stacked rings that glows evenly. Printed in four parts and put together by hand.':
+    'مصباح طاولة: قاعدة زهرية فاقعة من أنبوبين ملتفّين أحدهما على الآخر فوق قدمين، وغطاء أبيض من ثلاث حلقات متراصّة يضيء بالتساوي. يُطبع على أربع قطع ويُركّب يدويًا.',
+  "A desk trophy built around a company's logo: the logo stands in the middle, with a filament spool on one side and a small 3D printer on the other, on a black base with the name and a line of text in gold. The photos show it with our own logo. Yours is made with your logo, your name and your colours: send us your logo after you order and we send you a preview before printing. Every colour is printed in, nothing is painted. 24 x 11 x 12 cm.":
+    'درع مكتبي حول شعار شركة: الشعار في الوسط، وعلى جانب بكرة خيوط طباعة وعلى الآخر طابعة ثلاثية الأبعاد صغيرة، فوق قاعدة سوداء عليها الاسم وسطر بالذهبي. تظهر الصور بشعارنا، ودرعك يُصنع بشعارك واسمك وألوانك: أرسل لنا شعارك بعد الطلب ونرسل لك معاينة قبل الطباعة. كل الألوان من الطباعة نفسها ولا شيء مدهون. 24 × 11 × 12 سم.',
+  'A big ring vase, 25 cm tall, printed in one piece. The ring is hollow all the way round, so dried stems stand 9.5 cm deep. Sandy matte texture.':
+    'مزهرية كبيرة على شكل حلقة، بارتفاع 25 سم، مطبوعة قطعة واحدة. الحلقة مفرّغة بالكامل، فتدخل الأغصان المجفّفة بعمق 9.5 سم. ملمس رملي مطفي.',
+  'Panda can wiggle and can be used as a keychain':
+    'باندا تتحرّك أجزاؤها، ويمكن استعمالها ميدالية مفاتيح.',
 
   // Options of the figure
   Version: 'النسخة',
@@ -268,4 +329,17 @@ export const catalogue: Dictionary = {
   'Elegoo PLA Matte (White) part': 'الجزء بلون Elegoo PLA مطفي (أبيض)',
   'eSUN PLA+ (Blue) part': 'الجزء بلون eSUN PLA+ (أزرق)',
   'Black part': 'الجزء الأسود',
+  'White part': 'الجزء الأبيض',
+  'Pink part': 'الجزء الزهري',
+  Base: 'القاعدة',
+  Shade: 'غطاء المصباح',
+  Frame: 'الإطار',
+  Plate: 'اللوحة',
+  Number: 'الرقم',
+  Sign: 'الرمز',
+  'Body Color': 'لون الجسم',
+  Rail: 'الشريط الجانبي',
+  Map: 'الخريطة',
+  'Pharmacy cross': 'صليب الصيدلية',
+  'Teacher sign (apple and open book)': 'رمز المعلّم (تفاحة وكتاب مفتوح)',
 };

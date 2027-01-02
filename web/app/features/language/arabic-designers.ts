@@ -100,8 +100,10 @@ export const designers: Dictionary = {
   'Stretch:': 'التمديد:',
   '{0}: stretch': '{0}: التمديد',
   'Back to where it was': 'أعده إلى مكانه',
-  'Drag the {0} to move it, a corner to size it; stretch makes it wider or narrower.':
-    'اسحب {0} لتحريكه، أو زاويته لتغيير حجمه. التمديد يجعله أعرض أو أضيق.',
+  'Drag the text to move it, a corner to size it; stretch makes it wider or narrower.':
+    'اسحب النص لتحريكه، أو زاويته لتغيير حجمه. التمديد يجعله أعرض أو أضيق.',
+  'Drag the logo to move it, a corner to size it; stretch makes it wider or narrower.':
+    'اسحب الشعار لتحريكه، أو زاويته لتغيير حجمه. التمديد يجعله أعرض أو أضيق.',
 
   // A panel of the customer's own
   'Your own panel:': 'لوحك الخاص:',
