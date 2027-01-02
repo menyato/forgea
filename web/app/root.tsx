@@ -21,10 +21,11 @@ import {
 } from 'react-router';
 
 import type { Route } from './+types/root';
-import styles from './app.css?url';
+
 import { PrintingLogo } from './components/brand/printing-logo';
 import { ErrorScreen } from './components/error-screen';
 import { OfferBanner } from './components/layout/offer-banner';
+import { PageStyles } from './components/layout/page-styles';
 import { SiteFooter } from './components/layout/site-footer';
 import { SiteHeader } from './components/layout/site-header';
 import { useOptimisticTheme } from './features/theme/theme-toggle';
@@ -112,9 +113,7 @@ export function Layout({ children }: { children: React.ReactNode }) {
       <head>
         <meta charSet="utf-8" />
         <meta name="viewport" content="width=device-width, initial-scale=1" />
-        {/* Before <Links>, which lists the page's scripts first: on a slow line the page is
-            shown as soon as its styles are there, so nothing may queue ahead of them. */}
-        <link rel="stylesheet" href={styles} />
+        <PageStyles />
         <Meta />
         <Links />
         {/* After tokens.css, so the owner's colours win; only #rrggbb values reach it. */}
