@@ -1,3 +1,4 @@
+import { useT } from '~/features/language/use-t';
 import { CART_QUANTITY_MAX } from '@forgea/validation/constants';
 import type { CartLine } from '@forgea/types';
 import { Link, useFetcher } from 'react-router';
@@ -9,6 +10,7 @@ import { LightLines } from '~/features/light-maker/light-lines';
 
 /** One line with inline quantity change and removal (no page navigation). */
 export function CartLineRow({ line }: { line: CartLine }) {
+  const t = useT();
   const update = useFetcher<{ error?: string }>();
   const remove = useFetcher<{ error?: string }>();
   // Optimistic: hide the row as soon as removal is requested.
@@ -20,12 +22,14 @@ export function CartLineRow({ line }: { line: CartLine }) {
       <div className="min-w-48 flex-1">
         <h2 className="font-semibold">
           <Link to={`/products/${line.slug}`} className="hover:underline">
-            {line.name}
+            {t(line.name)}
           </Link>
         </h2>
         {line.options.length > 0 && (
           <p className="text-sm">
-            {line.options.map((o) => `${o.group}: ${o.value}`).join(' · ')}
+            {line.options
+              .map((o) => `${t(o.group)}: ${t(o.value)}`)
+              .join(' · ')}
           </p>
         )}
         {line.design && <DesignLines design={line.design} />}
@@ -34,18 +38,20 @@ export function CartLineRow({ line }: { line: CartLine }) {
         <p className="text-sm text-text-muted">
           {line.materialCode} ·{' '}
           {line.freeOfferId && Number(line.unitPrice) === 0 ? (
-            <strong className="text-accent">Free (limited time offer)</strong>
+            <strong className="text-accent">
+              {t('Free (limited time offer)')}
+            </strong>
           ) : (
             <>
-              <Money amount={line.unitPrice} /> each
+              <Money amount={line.unitPrice} /> {t('each')}
             </>
           )}
-          {line.isCustom && ' · made to order (50% deposit)'}
+          {line.isCustom && t(' · made to order (50% deposit)')}
         </p>
       </div>
       {/* A free piece is one: nothing to change but remove it. */}
       {line.freeOfferId ? (
-        <p className="text-sm text-text-muted">One per customer</p>
+        <p className="text-sm text-text-muted">{t('One per customer')}</p>
       ) : (
         <update.Form
           method="post"
@@ -55,7 +61,7 @@ export function CartLineRow({ line }: { line: CartLine }) {
           <input type="hidden" name="intent" value="update" />
           <input type="hidden" name="lineId" value={line.id} />
           <label className="grid gap-1 text-sm">
-            <span>Quantity</span>
+            <span>{t('Quantity')}</span>
             <input
               type="number"
               name="quantity"
@@ -71,7 +77,7 @@ export function CartLineRow({ line }: { line: CartLine }) {
             variant="secondary"
             disabled={update.state !== 'idle'}
           >
-            Update
+            {t('Update')}
           </Button>
         </update.Form>
       )}
@@ -81,12 +87,19 @@ export function CartLineRow({ line }: { line: CartLine }) {
         <Button
           type="submit"
           variant="quiet"
-          aria-label={`Remove ${[line.name, ...line.options.map((o) => o.value)].join(', ')}`}
+          aria-label={t(
+            'Remove {0}',
+            [line.name, ...line.options.map((o) => o.value)]
+              .map((part) => t(part))
+              .join(', '),
+          )}
         >
-          Remove
+          {t('Remove')}
         </Button>
       </remove.Form>
-      {error && <p className="w-full text-sm text-danger">{error}</p>}
+      {error && (
+        <p className="w-full text-sm text-danger">{t.message(error)}</p>
+      )}
     </article>
   );
 }

@@ -1,3 +1,4 @@
+import { useT } from '~/features/language/use-t';
 import {
   BOARD_MOTIF_LABELS,
   BOARD_MOTIFS,
@@ -68,43 +69,44 @@ export function DrawTools({
   onUndo: () => void;
   onClear: () => void;
 }) {
+  const t = useT();
   const sticker = tool === 'sticker';
   const paints = sticker || tool === 'line';
   const now = TOOLS.find((t) => t.tool === tool)!;
   return (
-    <section aria-label="Draw on it" className="grid gap-5">
+    <section aria-label={t('Draw on it')} className="grid gap-5">
       <div className="grid gap-2">
         <div
           role="radiogroup"
-          aria-label="Tool"
+          aria-label={t('Tool')}
           className="grid grid-cols-4 gap-2"
         >
-          {TOOLS.map((t) => (
+          {TOOLS.map((one) => (
             <button
-              key={t.tool}
+              key={one.tool}
               type="button"
               role="radio"
-              aria-checked={tool === t.tool}
-              onClick={() => onTool(t.tool)}
+              aria-checked={tool === one.tool}
+              onClick={() => onTool(one.tool)}
               className="min-h-11 rounded-md border border-border px-2 text-sm hover:border-text-muted aria-checked:border-accent aria-checked:bg-accent/10 aria-checked:font-semibold"
             >
-              {t.label}
+              {t(one.label)}
             </button>
           ))}
         </div>
         <p className="text-sm text-text-muted">
-          {(onFaces && now.onFaces) || now.how}
+          {t((onFaces && now.onFaces) || now.how)}
         </p>
         {missed && paints && (
           <p role="status" className="text-sm text-danger">
-            This part can’t be drawn on. Draw where the writing goes.
+            {t('This part can’t be drawn on. Draw where the writing goes.')}
           </p>
         )}
       </div>
       {sticker && (
         <div
           role="radiogroup"
-          aria-label="Sticker"
+          aria-label={t('Sticker')}
           className="grid grid-cols-6 gap-2"
         >
           {BOARD_MOTIFS.map((m) => (
@@ -113,8 +115,8 @@ export function DrawTools({
               type="button"
               role="radio"
               aria-checked={brush.motif === m}
-              aria-label={BOARD_MOTIF_LABELS[m]}
-              title={BOARD_MOTIF_LABELS[m]}
+              aria-label={t(BOARD_MOTIF_LABELS[m])}
+              title={t(BOARD_MOTIF_LABELS[m])}
               onClick={() => onBrush({ motif: m })}
               className="grid aspect-square place-items-center rounded-md border border-border p-1.5 hover:border-text-muted aria-checked:border-accent aria-checked:bg-accent/10"
             >
@@ -127,7 +129,7 @@ export function DrawTools({
         <>
           <div
             role="radiogroup"
-            aria-label="Colour"
+            aria-label={t('Colour')}
             className="flex flex-wrap gap-3"
           >
             {colours.map((c) => (
@@ -136,8 +138,8 @@ export function DrawTools({
                 type="button"
                 role="radio"
                 aria-checked={brush.colour === c.id}
-                aria-label={c.label}
-                title={c.label}
+                aria-label={t(c.label)}
+                title={t(c.label)}
                 onClick={() => onBrush({ colour: c.id })}
                 className="size-11 rounded-full border border-border outline-offset-2 aria-checked:outline-2 aria-checked:outline-accent"
                 style={{ backgroundColor: c.swatchHex ?? undefined }}
@@ -147,7 +149,7 @@ export function DrawTools({
           {sticker ? (
             <>
               <Slider
-                label="Size"
+                label={t('Size')}
                 unit="mm"
                 min={DRAWING.minStickerMm}
                 max={DRAWING.maxStickerMm}
@@ -156,7 +158,7 @@ export function DrawTools({
                 onChange={(size) => onBrush({ size })}
               />
               <Slider
-                label="Turned"
+                label={t('Turned')}
                 unit="°"
                 min={-180}
                 max={180}
@@ -167,7 +169,7 @@ export function DrawTools({
             </>
           ) : (
             <Slider
-              label="Thickness"
+              label={t('Thickness')}
               unit="mm"
               min={DRAWING.minLineMm}
               max={DRAWING.maxLineMm}
@@ -180,21 +182,25 @@ export function DrawTools({
       )}
       <div className="flex flex-wrap items-center gap-3">
         <Button variant="secondary" disabled={used === 0} onClick={onUndo}>
-          Undo
+          {t('Undo')}
         </Button>
         <Button variant="quiet" disabled={used === 0} onClick={onClear}>
-          Clear the drawing
+          {t('Clear the drawing')}
         </Button>
       </div>
       {used >= 1 && (
         <p role="status" className="text-sm text-danger">
-          The drawing is full: erase something to draw more.
+          {t('The drawing is full: erase something to draw more.')}
         </p>
       )}
       <p className="text-sm text-text-muted">
         {onFaces
-          ? 'Your drawing is printed with the writing, in the colours of the piece. It stops at the edge of the face.'
-          : 'Your drawing is printed on the model, a little raised. What you draw on the hair or a hat goes with it when you pick another.'}
+          ? t(
+              'Your drawing is printed with the writing, in the colours of the piece. It stops at the edge of the face.',
+            )
+          : t(
+              'Your drawing is printed on the model, a little raised. What you draw on the hair or a hat goes with it when you pick another.',
+            )}
       </p>
     </section>
   );

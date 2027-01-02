@@ -1,3 +1,4 @@
+import { useT } from '~/features/language/use-t';
 import type { CustomerLogoView } from '@forgea/types';
 import { type ReactNode, useEffect, useId, useRef, useState } from 'react';
 import { useFetcher } from 'react-router';
@@ -92,6 +93,7 @@ export function PictureDrop({
   error: string | null;
   onFile: (file: File) => void;
 }) {
+  const t = useT();
   const id = useId();
   const [over, setOver] = useState(false);
   return (
@@ -132,7 +134,7 @@ export function PictureDrop({
       </label>
       {error && (
         <p role="alert" className="text-sm text-danger">
-          {error}
+          {t.message(error)}
         </p>
       )}
     </div>
@@ -147,11 +149,12 @@ export function OwnLogoField({
   label?: string;
   onLogo: (logo: CustomerLogoView) => void;
 }) {
+  const t = useT();
   const own = useOwnLogo(onLogo);
   const [name, setName] = useState<string | null>(null);
   return (
     <PictureDrop
-      label={label}
+      label={t(label)}
       name="own-logo"
       accept=".svg,.png,.jpg,.jpeg,.webp,image/svg+xml,image/png,image/jpeg,image/webp"
       busy={own.busy}
@@ -159,11 +162,13 @@ export function OwnLogoField({
       hint={
         own.busy
           ? own.tracing
-            ? 'Tracing your logo…'
-            : 'Reading your logo…'
+            ? t('Tracing your logo…')
+            : t('Reading your logo…')
           : own.logo && name
-            ? `${name}: on your piece. Drop another to change it.`
-            : 'Drop a PNG, JPEG or SVG here, or click to choose. A plain background works best.'
+            ? t('{0}: on your piece. Drop another to change it.', name)
+            : t(
+                'Drop a PNG, JPEG or SVG here, or click to choose. A plain background works best.',
+              )
       }
       onFile={(file) => {
         setName(file.name);

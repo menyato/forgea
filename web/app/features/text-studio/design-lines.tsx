@@ -1,3 +1,4 @@
+import { useT } from '~/features/language/use-t';
 import type { DesignSummary } from '@forgea/types';
 
 /**
@@ -6,6 +7,7 @@ import type { DesignSummary } from '@forgea/types';
  * it sits inside an item's line.
  */
 export function DesignLines({ design: d }: { design: DesignSummary }) {
+  const t = useT();
   return (
     <span className="grid gap-0.5 text-sm">
       <span className="block min-w-0 break-words">
@@ -14,48 +16,53 @@ export function DesignLines({ design: d }: { design: DesignSummary }) {
             <span dir="auto" className="font-semibold">
               “{d.text}”
             </span>{' '}
-            in {d.font}, {d.textColour}
+            {t('in')} {d.font}, {t(d.textColour)}
           </>
         ) : (
-          <>Plaque in {d.textColour}</>
+          <>
+            {t('Plaque in')} {t(d.textColour)}
+          </>
         )}
         {d.accentColour
-          ? `, ${d.style === 'COUPLE' ? 'heart' : 'initial'} ${d.accentColour}`
+          ? `, ${d.style === 'COUPLE' ? t('heart') : t('initial')} ${t(d.accentColour)}`
           : ''}
-        {d.accentFont ? ` (initial in ${d.accentFont})` : ''}
-        {d.decor ? `, ${d.decor.toLowerCase()}` : ''}
-        {d.decorColour ? ` in ${d.decorColour}` : ''}
-        {d.baseColour ? ` on ${d.baseColour}` : ''}
-        {d.shape ? `, ${d.shape.toLowerCase()}` : ''}
+        {d.accentFont ? t(' (initial in {0})', d.accentFont) : ''}
+        {d.decor ? `, ${t(d.decor).toLowerCase()}` : ''}
+        {d.decorColour ? t(' in {0}', t(d.decorColour)) : ''}
+        {d.baseColour ? t(' on {0}', t(d.baseColour)) : ''}
+        {d.shape ? `, ${t(d.shape).toLowerCase()}` : ''}
         {d.logo
           ? d.logo === 'Your logo'
-            ? ', with your logo'
-            : `, with the ${d.logo} logo`
+            ? t(', with your logo')
+            : t(', with the {0} logo', d.logo)
           : ''}
         {/* Orders made before logos printed in colour have no logoColours. */}
         {d.logo && d.logoColours?.length
-          ? ` in ${d.logoColours.join(', ')}`
+          ? t(' in {0}', d.logoColours.map((c) => t(c)).join(', '))
           : ''}
       </span>
       {d.subtitle && (
         <span dir="auto" className="block">
-          Under the name: “{d.subtitle}”
+          {t('Under the name: “{0}”', d.subtitle)}
         </span>
       )}
       {d.items && d.items.length > 0 && (
         <span dir="auto" className="block min-w-0 break-words">
-          On it: {d.items.map((i) => `${i.label} in ${i.colour}`).join(' · ')}
+          {t('On it:')}{' '}
+          {d.items
+            .map((i) => t('{0} in {1}', t(i.label), t(i.colour)))
+            .join(' · ')}
         </span>
       )}
       {d.letters && d.letters.length > 0 && (
         <span className="block text-text-muted">
           {d.letters
-            .map((l) => `${l.char}: ${l.font}, ${l.colour}`)
+            .map((l) => `${l.char}: ${l.font}, ${t(l.colour)}`)
             .join(' · ')}
         </span>
       )}
       <span className="block text-text-muted">
-        {round(d.sizeMm.x)} × {round(d.sizeMm.y)} mm
+        {round(d.sizeMm.x)} × {round(d.sizeMm.y)} {t('mm')}
       </span>
     </span>
   );

@@ -1,3 +1,4 @@
+import { useT } from '~/features/language/use-t';
 import { type ReactNode, useState } from 'react';
 
 const MODEL = -1;
@@ -36,6 +37,7 @@ export function ProductMedia({
   /** As large as what holds it, the model alone (the editor). */
   fill?: boolean;
 }) {
+  const t = useT();
   const first = model ? MODEL : 0;
   const [picked, setPicked] = useState(first);
   const [seen, setSeen] = useState(focus);
@@ -72,7 +74,7 @@ export function ProductMedia({
             />
             <img
               src={`/media/${photo}`}
-              alt={`${name}, photo ${shown + 1} of ${photos.length}`}
+              alt={t('{0}, photo {1} of {2}', name, shown + 1, photos.length)}
               className="relative size-full object-contain"
             />
           </div>
@@ -80,7 +82,7 @@ export function ProductMedia({
       </div>
       {strip && (
         <ul
-          aria-label={`Views of ${name}`}
+          aria-label={t('Views of {0}', name)}
           className="flex gap-2 overflow-x-auto px-4 pb-1 sm:px-0"
         >
           {model && (
@@ -88,7 +90,7 @@ export function ProductMedia({
               <button
                 type="button"
                 aria-pressed={shown === MODEL}
-                aria-label="3D view"
+                aria-label={t('3D view')}
                 onClick={() => setPicked(MODEL)}
                 className="grid size-16 place-items-center rounded-md border-2 border-border bg-surface font-display text-sm font-bold aria-pressed:border-accent"
               >
@@ -101,7 +103,7 @@ export function ProductMedia({
               <button
                 type="button"
                 aria-pressed={shown === i}
-                aria-label={`Photo ${i + 1}`}
+                aria-label={t('Photo {0}', i + 1)}
                 onClick={() => setPicked(i)}
                 className="block size-16 overflow-hidden rounded-md border-2 border-border bg-surface aria-pressed:border-accent"
               >

@@ -39,6 +39,16 @@ describe('pageCacheMiddleware', () => {
     expect(second).toEqual({ text: first.text, state: 'hit' });
   });
 
+  it('keeps the languages apart, whoever asked first', async () => {
+    const { calls, next } = render();
+    await visit('/shop?languages', next, 'forgea_language=ar');
+    await visit('/shop?languages', next, 'forgea_language=en');
+    await visit('/shop?languages', next, 'forgea_language=ar');
+    const plain = await visit('/shop?languages', next);
+    expect(calls.count).toBe(2);
+    expect(plain.state).toBe('hit');
+  });
+
   it('keeps light and dark apart, and data requests apart from pages', async () => {
     const { calls, next } = render();
     await visit('/shop', next, 'forgea_theme=dark');

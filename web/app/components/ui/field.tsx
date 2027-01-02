@@ -1,3 +1,4 @@
+import { useT } from '~/features/language/use-t';
 import {
   type InputHTMLAttributes,
   type ReactNode,
@@ -153,10 +154,11 @@ function FieldNote({
   error?: string | undefined;
   hint?: string | undefined;
 }) {
+  const t = useT();
   if (error) {
     return (
       <p id={id} className="text-sm text-danger">
-        {error}
+        {t.message(error)}
       </p>
     );
   }
@@ -169,13 +171,14 @@ function FieldNote({
 
 /** A form-level message, e.g. an error returned by the API. */
 export function FormAlert({ message }: { message?: string | undefined }) {
+  const t = useT();
   if (!message) return null;
   return (
     <p
       role="alert"
       className="rounded-md border border-danger px-3 py-2 text-sm text-danger"
     >
-      {message}
+      {t.message(message)}
     </p>
   );
 }

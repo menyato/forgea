@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { createTranslator } from '~/features/language/translator';
 import { likenessOf, likenessPath, likenessText } from './likeness';
 
 const at = (path: string) => new URL(path, 'https://shop.test');
@@ -27,7 +28,11 @@ describe('a piece made like someone', () => {
   });
 
   it('starts the description with both', () => {
-    const text = likenessText('Boy figure', ['Hair: Black']);
+    const text = likenessText(
+      'Boy figure',
+      ['Hair: Black'],
+      createTranslator(null),
+    );
     expect(text).toContain('Boy figure');
     expect(text).toContain('Hair: Black');
   });

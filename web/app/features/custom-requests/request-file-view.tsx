@@ -1,3 +1,4 @@
+import { useT } from '~/features/language/use-t';
 import type { CustomRequestView } from '@forgea/types';
 import { buttonClass } from '~/components/ui/button';
 import { ModelViewer } from '~/features/model-viewer/model-viewer';
@@ -15,6 +16,7 @@ export function RequestFileView({
   label: string;
   download?: boolean;
 }) {
+  const t = useT();
   const view =
     file.kind === 'model' ? (
       <ModelViewer
@@ -38,7 +40,7 @@ export function RequestFileView({
         download
         className={buttonClass('secondary', 'justify-self-start')}
       >
-        Download {label}
+        {t('Download')} {label}
       </a>
     </div>
   );

@@ -1,4 +1,5 @@
 import { type ReactNode, useState } from 'react';
+import { useT } from '~/features/language/use-t';
 import { Button } from './button';
 
 /**
@@ -26,6 +27,7 @@ export function ConfirmButton({
   variant?: 'primary' | 'secondary' | 'quiet';
   disabled?: boolean;
 }) {
+  const t = useT();
   const [asking, setAsking] = useState(false);
   if (!asking)
     return (
@@ -57,7 +59,7 @@ export function ConfirmButton({
         {yes}
       </Button>
       <Button type="button" variant="quiet" onClick={() => setAsking(false)}>
-        No, keep it
+        {t('No, keep it')}
       </Button>
     </span>
   );

@@ -1,3 +1,4 @@
+import { useT } from '~/features/language/use-t';
 import type { MovableLogo } from '@forgea/text3d';
 import { LOGO_PLACE_LIMITS, type LogoPlace } from '@forgea/text3d/design';
 import type { ProductTextOffer, TextDesignInput } from '@forgea/types';
@@ -14,7 +15,7 @@ export function KeychainLogo({
   place,
   onPlace,
   moves = 'logo',
-  label = moves === 'name' ? 'Name' : 'Logo',
+  label,
 }: {
   logo: MovableLogo;
   offer: ProductTextOffer;
@@ -25,6 +26,7 @@ export function KeychainLogo({
   moves?: 'logo' | 'name' | 'couple';
   label?: string;
 }) {
+  const t = useT();
   const hex = (id: string) =>
     offer.colours.find((c) => c.id === id)?.swatchHex ?? '#888888';
   const scale = place?.scale ?? 1;
@@ -32,7 +34,7 @@ export function KeychainLogo({
   return (
     <PlaceLogo
       id={`design-${moves}-place`}
-      label={label}
+      label={label ?? (moves === 'name' ? t('Name') : t('Logo'))}
       what={name ? 'text' : 'logo'}
       piece={logo}
       place={{
@@ -67,10 +69,10 @@ export function KeychainLogo({
       unitLabel="%"
       stays={
         moves === 'couple'
-          ? 'The piece follows it.'
+          ? t('The piece follows it.')
           : name
-            ? 'It stays over the initial, and the piece follows it.'
-            : 'It stays beside the name, and the plate follows it.'
+            ? t('It stays over the initial, and the piece follows it.')
+            : t('It stays beside the name, and the plate follows it.')
       }
       moved={place !== null}
       onPlace={({ x, y, size, stretch }) => {

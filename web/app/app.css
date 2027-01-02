@@ -13,6 +13,38 @@ body {
   color-scheme: light dark;
 }
 
+/*
+ * Arabic: its own letters only (the other fonts have none), downloaded by pages in Arabic. They
+ * join and stand taller than Latin ones: no tracking, and room between the lines of headings.
+ */
+@font-face {
+  font-family: 'Cairo Arabic';
+  font-weight: 200 1000;
+  font-display: swap;
+  src: url('@fontsource-variable/cairo/files/cairo-arabic-wght-normal.woff2')
+    format('woff2-variations');
+  unicode-range:
+    U+0600-06FF, U+0750-077F, U+0870-08E1, U+08E3-08FF, U+200C-200E,
+    U+2010-2011, U+204F, U+2E41, U+FB50-FDFF, U+FE70-FEFC;
+}
+:root:lang(ar) {
+  --forgea-font-body: 'Inter Variable', 'Cairo Arabic', system-ui, sans-serif;
+  --forgea-font-display:
+    'League Spartan Variable', 'Cairo Arabic', system-ui, sans-serif;
+}
+:root:lang(ar) * {
+  letter-spacing: 0;
+}
+:root:lang(ar) :is(h1, h2, h3) {
+  line-height: 1.35;
+}
+/* Typed left to right in any language, beside the text they belong to. */
+[dir='rtl']
+  :is(input[type='email'], input[type='tel'], input[type='password']) {
+  direction: ltr;
+  text-align: right;
+}
+
 /* Where products are photographed: a spotlight on a warm wall, over a floor. */
 .forgea-stage {
   --wall: color-mix(

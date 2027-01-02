@@ -1,3 +1,4 @@
+import { useT } from '~/features/language/use-t';
 import type { LightPanelShape } from '@forgea/text3d/light';
 import { useEffect, useRef, useState } from 'react';
 import { mmAt, round1 } from '~/features/placing/flat';
@@ -37,6 +38,7 @@ export function PlacePicture({
   place: PicturePlace;
   onPlace: (place: PicturePlace) => void;
 }) {
+  const t = useT();
   const svg = useRef<SVGSVGElement>(null);
   // Shown at once; sent (and the panel made again) a little less often while moving.
   const [shown, setShown] = useState(place);
@@ -148,7 +150,9 @@ export function PlacePicture({
         ref={svg}
         viewBox={`${-W / 2 - pad} ${-H / 2 - pad} ${W + pad * 2} ${H + pad * 2}`}
         role="application"
-        aria-label="Your picture on the panel: drag it to move it, or use the arrow keys; + and − zoom it"
+        aria-label={t(
+          'Your picture on the panel: drag it to move it, or use the arrow keys; + and − zoom it',
+        )}
         tabIndex={0}
         className="max-h-80 w-full cursor-grab touch-none rounded-md border border-border bg-surface select-none focus-visible:outline-2 focus-visible:outline-focus-ring active:cursor-grabbing"
         onKeyDown={(e) => {
@@ -235,7 +239,7 @@ export function PlacePicture({
       <div className="flex flex-wrap items-center gap-x-4 gap-y-2 text-sm">
         <label className="flex min-w-48 flex-1 items-center gap-2">
           <span className="whitespace-nowrap">
-            Zoom: <strong>{Math.round(shown.zoom * 100)}%</strong>
+            {t('Zoom:')} <strong>{Math.round(shown.zoom * 100)}%</strong>
           </span>
           <input
             type="range"
@@ -258,7 +262,7 @@ export function PlacePicture({
           disabled={shown.x === 0 && shown.y === 0 && shown.zoom === 1}
           onClick={() => send({ x: 0, y: 0, zoom: 1 }, true)}
         >
-          Fit the panel
+          {t('Fit the panel')}
         </button>
       </div>
     </div>

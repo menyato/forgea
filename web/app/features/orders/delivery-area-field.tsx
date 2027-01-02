@@ -1,3 +1,4 @@
+import { useT } from '~/features/language/use-t';
 import { useRouteLoaderData } from 'react-router';
 import { SelectField } from '~/components/ui/field';
 import type { loader as rootLoader } from '~/root';
@@ -16,13 +17,14 @@ export function DeliveryAreaField({
   value?: string | null | undefined;
   error?: string | undefined;
 }) {
+  const t = useT();
   const areas =
     useRouteLoaderData<typeof rootLoader>('root')?.store?.deliveryAreas ?? [];
   const stale =
     value && !areas.some((a) => a.toLowerCase() === value.toLowerCase());
   return (
     <SelectField
-      label="Delivery area"
+      label={t('Delivery area')}
       name={name}
       required
       defaultValue={value ?? ''}
@@ -30,12 +32,12 @@ export function DeliveryAreaField({
       error={error}
       hint={
         stale
-          ? `"${value}" isn't on the list any more: choose an area.`
+          ? t('"{0}" isn\'t on the list any more: choose an area.', value)
           : undefined
       }
     >
       <option value="" disabled>
-        Choose your area…
+        {t('Choose your area…')}
       </option>
       {stale && <option value={value}>{value}</option>}
       {areas.map((a) => (

@@ -1,3 +1,4 @@
+import { useT } from '~/features/language/use-t';
 import {
   ACCENT_STYLES,
   COUPLE_JOIN,
@@ -87,6 +88,7 @@ export function TextDesigner({
   product: ProductDetail;
   offer: ProductTextOffer;
 }) {
+  const t = useT();
   useFontFaces(offer.fonts);
   const hydrated = useHydrated();
   const perLetter = PER_LETTER_STYLES.includes(offer.style);
@@ -241,7 +243,11 @@ export function TextDesigner({
               <TextPreview
                 offer={shownOffer}
                 design={shown}
-                label={`3D preview of ${product.name}: ${typed || (designed ? 'your logo' : 'a sample')}. Drag to turn it.`}
+                label={t(
+                  '3D preview of {0}: {1}. Drag to turn it.',
+                  product.name,
+                  typed || (designed ? t('your logo') : t('a sample')),
+                )}
                 onProblem={onProblem}
                 onMeasured={designed ? onMeasured : undefined}
                 onLogo={setPlaced}
@@ -253,7 +259,7 @@ export function TextDesigner({
           )}
           {!designed && (
             <p className="pointer-events-none absolute inset-x-0 bottom-3 text-center text-sm text-text-muted">
-              A sample: type yours to see it
+              {t('A sample: type yours to see it')}
             </p>
           )}
         </div>
@@ -265,12 +271,12 @@ export function TextDesigner({
         <div className="grid gap-1.5">
           {couple ? (
             <div className="grid gap-3 sm:grid-cols-2">
-              {(['First name', 'Second name'] as const).map((label, i) => (
+              {[t('First name'), t('Second name')].map((label, i) => (
                 <label key={label} className="grid gap-1.5">
                   <span className="text-sm font-medium">
                     {label}{' '}
                     <span className="font-normal text-text-muted">
-                      (up to {offer.maxChars})
+                      {t('(up to')} {offer.maxChars})
                     </span>
                   </span>
                   <input
@@ -291,19 +297,19 @@ export function TextDesigner({
                 </label>
               ))}
               <p className="text-sm text-text-muted sm:col-span-2">
-                Arabic or English, both names in the same.
+                {t('Arabic or English, both names in the same.')}
               </p>
             </div>
           ) : (
             <label className="grid gap-1.5">
               <span className="text-sm font-medium">
                 {offer.style === 'MONOGRAM'
-                  ? 'Your initials'
+                  ? t('Your initials')
                   : offer.style === 'INITIAL_NAME'
-                    ? 'The name'
-                    : 'Your text'}{' '}
+                    ? t('The name')
+                    : t('Your text')}{' '}
                 <span className="font-normal text-text-muted">
-                  (Arabic or English, up to {offer.maxChars})
+                  {t('(Arabic or English, up to')} {offer.maxChars})
                 </span>
               </span>
               <input
@@ -313,7 +319,7 @@ export function TextDesigner({
                 maxLength={offer.maxChars + 4}
                 value={text}
                 onChange={(e) => setText(e.currentTarget.value)}
-                placeholder={offer.sample || SAMPLE[offer.style]}
+                placeholder={offer.sample || t(SAMPLE[offer.style])}
                 aria-invalid={problem && typed ? true : undefined}
                 aria-describedby="design-problem"
                 className={TEXT_INPUT}
@@ -322,18 +328,18 @@ export function TextDesigner({
           )}
           {offer.style === 'INITIAL_NAME' && (
             <span className="text-sm text-text-muted">
-              Its first letter is the big initial.
+              {t('Its first letter is the big initial.')}
             </span>
           )}
           {withSubtitle && (
             <label className="mt-2 grid gap-1.5">
               <span className="text-sm font-medium">
-                A line under the name{' '}
+                {t('A line under the name')}{' '}
                 <span className="font-normal text-text-muted">
-                  (optional:{' '}
+                  {t('(optional:')}{' '}
                   {offer.style === 'COUPLE'
-                    ? 'a date, “Since 2020”'
-                    : 'weight, date of birth, time'}
+                    ? t('a date, “Since 2020”')
+                    : t('weight, date of birth, time')}
                   )
                 </span>
               </span>
@@ -347,7 +353,7 @@ export function TextDesigner({
                 placeholder={
                   offer.style === 'COUPLE'
                     ? '14 . 02 . 2026'
-                    : '3.2 kg · 12/05/2026'
+                    : t('3.2 kg · 12/05/2026')
                 }
                 className="w-full rounded-md border border-border bg-surface px-3 py-2"
               />
@@ -358,26 +364,28 @@ export function TextDesigner({
             className="text-sm text-danger"
             aria-live="polite"
           >
-            {designed ? (problem ?? priceError ?? '') : ''}
+            {designed ? t.message(problem ?? priceError ?? '') : ''}
           </span>
         </div>
 
         <fieldset className="grid gap-2">
           <legend className="mb-1 text-sm font-medium">
-            Font{' '}
+            {t('Font')}{' '}
             {perLetter && (
               <span className="font-normal text-text-muted">
-                (for every letter, unless one has its own)
+                {t('(for every letter, unless one has its own)')}
               </span>
             )}
           </legend>
           {fonts.length === 0 ? (
-            <p className="text-sm text-text-muted">No font writes this yet.</p>
+            <p className="text-sm text-text-muted">
+              {t('No font writes this yet.')}
+            </p>
           ) : (
             <div
               className="grid grid-cols-2 gap-2"
               role="radiogroup"
-              aria-label="Font"
+              aria-label={t('Font')}
             >
               {fonts.map((f) => (
                 <label
@@ -399,7 +407,7 @@ export function TextDesigner({
                   >
                     {typed && [...typed].length <= 14 ? typed : f.name}
                   </span>
-                  <span className="ml-auto shrink-0 text-xs text-text-muted">
+                  <span className="ms-auto shrink-0 text-xs text-text-muted">
                     {f.name}
                   </span>
                 </label>
@@ -432,7 +440,7 @@ export function TextDesigner({
         )}
         {offer.style === 'INITIAL_NAME' && fonts.length > 1 && (
           <label className="grid gap-1.5 text-sm">
-            <span className="font-medium">Font for the big initial</span>
+            <span className="font-medium">{t('Font for the big initial')}</span>
             <select
               name="design-initial-font"
               autoComplete="off"
@@ -440,7 +448,7 @@ export function TextDesigner({
               onChange={(e) => setInitialFontId(e.currentTarget.value)}
               className="rounded-md border border-border bg-surface px-2 py-2"
             >
-              <option value="">Same as the name</option>
+              <option value="">{t('Same as the name')}</option>
               {fonts.map((f) => (
                 <option key={f.id} value={f.id}>
                   {f.name}
@@ -462,11 +470,13 @@ export function TextDesigner({
               }}
             />
             <fieldset className="grid gap-2">
-              <legend className="mb-1 text-sm font-medium">Decorations</legend>
+              <legend className="mb-1 text-sm font-medium">
+                {t('Decorations')}
+              </legend>
               <div
                 className="flex flex-wrap gap-2"
                 role="radiogroup"
-                aria-label="Decorations"
+                aria-label={t('Decorations')}
               >
                 {TEXT_DECORS.map((d) => (
                   <label
@@ -480,7 +490,7 @@ export function TextDesigner({
                       checked={decor === d}
                       onChange={() => setDecor(d)}
                     />
-                    {TEXT_DECOR_LABELS[d]}
+                    {t(TEXT_DECOR_LABELS[d])}
                   </label>
                 ))}
               </div>
@@ -491,17 +501,17 @@ export function TextDesigner({
         {heights.length > 1 && (
           <fieldset className="grid gap-2">
             <legend className="mb-1 text-sm font-medium">
-              Size{' '}
+              {t('Size')}{' '}
               <span className="font-normal text-text-muted">
                 {offer.style === 'INITIAL_NAME'
-                  ? '(how tall the initial is)'
-                  : '(how tall the letters are)'}
+                  ? t('(how tall the initial is)')
+                  : t('(how tall the letters are)')}
               </span>
             </legend>
             <div
               className="flex flex-wrap gap-2"
               role="radiogroup"
-              aria-label="Size"
+              aria-label={t('Size')}
             >
               {heights.map((h) => (
                 <label
@@ -515,8 +525,8 @@ export function TextDesigner({
                     checked={heightMm === h}
                     onChange={() => setHeightMm(h)}
                   />
-                  {Number(h)} mm{' '}
-                  {offer.style === 'INITIAL_NAME' ? 'initial' : 'letters'}
+                  {Number(h)} {t('mm')}{' '}
+                  {offer.style === 'INITIAL_NAME' ? t('initial') : t('letters')}
                 </label>
               ))}
             </div>
@@ -525,11 +535,11 @@ export function TextDesigner({
 
         {offer.shapes.length > 0 && (
           <fieldset className="grid gap-2">
-            <legend className="mb-1 text-sm font-medium">Shape</legend>
+            <legend className="mb-1 text-sm font-medium">{t('Shape')}</legend>
             <div
               className="flex flex-wrap gap-2"
               role="radiogroup"
-              aria-label="Shape"
+              aria-label={t('Shape')}
             >
               {(['OUTLINE', ...offer.shapes] as KeychainShape[]).map((s) => (
                 <label
@@ -543,7 +553,7 @@ export function TextDesigner({
                     checked={shape === s}
                     onChange={() => setShape(s)}
                   />
-                  {KEYCHAIN_SHAPE_LABELS[s]}
+                  {t(KEYCHAIN_SHAPE_LABELS[s])}
                 </label>
               ))}
             </div>
@@ -551,30 +561,32 @@ export function TextDesigner({
         )}
         {(offer.logos.length > 0 || offer.ownLogo) && (
           <fieldset className="grid gap-2">
-            <legend className="mb-1 text-sm font-medium">Logo</legend>
+            <legend className="mb-1 text-sm font-medium">{t('Logo')}</legend>
             <div
               className="flex flex-wrap gap-2"
               role="radiogroup"
-              aria-label="Logo"
+              aria-label={t('Logo')}
             >
-              {[{ id: '', name: 'No logo' }, ...shownOffer.logos].map((l) => (
-                <label
-                  key={l.id || 'none'}
-                  className="relative cursor-pointer rounded-pill border border-border px-4 py-1.5 text-sm has-[:checked]:border-accent has-[:checked]:bg-accent/10 has-[:checked]:font-semibold"
-                >
-                  <input
-                    type="radio"
-                    name="design-logo"
-                    className="sr-only"
-                    checked={logoId === l.id}
-                    onChange={() => {
-                      setLogoId(l.id);
-                      setLogoPlace(null);
-                    }}
-                  />
-                  {l.name}
-                </label>
-              ))}
+              {[{ id: '', name: t('No logo') }, ...shownOffer.logos].map(
+                (l) => (
+                  <label
+                    key={l.id || 'none'}
+                    className="relative cursor-pointer rounded-pill border border-border px-4 py-1.5 text-sm has-[:checked]:border-accent has-[:checked]:bg-accent/10 has-[:checked]:font-semibold"
+                  >
+                    <input
+                      type="radio"
+                      name="design-logo"
+                      className="sr-only"
+                      checked={logoId === l.id}
+                      onChange={() => {
+                        setLogoId(l.id);
+                        setLogoPlace(null);
+                      }}
+                    />
+                    {l.name}
+                  </label>
+                ),
+              )}
             </div>
             {offer.ownLogo && (
               <OwnLogoField
@@ -586,7 +598,7 @@ export function TextDesigner({
                           ...all,
                           {
                             id: logo.id,
-                            name: 'Your logo',
+                            name: t('Your logo'),
                             outline: logo.outline,
                             inks: logo.inks,
                           },
@@ -599,8 +611,9 @@ export function TextDesigner({
             )}
             {keychain && offer.ownLogo && (
               <p className="text-sm text-text-muted">
-                Your logo prints beside your name, or alone if you leave the
-                name empty.
+                {t(
+                  'Your logo prints beside your name, or alone if you leave the name empty.',
+                )}
               </p>
             )}
             {keychain && logoId && typed && placed && (
@@ -615,7 +628,7 @@ export function TextDesigner({
             {keychain && logoId && !typed && (
               <label className="grid gap-1 text-sm">
                 <span>
-                  Logo size:{' '}
+                  {t('Logo size:')}{' '}
                   <strong>{Math.round((logoPlace?.scale ?? 1) * 100)}%</strong>
                 </span>
                 <input
@@ -650,14 +663,14 @@ export function TextDesigner({
                     checked={logoInColour}
                     onChange={(e) => setLogoInColour(e.currentTarget.checked)}
                   />
-                  Print the logo in its own colours
+                  {t('Print the logo in its own colours')}
                 </label>
                 {logoColours ? (
                   inks.map((ink, i) => (
                     <Swatches
                       key={`${logoId}-${i}`}
                       small
-                      legend={`Logo colour ${i + 1}`}
+                      legend={t('Logo colour {0}', i + 1)}
                       name={`design-logo-colour-${i}`}
                       colours={offer.colours}
                       value={logoColours[i] ?? null}
@@ -673,17 +686,19 @@ export function TextDesigner({
                         <>
                           <span
                             aria-hidden
-                            className="mr-1 inline-block h-3 w-3 rounded-full border border-border align-middle"
+                            className="me-1 inline-block h-3 w-3 rounded-full border border-border align-middle"
                             style={{ backgroundColor: ink.hex }}
                           />
-                          In your logo; we start with the closest filament.
+                          {t(
+                            'In your logo; we start with the closest filament.',
+                          )}
                         </>
                       }
                     />
                   ))
                 ) : (
                   <p className="text-sm text-text-muted">
-                    The whole logo prints in the letters' colour.
+                    {t("The whole logo prints in the letters' colour.")}
                   </p>
                 )}
               </div>
@@ -692,7 +707,7 @@ export function TextDesigner({
         )}
 
         <Swatches
-          legend="Letters colour"
+          legend={t('Letters colour')}
           name="design-text-colour"
           colours={offer.colours}
           value={textColour}
@@ -701,35 +716,36 @@ export function TextDesigner({
         />
         {accented && (
           <Swatches
-            legend={ACCENT_LEGEND[offer.style] ?? 'Accent colour'}
+            legend={t(ACCENT_LEGEND[offer.style] ?? 'Accent colour')}
             name="design-accent-colour"
             colours={offer.colours}
             value={accentColour}
             onChange={setAccentColour}
-            same="Same as the letters"
+            same={t('Same as the letters')}
           />
         )}
         {offer.style === 'INITIAL_NAME' && (
           <Swatches
-            legend="Decorations colour"
+            legend={t('Decorations colour')}
             name="design-decor-colour"
             colours={offer.colours}
             value={decorColour}
             onChange={setDecorColour}
-            same="Same as the initial"
+            same={t('Same as the initial')}
           />
         )}
         <Swatches
-          legend="Backing colour"
+          legend={t('Backing colour')}
           name="design-base-colour"
           colours={offer.colours}
           value={baseColour}
           onChange={setBaseColour}
-          same="Same as the letters"
+          same={t('Same as the letters')}
           note={
             Number(offer.extraColourPrice) > 0 ? (
               <>
-                Each extra colour adds <Money amount={offer.extraColourPrice} />
+                {t('Each extra colour adds')}{' '}
+                <Money amount={offer.extraColourPrice} />
               </>
             ) : null
           }
@@ -737,7 +753,9 @@ export function TextDesigner({
 
         {perLetter && chars.length > 0 && (
           <fieldset className="grid gap-3">
-            <legend className="mb-1 text-sm font-medium">Each letter</legend>
+            <legend className="mb-1 text-sm font-medium">
+              {t('Each letter')}
+            </legend>
             {chars.map((c, i) => (
               <div
                 key={`${i}-${c}`}
@@ -753,7 +771,9 @@ export function TextDesigner({
                     {c}
                   </span>
                   <label className="grid min-w-0 flex-1 gap-1 text-sm">
-                    <span>Font for {c}</span>
+                    <span>
+                      {t('Font for')} {c}
+                    </span>
                     <select
                       name={`design-letter-${i}-font`}
                       autoComplete="off"
@@ -766,7 +786,7 @@ export function TextDesigner({
                       }}
                       className="rounded-md border border-border bg-surface px-2 py-1.5"
                     >
-                      <option value="">As above</option>
+                      <option value="">{t('As above')}</option>
                       {fonts.map((f) => (
                         <option key={f.id} value={f.id}>
                           {f.name}
@@ -776,7 +796,7 @@ export function TextDesigner({
                   </label>
                 </div>
                 <Swatches
-                  legend={`Colour for ${c}`}
+                  legend={t('Colour for {0}', c)}
                   name={`design-letter-${i}-colour`}
                   colours={offer.colours}
                   value={design.letters?.[i]?.colour ?? null}
@@ -785,7 +805,7 @@ export function TextDesigner({
                       withLetter(all, i, { colour: v ?? undefined }),
                     )
                   }
-                  same="As above"
+                  same={t('As above')}
                   small
                 />
               </div>
@@ -804,25 +824,33 @@ export function TextDesigner({
             ) : (
               <span className="text-base font-normal text-text-muted">
                 {designed
-                  ? 'Working out the price…'
+                  ? t('Working out the price…')
                   : keychain && offer.ownLogo
-                    ? 'Type your name or add your logo to see the price'
-                    : 'Type your text to see the price'}
+                    ? t('Type your name or add your logo to see the price')
+                    : t('Type your text to see the price')}
               </span>
             )}
             {price && stale && (
-              <span className="ml-2 text-sm font-normal text-text-muted">
-                updating…
+              <span className="ms-2 text-sm font-normal text-text-muted">
+                {t('updating…')}
               </span>
             )}
           </p>
           {designed && (
             <p className="text-sm text-text-muted">
-              {colourName.get(textColour)} {typed ? 'letters' : 'logo'}
+              {t(
+                typed ? '{0} letters' : '{0} logo',
+                t(colourName.get(textColour) ?? ''),
+              )}
               {accented && accentColour
-                ? `, ${colourName.get(accentColour)} ${couple ? 'heart' : 'initial'}`
+                ? t(
+                    couple ? ', {0} heart' : ', {0} initial',
+                    t(colourName.get(accentColour) ?? ''),
+                  )
                 : ''}
-              {baseColour ? ` on ${colourName.get(baseColour)}` : ''}
+              {baseColour
+                ? t(' on {0}', t(colourName.get(baseColour) ?? ''))
+                : ''}
             </p>
           )}
         </div>
@@ -839,8 +867,8 @@ export function TextDesigner({
             designed
               ? null
               : keychain && offer.ownLogo
-                ? 'Type your name or add your logo'
-                : 'Type your text first'
+                ? t('Type your name or add your logo')
+                : t('Type your text first')
           }
           blocked={blocked}
         />

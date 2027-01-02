@@ -1,3 +1,4 @@
+import { useT } from '~/features/language/use-t';
 import type { ProductPiece } from '@forgea/types';
 import { CART_QUANTITY_MAX } from '@forgea/validation/constants';
 import { type ReactNode, useState } from 'react';
@@ -23,11 +24,12 @@ export function ProductHeading({
   };
   children?: ReactNode;
 }) {
+  const t = useT();
   return (
     <>
-      <nav aria-label="Breadcrumb" className="text-sm text-text-muted">
+      <nav aria-label={t('Breadcrumb')} className="text-sm text-text-muted">
         <Link to="/shop" className="hover:underline">
-          Shop
+          {t('Shop')}
         </Link>
         {product.category && (
           <>
@@ -36,16 +38,16 @@ export function ProductHeading({
               to={`/shop?category=${product.category.slug}`}
               className="hover:underline"
             >
-              {product.category.name}
+              {t(product.category.name)}
             </Link>
           </>
         )}
       </nav>
       <header className="grid gap-2">
         <h1 className="font-display text-[clamp(2.25rem,4vw,3.5rem)] leading-none font-extrabold tracking-tight text-balance">
-          {product.piece?.name ?? product.name}
+          {t(product.piece?.name ?? product.name)}
         </h1>
-        <Description text={product.description} />
+        <Description text={t(product.description)} />
         {children}
       </header>
     </>
@@ -56,11 +58,13 @@ export function ProductHeading({
 const SHORT = 180;
 
 function Description({ text }: { text: string }) {
+  const t = useT();
   const [open, setOpen] = useState(false);
   const folds = text.length > SHORT;
   return (
     <div className="max-w-[60ch]">
       <p
+        dir="auto"
         className={`text-text-muted ${folds && !open ? 'line-clamp-3' : ''} ${folds ? '' : 'text-lg'}`}
       >
         {text}
@@ -72,7 +76,7 @@ function Description({ text }: { text: string }) {
           onClick={() => setOpen(!open)}
           className="min-h-11 text-sm font-semibold underline underline-offset-4"
         >
-          {open ? 'Read less' : 'Read more'}
+          {open ? t('Read less') : t('Read more')}
         </button>
       )}
     </div>
@@ -169,9 +173,10 @@ function QuantityField({
   value: number;
   onChange: (quantity: number) => void;
 }) {
+  const t = useT();
   return (
     <label className="grid gap-1 text-sm">
-      <span>Quantity</span>
+      <span>{t('Quantity')}</span>
       <input
         type="number"
         name="quantity"
@@ -201,6 +206,7 @@ function AddToCartButton({
   busy: boolean;
   added: boolean;
 }) {
+  const t = useT();
   return (
     <Button
       type="submit"
@@ -209,11 +215,11 @@ function AddToCartButton({
     >
       {waiting ??
         (busy ? (
-          <Busy label="Adding…" />
+          <Busy label={t('Adding…')} />
         ) : added ? (
-          'Added — add another'
+          t('Added — add another')
         ) : (
-          'Add to cart'
+          t('Add to cart')
         ))}
     </Button>
   );
@@ -227,14 +233,15 @@ function CartAnswer({
   error: string | undefined;
   added: boolean;
 }) {
+  const t = useT();
   return (
     <>
-      {error && <p className="text-sm text-danger">{error}</p>}
+      {error && <p className="text-sm text-danger">{t.message(error)}</p>}
       {added && (
         <p className="text-sm">
-          In your cart.{' '}
+          {t('In your cart.')}{' '}
           <Link to="/cart" className={buttonClass('quiet')}>
-            View cart
+            {t('View cart')}
           </Link>
         </p>
       )}

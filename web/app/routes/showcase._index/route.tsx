@@ -1,3 +1,4 @@
+import { metaT, useT } from '~/features/language/use-t';
 import type { ShowcaseView } from '@forgea/types';
 import { useState } from 'react';
 import { Link } from 'react-router';
@@ -10,12 +11,14 @@ import { apiContext } from '~/lib/request.server';
 import type { Route } from './+types/route';
 
 export function meta({ matches }: Route.MetaArgs) {
+  const t = metaT(matches);
   return seoMeta({
     origin: siteOrigin(matches),
     path: '/showcase',
-    title: 'From a picture to a print — Forgea',
-    description:
+    title: t('From a picture to a print — Forgea'),
+    description: t(
       'What clients gave us and what we made of it: their picture, our 3D model and the print.',
+    ),
   });
 }
 
@@ -28,19 +31,20 @@ export async function loader({ context }: Route.LoaderArgs) {
 }
 
 export default function Showcase({ loaderData }: Route.ComponentProps) {
+  const t = useT();
   const { items } = loaderData;
   return (
     <main className={`${PAGE_WIDTH} grid grid-cols-1 gap-8 py-10`}>
       <header className="grid gap-3">
         <h1 className="max-w-[18ch] font-display text-[clamp(2.5rem,5vw,4.5rem)] leading-[0.95] font-extrabold tracking-tight text-balance">
-          From a picture to a print.
+          {t('From a picture to a print.')}
         </h1>
         <p className="max-w-[52ch] text-lg text-text-muted">
-          What clients gave us and what we made of it.
+          {t('What clients gave us and what we made of it.')}
         </p>
       </header>
       {items.length === 0 ? (
-        <p className="text-text-muted">Nothing to show yet.</p>
+        <p className="text-text-muted">{t('Nothing to show yet.')}</p>
       ) : (
         <ul className="grid grid-cols-[repeat(auto-fill,minmax(min(100%,24rem),1fr))] gap-x-6 gap-y-10">
           {items.map((item) => (
@@ -52,7 +56,7 @@ export default function Showcase({ loaderData }: Route.ComponentProps) {
       )}
       <p>
         <Link to="/custom" className={buttonClass('primary', 'px-6 py-3')}>
-          Tell us what to make
+          {t('Tell us what to make')}
         </Link>
       </p>
     </main>
@@ -61,6 +65,7 @@ export default function Showcase({ loaderData }: Route.ComponentProps) {
 
 /** What they gave on the left, what we made on the right (its photo, else its model). */
 function Card({ item }: { item: ShowcaseView }) {
+  const t = useT();
   const [active, setActive] = useState(false);
   const photo = item.photoKeys[0];
   return (
@@ -76,7 +81,7 @@ function Card({ item }: { item: ShowcaseView }) {
           {item.beforeImageKeys[0] && (
             <img
               src={`/media/${item.beforeImageKeys[0]}`}
-              alt="What the client gave"
+              alt={t('What the client gave')}
               loading="lazy"
               className="size-full object-cover"
             />
@@ -86,7 +91,7 @@ function Card({ item }: { item: ShowcaseView }) {
           {photo ? (
             <img
               src={`/media/${photo}`}
-              alt="What we made"
+              alt={t('What we made')}
               loading="lazy"
               className="size-full object-cover"
             />

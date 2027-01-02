@@ -1,3 +1,4 @@
+import { useT } from '~/features/language/use-t';
 import type { ProductStyle } from '@forgea/types';
 import { Link } from 'react-router';
 import type { NamedChoices } from './part-colours';
@@ -17,10 +18,11 @@ export function StylePicker({
   current: string;
   choices: NamedChoices;
 }) {
+  const t = useT();
   if (styles.length < 2) return null;
   return (
-    <nav aria-label="Style">
-      <p className="mb-2 text-sm font-semibold">Style</p>
+    <nav aria-label={t('Style')}>
+      <p className="mb-2 text-sm font-semibold">{t('Style')}</p>
       <ul className="flex flex-wrap gap-2">
         {styles.map((s) => {
           const here = s.slug === current;
@@ -39,7 +41,7 @@ export function StylePicker({
                     : 'border-border hover:border-text-muted'
                 }`}
               >
-                {s.label}
+                {t(s.label)}
               </Link>
             </li>
           );

@@ -1,3 +1,4 @@
+import { useT } from '~/features/language/use-t';
 import type { CartLineLike, OrderSettings } from '@forgea/pricing';
 import { Busy } from '~/components/brand/busy';
 import {
@@ -49,6 +50,7 @@ export function OrderForm({
   /** Extra values sent with the form (e.g. the quote price the customer accepts). */
   hidden?: Record<string, string>;
 }) {
+  const t = useT();
   const root = useRouteLoaderData<typeof rootLoader>('root');
   const user = root?.user ?? null;
   const store = root?.store ?? null;
@@ -87,16 +89,16 @@ export function OrderForm({
 
         <fieldset className="grid gap-4">
           <legend className="mb-2 font-display text-xl font-bold">
-            Your details
+            {t('Your details')}
           </legend>
           {user && (
             <p className="text-sm text-text-muted">
-              Order updates go to{' '}
+              {t('Order updates go to')}{' '}
               <strong className="text-text">{user.email}</strong>.
             </p>
           )}
           <Field
-            label="Full name"
+            label={t('Full name')}
             name="name"
             autoComplete="name"
             required
@@ -104,14 +106,14 @@ export function OrderForm({
             error={errors['name']}
           />
           <Field
-            label="Phone"
+            label={t('Phone')}
             name="phone"
             type="tel"
             autoComplete="tel"
             required
             defaultValue={user?.phone ?? undefined}
             error={errors['phone']}
-            hint="We call before delivering. Saved for your next order."
+            hint={t('We call before delivering. Saved for your next order.')}
           />
         </fieldset>
 
@@ -126,18 +128,18 @@ export function OrderForm({
         {options.delivery && (
           <fieldset className="grid gap-4">
             <legend className="mb-2 font-display text-xl font-bold">
-              Delivery address
+              {t('Delivery address')}
             </legend>
             <DeliveryAreaField error={errors['city']} />
             <Field
-              label="Street, building, floor"
+              label={t('Street, building, floor')}
               name="addressLine"
               autoComplete="street-address"
               required
               error={errors['addressLine']}
             />
             <TextAreaField
-              label="Directions for the courier (optional)"
+              label={t('Directions for the courier (optional)')}
               name="deliveryNotes"
               error={errors['deliveryNotes']}
             />
@@ -146,7 +148,7 @@ export function OrderForm({
 
         <fieldset className="grid gap-2 text-sm">
           <legend className="mb-2 font-display text-xl font-bold">
-            Payment
+            {t('Payment')}
           </legend>
           {Object.values(PaymentMethod).map((method) => (
             <label key={method} className="flex items-center gap-2">
@@ -157,7 +159,7 @@ export function OrderForm({
                 checked={payment === method}
                 onChange={() => setPayment(method)}
               />{' '}
-              {PAYMENT_METHOD_LABELS[method]}
+              {t(PAYMENT_METHOD_LABELS[method])}
             </label>
           ))}
           {store && (payment === PaymentMethod.TRANSFER || depositDue) && (
@@ -170,8 +172,9 @@ export function OrderForm({
           )}
           {depositDue && payment === PaymentMethod.COD && (
             <p className="text-text-muted">
-              Custom items start once the deposit arrives; the rest is paid in
-              cash on delivery.
+              {t(
+                'Custom items start once the deposit arrives; the rest is paid in cash on delivery.',
+              )}
             </p>
           )}
           {errors['paymentMethod'] && (
@@ -187,10 +190,10 @@ export function OrderForm({
           disabled={submitting}
           className="w-full py-3 text-base"
         >
-          {submitting ? <Busy label="Placing order…" /> : submitLabel}
+          {submitting ? <Busy label={t('Placing order…')} /> : t(submitLabel)}
         </Button>
         <p className="text-xs text-text-muted">
-          Prices are confirmed by our server when you place the order.
+          {t('Prices are confirmed by our server when you place the order.')}
         </p>
       </aside>
     </Form>

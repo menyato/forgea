@@ -1,3 +1,4 @@
+import { useT } from '~/features/language/use-t';
 import type { CurrentFreeOffer } from '@forgea/types';
 import { Link, useFetcher } from 'react-router';
 import { Busy } from '~/components/brand/busy';
@@ -23,6 +24,7 @@ export function FreeOfferBox({
   slotsJson: string;
   disabled: boolean;
 }) {
+  const t = useT();
   const claim = useFetcher<{ ok?: boolean; error?: string }>();
   const left = useTimeLeft(offer.endsAt);
   if (left === 'over') return null;
@@ -33,14 +35,17 @@ export function FreeOfferBox({
       className="grid gap-2 rounded-lg border-2 border-accent bg-accent/10 p-4"
     >
       <h2 id="free-offer" className="font-display text-lg font-bold">
-        {offer.title}: free for a limited time
+        {t(offer.title)}
+        {t(': free for a limited time')}
       </h2>
-      {offer.description && <p className="text-sm">{offer.description}</p>}
+      {offer.description && <p className="text-sm">{t(offer.description)}</p>}
       <p className="text-sm text-text-muted">
-        {left ? `${left} left` : `Until ${studioDateTime(offer.endsAt)}`}
+        {left
+          ? t('{0} left', left)
+          : t('Until {0}', studioDateTime(offer.endsAt))}
         {offer.left !== null &&
-          ` · ${offer.left === 1 ? 'the last one' : `${offer.left} to give`}`}
-        {' · one per customer, with an account'}
+          ` · ${offer.left === 1 ? t('the last one') : t('{0} to give', offer.left)}`}
+        {t(' · one per customer, with an account')}
       </p>
       <claim.Form method="post" action="/cart">
         <input type="hidden" name="intent" value="add" />
@@ -55,20 +60,20 @@ export function FreeOfferBox({
           className="w-full py-2.5 text-base"
         >
           {claim.state !== 'idle' ? (
-            <Busy label="Claiming…" />
+            <Busy label={t('Claiming…')} />
           ) : claimed ? (
-            'Claimed: it is in your cart'
+            t('Claimed: it is in your cart')
           ) : (
-            'Claim it free'
+            t('Claim it free')
           )}
         </Button>
       </claim.Form>
       {claim.data?.error && (
-        <p className="text-sm text-danger">{claim.data.error}</p>
+        <p className="text-sm text-danger">{t.message(claim.data.error)}</p>
       )}
       {claimed && (
         <Link to="/cart" className={buttonClass('quiet', 'justify-self-start')}>
-          View cart
+          {t('View cart')}
         </Link>
       )}
     </section>

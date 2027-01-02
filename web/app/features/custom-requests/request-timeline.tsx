@@ -1,3 +1,5 @@
+import { DATE_LOCALES } from '~/features/language/language';
+import { useLanguage, useT } from '~/features/language/use-t';
 import {
   CUSTOM_REQUEST_STATUS_LABELS,
   type CustomRequestView,
@@ -9,15 +11,17 @@ export function RequestTimeline({
 }: {
   history: CustomRequestView['history'];
 }) {
+  const t = useT();
+  const language = useLanguage();
   return (
-    <ol className="grid gap-3 border-l border-border pl-4 text-sm">
+    <ol className="grid gap-3 border-s border-border ps-4 text-sm">
       {history.map((h) => (
         <li key={h.changedAt + h.status} className="grid gap-0.5">
           <span className="font-semibold">
-            {CUSTOM_REQUEST_STATUS_LABELS[h.status].title}
+            {t(CUSTOM_REQUEST_STATUS_LABELS[h.status].title)}
           </span>
           <time dateTime={h.changedAt} className="text-text-muted">
-            {new Date(h.changedAt).toLocaleString('en-GB', {
+            {new Date(h.changedAt).toLocaleString(DATE_LOCALES[language], {
               day: 'numeric',
               month: 'short',
               hour: '2-digit',

@@ -1,3 +1,4 @@
+import { useT } from '~/features/language/use-t';
 import type { MovableLogo } from '@forgea/text3d';
 import {
   COUPLE_PIECES,
@@ -29,11 +30,12 @@ export function CouplePieces({
   places: CouplePlaces;
   onPlaces: (places: CouplePlaces) => void;
 }) {
+  const t = useT();
   const label: Record<CouplePiece, string> = {
-    first: names[0]?.trim() || 'First name',
-    second: names[1]?.trim() || 'Second name',
-    heart: 'Heart',
-    line: 'Line under them',
+    first: names[0]?.trim() || t('First name'),
+    second: names[1]?.trim() || t('Second name'),
+    heart: t('Heart'),
+    line: t('Line under them'),
   };
   const shown = COUPLE_PIECES.filter((k) => pieces[k]);
   const key = pieces[chosen] ? chosen : shown[0];
@@ -41,11 +43,11 @@ export function CouplePieces({
   if (!key || !piece) return null;
   return (
     <fieldset className="grid gap-2">
-      <legend className="mb-1 text-sm font-medium">Move and size</legend>
+      <legend className="mb-1 text-sm font-medium">{t('Move and size')}</legend>
       <div
         className="flex flex-wrap gap-2"
         role="radiogroup"
-        aria-label="What to move"
+        aria-label={t('What to move')}
       >
         {shown.map((k) => (
           <label

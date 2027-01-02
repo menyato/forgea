@@ -1,3 +1,4 @@
+import { useT } from '~/features/language/use-t';
 import type { CurrentFreeOffer } from '@forgea/types';
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router';
@@ -8,24 +9,27 @@ import { studioDateTime } from '~/lib/studio-time';
  * time ticks down in the browser), how many are left, and a link to claim it on its page.
  */
 export function OfferBanner({ offer }: { offer: CurrentFreeOffer }) {
+  const t = useT();
   const left = useTimeLeft(offer.endsAt);
   if (left === 'over') return null;
   return (
-    <aside aria-label="Free offer" className="bg-accent text-on-accent">
+    <aside aria-label={t('Free offer')} className="bg-accent text-on-accent">
       <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-center gap-x-4 gap-y-1 px-4 py-2 text-center text-sm">
         <p>
-          <strong className="font-semibold">{offer.title}</strong>
+          <strong className="font-semibold">{t(offer.title)}</strong>
           {' · '}
           <span>
-            free for a limited time
+            {t('free for a limited time')}
             {left
-              ? `: ${left} left`
-              : `, until ${studioDateTime(offer.endsAt)}`}
+              ? t(': {0} left', left)
+              : t(', until {0}', studioDateTime(offer.endsAt))}
           </span>
           {offer.left !== null && (
             <span>
               {' · '}
-              {offer.left === 1 ? 'the last one' : `${offer.left} to give`}
+              {offer.left === 1
+                ? t('the last one')
+                : t('{0} to give', offer.left)}
             </span>
           )}
         </p>
@@ -33,7 +37,7 @@ export function OfferBanner({ offer }: { offer: CurrentFreeOffer }) {
           to={`/products/${offer.product.slug}?offer=${offer.id}`}
           className="rounded-pill bg-background px-3 py-1 font-semibold text-text underline-offset-2 hover:underline"
         >
-          Claim yours
+          {t('Claim yours')}
         </Link>
       </div>
     </aside>
@@ -45,6 +49,7 @@ export function OfferBanner({ offer }: { offer: CurrentFreeOffer }) {
  * page shows the end date instead); "over" once it passed. Updated every minute.
  */
 export function useTimeLeft(iso: string): string | null | 'over' {
+  const t = useT();
   const [now, setNow] = useState<number | null>(null);
   useEffect(() => {
     setNow(Date.now());
@@ -57,7 +62,10 @@ export function useTimeLeft(iso: string): string | null | 'over' {
   const minutes = Math.floor(ms / 60_000);
   const days = Math.floor(minutes / 1440);
   const hours = Math.floor((minutes % 1440) / 60);
-  if (days > 0) return `${days} day${days === 1 ? '' : 's'} ${hours} h`;
-  if (hours > 0) return `${hours} h ${minutes % 60} min`;
-  return `${Math.max(1, minutes)} min`;
+  if (days > 0)
+    return days === 1
+      ? t('1 day {0} h', hours)
+      : t('{0} days {1} h', days, hours);
+  if (hours > 0) return t('{0} h {1} min', hours, minutes % 60);
+  return t('{0} min', Math.max(1, minutes));
 }

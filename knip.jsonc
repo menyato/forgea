@@ -13,26 +13,38 @@
         // Run with plain node by `pnpm dashboard` and the browser tests.
         "scripts/*.ts",
         // Started by ModelOptimizer as a worker thread (new Worker(url)), never imported.
-        "src/uploads/model-worker.ts"
+        "src/uploads/model-worker.ts",
       ],
-      "project": ["src/**/*.ts", "test/**/*.ts", "prisma/**/*.{ts,prisma}", "scripts/*.ts"],
+      "project": [
+        "src/**/*.ts",
+        "test/**/*.ts",
+        "prisma/**/*.{ts,prisma}",
+        "scripts/*.ts",
+      ],
       // @prisma/client: imported by the generated client (src/generated, git-ignored).
       // prisma-client: the generator's `provider` name in schema.prisma, not a package.
-      "ignoreDependencies": ["@prisma/client", "prisma-client"]
+      "ignoreDependencies": ["@prisma/client", "prisma-client"],
     },
     "packages/text3d": {
       // Its entries (package.json "exports"): knip maps their dist/ files to the package root
       // (tsconfig.json's rootDir), not to src/, so it can't see the apps importing them.
-      "entry": ["src/index.ts", "src/design.ts", "src/trace.ts", "src/light-panel.ts"]
+      "entry": [
+        "src/index.ts",
+        "src/design.ts",
+        "src/trace.ts",
+        "src/light-panel.ts",
+      ],
     },
     "packages/brand": {
       // Run by the build script as dist/cli/write-css.js.
-      "entry": ["src/cli/write-css.ts"]
+      "entry": ["src/cli/write-css.ts"],
     },
     "web": {
       // The Playwright plugin would load the config, which needs TEST_DATABASE_URL.
       "playwright": false,
-      "entry": ["playwright.config.ts", "browser/**/*.ts"]
-    }
-  }
+      "entry": ["playwright.config.ts", "browser/**/*.ts"],
+      // Its Arabic letters only, by url() in app.css.
+      "ignoreDependencies": ["@fontsource-variable/cairo"],
+    },
+  },
 }

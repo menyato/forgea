@@ -1,3 +1,4 @@
+import { metaT, useT } from '~/features/language/use-t';
 import type { OrderSettings } from '@forgea/pricing';
 import type { CartView, CurrencyQuote, LightPanelView } from '@forgea/types';
 import {
@@ -18,8 +19,9 @@ import { readUploadForm } from '~/lib/upload-guard.server';
 import type { Route } from './+types/route';
 import { CartLineRow } from './cart-line';
 
-export function meta(_: Route.MetaArgs) {
-  return [{ title: 'Your cart — Forgea' }];
+export function meta({ matches }: Route.MetaArgs) {
+  const t = metaT(matches);
+  return [{ title: t('Your cart — Forgea') }];
 }
 
 export async function loader({ context }: Route.LoaderArgs) {
@@ -144,6 +146,7 @@ async function lightPanelOf(
 }
 
 export default function Cart({ loaderData }: Route.ComponentProps) {
+  const t = useT();
   const { cart, settings, currencies } = loaderData;
   const [options, setOptions] = useState({
     delivery: true,
@@ -161,13 +164,15 @@ export default function Cart({ loaderData }: Route.ComponentProps) {
   if (cart.lines.length === 0) {
     return (
       <main className="mx-auto grid max-w-3xl gap-4 px-4 py-16">
-        <h1 className="font-display text-4xl font-bold">Your cart is empty</h1>
+        <h1 className="font-display text-4xl font-bold">
+          {t('Your cart is empty')}
+        </h1>
         <p className="text-text-muted">
-          Find something in the shop, or tell us about a custom piece.
+          {t('Find something in the shop, or tell us about a custom piece.')}
         </p>
         <p>
           <Link to="/shop" className={buttonClass()}>
-            Go to the shop
+            {t('Go to the shop')}
           </Link>
         </p>
       </main>
@@ -181,7 +186,7 @@ export default function Cart({ loaderData }: Route.ComponentProps) {
         className="grid content-start gap-4"
       >
         <h1 id="cart-heading" className="font-display text-4xl font-bold">
-          Your cart
+          {t('Your cart')}
         </h1>
         <ul className="grid gap-3">
           {cart.lines.map((line) => (
@@ -206,7 +211,7 @@ export default function Cart({ loaderData }: Route.ComponentProps) {
           })}`}
           className={buttonClass('primary', 'w-full py-3 text-base')}
         >
-          Checkout
+          {t('Checkout')}
         </Link>
       </aside>
     </main>

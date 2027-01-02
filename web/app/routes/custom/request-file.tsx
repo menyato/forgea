@@ -1,3 +1,4 @@
+import { useT } from '~/features/language/use-t';
 import { formatSizeCm } from '@forgea/types';
 import { Money } from '~/components/money';
 import { Swatch } from '~/components/ui/swatch';
@@ -46,6 +47,7 @@ export function RequestFile({
   /** A sliced 3MF's price comes as a quote right after sending. */
   autoQuote: boolean;
 }) {
+  const t = useT();
   const upload = useFetcher<FileResult>();
   const estimate = useFetcher<EstimateResult>();
   const input = useRef<HTMLInputElement>(null);
@@ -119,14 +121,14 @@ export function RequestFile({
       <div className="grid gap-2">
         <label className="grid gap-1 text-sm">
           <span className="font-medium">
-            {photo ? 'Their photo' : '3D file or photo (optional)'}
+            {photo ? t('Their photo') : t('3D file or photo (optional)')}
           </span>
           <input
             ref={input}
             type="file"
             name="file"
             accept={photo ? PHOTOS : ACCEPT}
-            className="text-sm file:mr-3 file:rounded-md file:border file:border-border file:bg-background file:px-3 file:py-1.5"
+            className="text-sm file:me-3 file:rounded-md file:border file:border-border file:bg-background file:px-3 file:py-1.5"
             onChange={(e) => {
               const file = e.currentTarget.files?.[0];
               if (file) void send(file);
@@ -134,21 +136,26 @@ export function RequestFile({
           />
           <span className="text-text-muted">
             {photo
-              ? 'PNG, JPEG or WebP'
-              : 'STL, GLB, 3MF (a sliced Bambu Studio file is priced from its own grams and time), PNG, JPEG or WebP'}
-            {maxMb !== null ? `, up to ${maxMb} MB` : ''}.
+              ? t('PNG, JPEG or WebP')
+              : t(
+                  'STL, GLB, 3MF (a sliced Bambu Studio file is priced from its own grams and time), PNG, JPEG or WebP',
+                )}
+            {maxMb !== null ? t(', up to {0} MB', maxMb) : ''}.
           </span>
         </label>
         {(preparing || upload.state !== 'idle') && (
-          <Busy label="Uploading…" className="text-sm text-text-muted" />
+          <Busy label={t('Uploading…')} className="text-sm text-text-muted" />
         )}
         {tooBig && (
           <p className="text-sm text-danger">
-            This file is over {maxMb} MB. Send us a link on WhatsApp instead.
+            {t.rich(
+              'This file is over {0} MB. Send us a link on WhatsApp instead.',
+              maxMb,
+            )}
           </p>
         )}
         {upload.data?.error && (
-          <p className="text-sm text-danger">{upload.data.error}</p>
+          <p className="text-sm text-danger">{t.message(upload.data.error)}</p>
         )}
       </div>
 
@@ -156,13 +163,13 @@ export function RequestFile({
         (isModel ? (
           <ModelViewer
             modelKey={fileKey}
-            label="your model"
+            label={t('your model')}
             className="max-h-[26rem] rounded-lg"
           />
         ) : (
           <img
             src={`/media/${fileKey}`}
-            alt="Your photo"
+            alt={t('Your photo')}
             className="max-h-[26rem] w-full rounded-lg object-contain"
           />
         ))}
@@ -170,38 +177,50 @@ export function RequestFile({
       {fileKey && PRICED.test(fileKey) && (
         <p aria-live="polite" className="text-sm">
           {estimate.state !== 'idle' && !range ? (
-            <Busy label="Estimating…" className="text-text-muted" />
+            <Busy label={t('Estimating…')} className="text-text-muted" />
           ) : range?.exact ? (
             <>
               <span className="text-lg font-semibold">
-                About <Money amount={range.low} />–<Money amount={range.high} />
+                {t('About')} <Money amount={range.low} />–
+                <Money amount={range.high} />
               </span>{' '}
               <span className="text-text-muted">
-                for {quantity || 1}, in {range.material.name} (
-                {Number(range.grams)} g each, from your slicer).{' '}
+                {t.rich(
+                  'for {0}, in {1} ({2} g each, from your slicer).',
+                  quantity || 1,
+                  t(range.material.name),
+                  Number(range.grams),
+                )}{' '}
                 {autoQuote && theirs.length === 0 ? (
                   <>
-                    Send the request and your quote is{' '}
-                    <Money amount={range.price} />: you can order straight away.
+                    {t.rich(
+                      'Send the request and your quote is {0}: you can order straight away.',
+                      <Money amount={range.price} />,
+                    )}
                   </>
                 ) : (
-                  'We confirm the exact price with a quote.'
+                  t('We confirm the exact price with a quote.')
                 )}
               </span>
             </>
           ) : range ? (
             <>
               <span className="text-lg font-semibold">
-                About <Money amount={range.low} />–<Money amount={range.high} />
+                {t('About')} <Money amount={range.low} />–
+                <Money amount={range.high} />
               </span>{' '}
               <span className="text-text-muted">
-                for {quantity || 1}, in {range.material.name} (about{' '}
-                {Number(range.grams)} g each). We confirm the exact price.
+                {t.rich(
+                  'for {0}, in {1} (about {2} g each). We confirm the exact price.',
+                  quantity || 1,
+                  t(range.material.name),
+                  Number(range.grams),
+                )}
               </span>
             </>
           ) : estimate.data ? (
             <span className="text-text-muted">
-              We couldn't measure this model; we'll price it by hand.
+              {t("We couldn't measure this model; we'll price it by hand.")}
             </span>
           ) : null}
         </p>
@@ -209,21 +228,24 @@ export function RequestFile({
       {range?.size && (
         <p className="text-sm">
           <span className="font-medium">
-            Your model: {formatSizeCm(range.size)}
+            {t('Your model:')} <bdi dir="ltr">{formatSizeCm(range.size)}</bdi>
           </span>{' '}
           <span className="text-text-muted">
-            (as your file says). Should it be bigger or smaller? Say so in the
-            description.
+            {t(
+              '(as your file says). Should it be bigger or smaller? Say so in the description.',
+            )}
           </span>
         </p>
       )}
       {range && range.colours.length > 0 && (
         <fieldset className="grid gap-2 text-sm">
-          <legend className="font-medium">Sending us your own filament?</legend>
+          <legend className="font-medium">
+            {t('Sending us your own filament?')}
+          </legend>
           <p className="text-text-muted">
-            Tick the colours you send: we print them from your filament and
-            don't charge for it, only for the printing. We tell you how much to
-            send.
+            {t(
+              "Tick the colours you send: we print them from your filament and don't charge for it, only for the printing. We tell you how much to send.",
+            )}
           </p>
           <ul className="flex flex-wrap gap-x-5 gap-y-2">
             {range.colours.map((c, i) => (
@@ -245,7 +267,8 @@ export function RequestFile({
                   />
                   <Swatch hex={c.hex} />
                   {c.colour}
-                  {c.type ? ` (${c.type})` : ''} · {Number(c.grams)} g each
+                  {c.type ? ` (${c.type})` : ''} · {Number(c.grams)}{' '}
+                  {t('g each')}
                 </label>
               </li>
             ))}
@@ -261,7 +284,7 @@ export function RequestFile({
             if (input.current) input.current.value = '';
           }}
         >
-          Remove the file
+          {t('Remove the file')}
         </button>
       )}
     </div>

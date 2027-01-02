@@ -1,3 +1,4 @@
+import { useT } from '~/features/language/use-t';
 import type { StoreSettings } from '@forgea/types';
 import { type CurrencyFormat, Money } from '~/components/money';
 
@@ -21,18 +22,22 @@ export function TransferDetails({
   /** Known once the order is placed. */
   orderNumber?: string | undefined;
 }) {
+  const t = useT();
   const converted = currency && amountInCurrency && currency.code !== 'USD';
   return (
     <div className="grid gap-2 rounded-lg border border-accent/40 bg-accent/5 p-4 text-sm">
       <p>
-        Send <Money amount={amount} />
-        {converted && (
-          <span className="text-text-muted">
-            {' '}
-            (or <Money amount={amountInCurrency} currency={currency} />)
-          </span>
-        )}{' '}
-        to
+        {t.rich(
+          'Send {0}{1} to',
+          <Money amount={amount} />,
+          converted && (
+            <span className="text-text-muted">
+              {' '}
+              {t('(or')} <Money amount={amountInCurrency} currency={currency} />
+              )
+            </span>
+          ),
+        )}
       </p>
       <p className="font-mono text-2xl font-bold tracking-wide">
         <a href={`tel:${store.transferPhone.replace(/[^\d+]/g, '')}`}>
@@ -43,11 +48,15 @@ export function TransferDetails({
       <p className="text-text-muted">
         {orderNumber ? (
           <>
-            Write <strong className="font-mono text-text">{orderNumber}</strong>{' '}
-            in the transfer note so we can match your payment.
+            {t.rich(
+              'Write {0} in the transfer note so we can match your payment.',
+              <strong className="font-mono text-text">{orderNumber}</strong>,
+            )}
           </>
         ) : (
-          'You get your order number on the next page — put it in the transfer note.'
+          t(
+            'You get your order number on the next page — put it in the transfer note.',
+          )
         )}
       </p>
     </div>

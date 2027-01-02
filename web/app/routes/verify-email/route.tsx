@@ -1,3 +1,4 @@
+import { metaT, useT } from '~/features/language/use-t';
 import type { Profile } from '@forgea/types';
 import { ConfirmEmailDto } from '@forgea/validation';
 import { data, Form, Link, redirect, useNavigation } from 'react-router';
@@ -13,9 +14,10 @@ import { textFields, validateForm } from '~/lib/forms.server';
 import { apiContext } from '~/lib/request.server';
 import type { Route } from './+types/route';
 
-export function meta(_: Route.MetaArgs) {
+export function meta({ matches }: Route.MetaArgs) {
+  const t = metaT(matches);
   return [
-    { title: 'Enter your code — Forgea' },
+    { title: t('Enter your code — Forgea') },
     { name: 'robots', content: 'noindex' },
   ];
 }
@@ -79,23 +81,25 @@ export default function VerifyEmail({
   loaderData,
   actionData,
 }: Route.ComponentProps) {
+  const t = useT();
   const busy = useNavigation().state === 'submitting';
   if (!loaderData.email) {
     return (
       <main className={`${PAGE_WIDTH} grid max-w-2xl gap-5 py-16`}>
         <PrintingLogo className="w-20" />
         <h1 className="font-display text-4xl font-extrabold">
-          This page has expired
+          {t('This page has expired')}
         </h1>
         <p className="text-text-muted">
-          Codes work for 10 minutes. Sign in with your email and password and we
-          will send you a new one.
+          {t(
+            'Codes work for 10 minutes. Sign in with your email and password and we will send you a new one.',
+          )}
         </p>
         <Link
           to="/sign-in"
           className={buttonClass('primary', 'justify-self-start')}
         >
-          Sign in
+          {t('Sign in')}
         </Link>
       </main>
     );
@@ -103,21 +107,24 @@ export default function VerifyEmail({
   return (
     <main className="mx-auto grid max-w-sm gap-6 px-4 py-16">
       <PrintingLogo className="w-20" />
-      <h1 className="font-display text-4xl font-bold">Check your email</h1>
+      <h1 className="font-display text-4xl font-bold">
+        {t('Check your email')}
+      </h1>
       <p className="text-sm text-text-muted">
-        We sent a 6-digit code to{' '}
-        <strong className="text-text">{loaderData.email}</strong>. Enter it here
-        to finish creating your account.
+        {t.rich(
+          'We sent a 6-digit code to {0}. Enter it here to finish creating your account.',
+          <strong className="text-text">{loaderData.email}</strong>,
+        )}
       </p>
       <FormAlert message={actionData?.error} />
       {actionData?.sent && (
         <p role="status" className="text-sm font-medium">
-          A new code is on its way.
+          {t('A new code is on its way.')}
         </p>
       )}
       <Form method="post" className="grid gap-4" noValidate>
         <Field
-          label="Code"
+          label={t('Code')}
           name="code"
           inputMode="numeric"
           autoComplete="one-time-code"
@@ -127,19 +134,19 @@ export default function VerifyEmail({
           autoFocus
         />
         <Button type="submit" name="intent" value="confirm" disabled={busy}>
-          {busy ? 'Checking…' : 'Confirm and continue'}
+          {busy ? t('Checking…') : t('Confirm and continue')}
         </Button>
       </Form>
       <Form method="post">
         <input type="hidden" name="intent" value="resend" />
         <p className="text-sm text-text-muted">
-          Nothing arrived? Check your spam folder, or{' '}
+          {t('Nothing arrived? Check your spam folder, or')}{' '}
           <button
             type="submit"
             disabled={busy}
             className="underline underline-offset-4"
           >
-            send a new code
+            {t('send a new code')}
           </button>
           .
         </p>

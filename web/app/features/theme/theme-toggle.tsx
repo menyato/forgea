@@ -1,3 +1,4 @@
+import { useT } from '~/features/language/use-t';
 import { useFetcher, useLocation } from 'react-router';
 import { isTheme, nextTheme, type Theme, THEME_LABELS } from './theme';
 
@@ -27,6 +28,7 @@ export function ThemeToggle({
   theme: Theme;
   className?: string;
 }) {
+  const t = useT();
   const fetcher = useThemeFetcher();
   const current = useOptimisticTheme(theme);
   const next = nextTheme(current);
@@ -38,9 +40,14 @@ export function ThemeToggle({
       <button
         type="submit"
         className={className}
-        aria-label={`Theme: ${THEME_LABELS[current]}. Switch to ${THEME_LABELS[next]}.`}
+        aria-label={t(
+          'Theme: {0}. Switch to {1}.',
+          t(THEME_LABELS[current]),
+          t(THEME_LABELS[next]),
+        )}
       >
-        <span aria-hidden="true">{ICONS[current]}</span> {THEME_LABELS[current]}
+        <span aria-hidden="true">{ICONS[current]}</span>{' '}
+        {t(THEME_LABELS[current])}
       </button>
     </fetcher.Form>
   );

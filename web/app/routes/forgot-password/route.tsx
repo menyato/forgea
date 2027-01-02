@@ -1,3 +1,4 @@
+import { metaT, useT } from '~/features/language/use-t';
 import { ForgotPasswordDto } from '@forgea/validation';
 import { data, Form, Link, useNavigation } from 'react-router';
 import { PAGE_WIDTH } from '~/components/layout/page-width';
@@ -7,9 +8,10 @@ import { type FieldErrors, textFields, validateForm } from '~/lib/forms.server';
 import { apiContext } from '~/lib/request.server';
 import type { Route } from './+types/route';
 
-export function meta(_: Route.MetaArgs) {
+export function meta({ matches }: Route.MetaArgs) {
+  const t = metaT(matches);
   return [
-    { title: 'Forgot your password? — Forgea' },
+    { title: t('Forgot your password? — Forgea') },
     { name: 'robots', content: 'noindex' },
   ];
 }
@@ -41,21 +43,25 @@ export async function action({ request, context }: Route.ActionArgs) {
 }
 
 export default function ForgotPassword({ actionData }: Route.ComponentProps) {
+  const t = useT();
   const busy = useNavigation().state === 'submitting';
   return (
     <main className={`${PAGE_WIDTH} grid max-w-md gap-5 py-16`}>
       <h1 className="font-display text-4xl font-extrabold">
-        Forgot your password?
+        {t('Forgot your password?')}
       </h1>
       {actionData?.sent ? (
         <p className="text-text-muted">
-          If that address has a Forgea account, a link to choose a new password
-          is on its way. It works for 30 minutes.
+          {t(
+            'If that address has a Forgea account, a link to choose a new password is on its way. It works for 30 minutes.',
+          )}
         </p>
       ) : (
         <>
           <p className="text-text-muted">
-            Enter your account's email: we send you a link to choose a new one.
+            {t(
+              "Enter your account's email: we send you a link to choose a new one.",
+            )}
           </p>
           <Form method="post" className="grid gap-4">
             <FormAlert
@@ -64,7 +70,7 @@ export default function ForgotPassword({ actionData }: Route.ComponentProps) {
               }
             />
             <Field
-              label="Email"
+              label={t('Email')}
               name="email"
               type="email"
               autoComplete="email"
@@ -76,13 +82,13 @@ export default function ForgotPassword({ actionData }: Route.ComponentProps) {
               }
             />
             <Button type="submit" disabled={busy}>
-              Send me a link
+              {t('Send me a link')}
             </Button>
           </Form>
         </>
       )}
       <Link to="/sign-in" className="text-sm underline underline-offset-4">
-        Back to sign in
+        {t('Back to sign in')}
       </Link>
     </main>
   );

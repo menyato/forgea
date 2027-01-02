@@ -1,3 +1,4 @@
+import { metaT, useT } from '~/features/language/use-t';
 import type { OrderSettings } from '@forgea/pricing';
 import type {
   CurrencyQuote,
@@ -11,6 +12,7 @@ import { PAGE_WIDTH } from '~/components/layout/page-width';
 import { buttonClass } from '~/components/ui/button';
 import { PRODUCT_GRID, ProductCard } from '~/features/catalog/product-card';
 import { apiContext } from '~/lib/request.server';
+import { translatorOf } from '~/features/language/language.server';
 import { depositRule } from '~/features/orders/deposit-rule';
 import type { Route } from './+types/route';
 import { BuildPlate } from '~/features/build-plate/build-plate';
@@ -18,18 +20,20 @@ import { seoMeta, siteOrigin } from '~/features/seo/seo';
 import type { PlateItem } from '~/features/build-plate/build-plate-scene.client';
 
 export function meta({ loaderData, matches }: Route.MetaArgs) {
+  const t = metaT(matches);
   return [
     ...seoMeta({
       origin: siteOrigin(matches),
       path: '/',
-      title: 'Forgea — 3D printing, design and customization',
-      description:
+      title: t('Forgea — 3D printing, design and customization'),
+      description: t(
         'Custom 3D printing, product design and electronics, made in Lebanon.',
+      ),
     }),
   ];
 }
 
-export async function loader({ context }: Route.LoaderArgs) {
+export async function loader({ context, request }: Route.LoaderArgs) {
   const api = context.get(apiContext);
   const [products, plate, currencies, settings] = await Promise.all([
     api.get<Page<ProductListItem>>('/products?limit=8'),
@@ -55,11 +59,14 @@ export async function loader({ context }: Route.LoaderArgs) {
     lbp: currencies.ok
       ? (currencies.data.find((c) => c.code === 'LBP') ?? null)
       : null,
-    deposit: settings.ok ? depositRule(settings.data) : null,
+    deposit: settings.ok
+      ? depositRule(settings.data, translatorOf(request))
+      : null,
   };
 }
 
 export default function Home({ loaderData }: Route.ComponentProps) {
+  const t = useT();
   const { products, plate, lbp, deposit } = loaderData;
   const navigate = useNavigate();
   const [hovered, setHovered] = useState<string | null>(null);
@@ -71,31 +78,31 @@ export default function Home({ loaderData }: Route.ComponentProps) {
       >
         <div className="grid content-center gap-6 lg:pb-16">
           <h1 className="max-w-[14ch] font-display text-[clamp(2.75rem,6.5vw,6rem)] leading-[0.92] font-extrabold tracking-tight text-balance">
-            Designed and printed, layer by layer.
+            {t('Designed and printed, layer by layer.')}
           </h1>
           <p className="max-w-[46ch] text-lg text-text-muted">
-            Pick something from the shop and choose its colour and size, or send
-            us your idea. We print it at Forgea Lab in Lebanon and deliver it to
-            your door.
+            {t(
+              'Pick something from the shop and choose its colour and size, or send us your idea. We print it at Forgea Lab in Lebanon and deliver it to your door.',
+            )}
           </p>
           <div className="flex flex-wrap gap-3">
             <Link
               to="/shop"
               className={buttonClass('primary', 'px-6 py-3 text-base')}
             >
-              Browse the shop
+              {t('Browse the shop')}
             </Link>
             <Link
               to="/design"
               className={buttonClass('secondary', 'px-6 py-3 text-base')}
             >
-              Design yours
+              {t('Design yours')}
             </Link>
             <Link
               to="/custom"
               className={buttonClass('secondary', 'px-6 py-3 text-base')}
             >
-              Send us your idea
+              {t('Send us your idea')}
             </Link>
           </div>
         </div>
@@ -111,7 +118,7 @@ export default function Home({ loaderData }: Route.ComponentProps) {
           </div>
           {plate.length > 0 && (
             <figcaption className="flex flex-wrap items-baseline gap-x-4 gap-y-1 text-sm text-text-muted max-sm:[&>a]:py-2.5">
-              <span>On the plate:</span>
+              <span>{t('On the plate:')}</span>
               {plate.map((p) => (
                 <Link
                   key={p.slug}
@@ -122,7 +129,7 @@ export default function Home({ loaderData }: Route.ComponentProps) {
                   onBlur={() => setHovered(null)}
                   className={`underline-offset-4 hover:underline ${hovered === p.slug ? 'text-text underline' : ''}`}
                 >
-                  {p.name}
+                  {t(p.name)}
                 </Link>
               ))}
             </figcaption>
@@ -139,23 +146,27 @@ export default function Home({ loaderData }: Route.ComponentProps) {
             id="how-heading"
             className="font-display text-3xl font-bold tracking-tight"
           >
-            How ordering works
+            {t('How ordering works')}
           </h2>
           <ol className="grid gap-8 sm:grid-cols-2 xl:grid-cols-4">
-            <Step n={1} title="Choose">
-              Pick a product, its colour and size. The price updates as you
-              choose.
+            <Step n={1} title={t('Choose')}>
+              {t(
+                'Pick a product, its colour and size. The price updates as you choose.',
+              )}
             </Step>
-            <Step n={2} title="Order">
-              Sign in and leave a phone number. Pay cash on delivery or by money
-              transfer to our number.
+            <Step n={2} title={t('Order')}>
+              {t(
+                'Sign in and leave a phone number. Pay cash on delivery or by money transfer to our number.',
+              )}
             </Step>
-            <Step n={3} title="We print it">
-              We start once your order is confirmed.
+            <Step n={3} title={t('We print it')}>
+              {t('We start once your order is confirmed.')}
               {deposit ? ` ${deposit}` : ''}
             </Step>
-            <Step n={4} title="Delivered">
-              Follow every step in My orders, or ask us on WhatsApp at any time.
+            <Step n={4} title={t('Delivered')}>
+              {t(
+                'Follow every step in My orders, or ask us on WhatsApp at any time.',
+              )}
             </Step>
           </ol>
         </div>
@@ -171,13 +182,13 @@ export default function Home({ loaderData }: Route.ComponentProps) {
               id="new-heading"
               className="font-display text-3xl font-bold tracking-tight"
             >
-              New in the shop
+              {t('New in the shop')}
             </h2>
             <Link
               to="/shop"
               className="text-sm font-medium underline underline-offset-4"
             >
-              See everything in the shop
+              {t('See everything in the shop')}
             </Link>
           </div>
           <ul className={PRODUCT_GRID}>

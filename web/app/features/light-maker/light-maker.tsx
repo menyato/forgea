@@ -1,3 +1,4 @@
+import { useT } from '~/features/language/use-t';
 import {
   FLAT_PLACE_LIMITS,
   type FlatPlace,
@@ -60,6 +61,7 @@ export function LightMaker({
   /** `waiting`: a picture was chosen, but nothing can be made from it yet, and why. */
   onInput: (input: PanelInput | null, waiting: string | null) => void;
 }) {
+  const t = useT();
   const id = useId();
   const panel = light.panel!;
   const shape = useMemo(() => panelShapeOf(panel), [panel]);
@@ -211,10 +213,10 @@ export function LightMaker({
     !file || (input && !busy)
       ? null
       : busy
-        ? 'Making your panel…'
+        ? t('Making your panel…')
         : mode === 'FLAT' && logo && !printed
-          ? 'Your panel has too many colours'
-          : 'Change the picture, or use the panel shown';
+          ? t('Your panel has too many colours')
+          : t('Change the picture, or use the panel shown');
   useEffect(() => onInput(input, waiting), [input, waiting, onInput]);
   const error = readProblem ?? own.error ?? problem;
   const modes = panel.modes;
@@ -226,17 +228,17 @@ export function LightMaker({
     >
       <div className="grid gap-1">
         <h2 id={`${id}-title`} className="font-display text-lg font-bold">
-          Your own panel
+          {t('Your own panel')}
         </h2>
         <p className="text-sm text-text-muted">
-          Choose a photo or a logo: it becomes the panel, on the 3D view above.
-          Switch the light on to see it lit. Without one, it comes with the
-          panel shown.
+          {t(
+            'Choose a photo or a logo: it becomes the panel, on the 3D view above. Switch the light on to see it lit. Without one, it comes with the panel shown.',
+          )}
         </p>
       </div>
 
       <PictureDrop
-        label={file ? 'Change the picture' : 'Your picture or logo'}
+        label={file ? t('Change the picture') : t('Your picture or logo')}
         name="light-picture"
         accept=".png,.jpg,.jpeg,.webp,.svg,image/png,image/jpeg,image/webp,image/svg+xml"
         busy={busy}
@@ -244,18 +246,22 @@ export function LightMaker({
         hint={
           busy
             ? own.tracing
-              ? 'Tracing your logo…'
-              : 'Reading your picture…'
+              ? t('Tracing your logo…')
+              : t('Reading your picture…')
             : file
-              ? `${file.name}: on your panel. Drop another to change it.`
-              : 'Drop a PNG, JPEG or SVG here, or click to choose. It stays on your device: only the panel made from it is sent with your order.'
+              ? t('{0}: on your panel. Drop another to change it.', file.name)
+              : t(
+                  'Drop a PNG, JPEG or SVG here, or click to choose. It stays on your device: only the panel made from it is sent with your order.',
+                )
         }
         onFile={(f) => void choose(f)}
       />
 
       {file && (
         <fieldset className="grid gap-2">
-          <legend className="mb-1 text-sm font-medium">How it is made</legend>
+          <legend className="mb-1 text-sm font-medium">
+            {t('How it is made')}
+          </legend>
           {modes.map((m) => {
             const needsPicture = m !== 'FLAT' && !picture;
             return (
@@ -277,17 +283,17 @@ export function LightMaker({
                 />
                 <span className="grid gap-0.5">
                   <span className="font-medium">
-                    {LIGHT_MODE_LABELS[m]}
+                    {t(LIGHT_MODE_LABELS[m])}
                     {suggested === m && (
-                      <span className="ml-2 rounded-pill bg-accent/15 px-2 py-0.5 text-xs">
-                        Suggested for this picture
+                      <span className="ms-2 rounded-pill bg-accent/15 px-2 py-0.5 text-xs">
+                        {t('Suggested for this picture')}
                       </span>
                     )}
                   </span>
                   <span className="text-text-muted">
                     {needsPicture
-                      ? 'Needs a picture (PNG or JPEG), not a drawing.'
-                      : MODE_HELP[m]}
+                      ? t('Needs a picture (PNG or JPEG), not a drawing.')
+                      : t(MODE_HELP[m])}
                   </span>
                 </span>
               </label>
@@ -298,8 +304,9 @@ export function LightMaker({
 
       {picture?.advice.moreColours && mode === 'BLENDED' && (
         <p className="rounded-md bg-surface-raised px-3 py-2 text-sm">
-          Your picture has more colours than two can mix: some come out as the
-          nearest colour the two make. The 3D view shows how.
+          {t(
+            'Your picture has more colours than two can mix: some come out as the nearest colour the two make. The 3D view shows how.',
+          )}
         </p>
       )}
 
@@ -327,7 +334,7 @@ export function LightMaker({
         <div className="grid gap-3">
           <PlaceLogo
             id={`${id}-logo`}
-            label="Your logo on the panel"
+            label={t('Your logo on the panel')}
             piece={flatPlace}
             place={{ hex: white, regions: outline }}
             around={[]}
@@ -363,13 +370,13 @@ export function LightMaker({
         <div className="flex flex-wrap items-center gap-3 text-sm">
           <span aria-live="polite" className="text-text-muted">
             {working || busy
-              ? 'Making your panel…'
+              ? t('Making your panel…')
               : input
-                ? 'Your panel is on the 3D view.'
+                ? t('Your panel is on the 3D view.')
                 : ''}
           </span>
           <button type="button" className={BUTTON} onClick={clear}>
-            Use the panel shown instead
+            {t('Use the panel shown instead')}
           </button>
         </div>
       )}

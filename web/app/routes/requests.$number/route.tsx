@@ -1,3 +1,4 @@
+import { metaT, useT } from '~/features/language/use-t';
 import type { OrderSettings } from '@forgea/pricing';
 import {
   type CheckoutResult,
@@ -20,12 +21,13 @@ import { apiContext } from '~/lib/request.server';
 import type { loader as rootLoader } from '~/root';
 import type { Route } from './+types/route';
 
-export function meta({ loaderData }: Route.MetaArgs) {
+export function meta({ matches, loaderData }: Route.MetaArgs) {
+  const t = metaT(matches);
   return [
     {
       title: loaderData
-        ? `${loaderData.request.title} — Forgea`
-        : 'Request — Forgea',
+        ? `${t(loaderData.request.title)} — Forgea`
+        : t('Request — Forgea'),
     },
   ];
 }
@@ -94,6 +96,7 @@ export default function RequestPage({
   loaderData,
   actionData,
 }: Route.ComponentProps) {
+  const t = useT();
   const { request: r, settings, currencies, sent, idempotencyKey } = loaderData;
   const store = useRouteLoaderData<typeof rootLoader>('root')?.store ?? null;
   const message =
@@ -120,8 +123,9 @@ export default function RequestPage({
       notice={
         sent && (
           <p role="status" className="rounded-lg bg-surface p-4 font-medium">
-            Request sent. We will reply with a quote here; you can also follow
-            up on WhatsApp.
+            {t(
+              'Request sent. We will reply with a quote here; you can also follow up on WhatsApp.',
+            )}
           </p>
         )
       }
@@ -129,10 +133,10 @@ export default function RequestPage({
         <>
           {message && <p className="text-sm text-danger">{message}</p>}
           {quoted && !r.quotationNumber && (
-            <CloseForm intent="decline" label="Decline the quote" />
+            <CloseForm intent="decline" label={t('Decline the quote')} />
           )}
           {r.status === CustomRequestStatus.SUBMITTED && (
-            <CloseForm intent="cancel" label="Cancel the request" />
+            <CloseForm intent="cancel" label={t('Cancel the request')} />
           )}
         </>
       }
@@ -141,7 +145,7 @@ export default function RequestPage({
         settings && (
           <section aria-labelledby="accept-heading" className="grid gap-6">
             <h2 id="accept-heading" className="font-display text-3xl font-bold">
-              Accept and order
+              {t('Accept and order')}
             </h2>
             <OrderForm
               lines={[
@@ -181,11 +185,12 @@ function CloseForm({
   intent: 'decline' | 'cancel';
   label: string;
 }) {
+  const t = useT();
   return (
     <Form method="post" className="grid gap-3">
       <input type="hidden" name="intent" value={intent} />
       <TextAreaField
-        label="Anything to tell us? (optional)"
+        label={t('Anything to tell us? (optional)')}
         name="note"
         rows={2}
       />

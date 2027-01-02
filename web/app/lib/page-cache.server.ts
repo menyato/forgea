@@ -1,16 +1,20 @@
 import { isbot } from 'isbot';
+import {
+  isLanguageCookie,
+  readLanguage,
+} from '~/features/language/language.server';
 
 /**
  * Public pages, built once and reused for a short while: for a visitor who isn't signed in
  * and has no cart, the home page, the shop, a product page, the custom-order and contact pages
- * are the same for everyone (only the chosen light/dark theme differs, so it is part of the
- * key). Under a rush the server builds each page once every 30 seconds instead of once per
+ * are the same for everyone (only the light/dark theme and the language differ, so they are
+ * part of the key). Under a rush the server builds each page once every 30 seconds instead of once per
  * visitor; anyone signed in, with a cart or mid-sign-up always gets a page built for them.
  *
  * Anything the team saves in the dashboard clears them all, so a change shows at once.
  *
  * Never kept: anything but a 200, any response that sets a cookie, anything for a request
- * carrying one of our cookies (other than the theme), every other path (cart, checkout,
+ * carrying one of our cookies (other than the theme and the language), every other path (cart, checkout,
  * account, orders, the dashboard, quotation links, media). So nothing personal can be reused.
  */
 const TTL_MS = 30_000;
@@ -131,11 +135,11 @@ function cacheKey(request: Request): string | null {
     if (name === 'forgea_theme')
       theme = part.slice(part.indexOf('=') + 1).trim();
     // Signed in, a cart, mid-sign-up…: this visitor's page is their own.
-    else if (name.startsWith('forgea_')) return null;
+    else if (!isLanguageCookie(name) && name.startsWith('forgea_')) return null;
   }
   // Search engines get the whole page at once, browsers get it streamed: kept apart.
   const bot = isbot(request.headers.get('user-agent') ?? '') ? 'bot' : 'web';
-  return `${bot}|${theme.slice(0, 200)}|${url.pathname}${url.search}`;
+  return `${bot}|${readLanguage(request)}|${theme.slice(0, 200)}|${url.pathname}${url.search}`;
 }
 
 function keepable(response: Response): boolean {

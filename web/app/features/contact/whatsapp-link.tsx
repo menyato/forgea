@@ -1,3 +1,4 @@
+import { useT } from '~/features/language/use-t';
 import { whatsappUrl } from '@forgea/types';
 import type { ReactNode } from 'react';
 
@@ -13,6 +14,7 @@ export function WhatsAppLink({
   className?: string;
   children: ReactNode;
 }) {
+  const t = useT();
   return (
     <a
       href={whatsappUrl(phone, message)}
@@ -21,7 +23,7 @@ export function WhatsAppLink({
       className={className}
     >
       {children}
-      <span className="sr-only"> (opens WhatsApp)</span>
+      <span className="sr-only"> {t('(opens WhatsApp)')}</span>
     </a>
   );
 }

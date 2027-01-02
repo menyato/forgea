@@ -1,3 +1,5 @@
+import { DATE_LOCALES } from '~/features/language/language';
+import { useLanguage, useT } from '~/features/language/use-t';
 import { ORDER_STATUS_LABELS, type CustomerOrder } from '@forgea/types';
 import { Form, useNavigation } from 'react-router';
 import { Money } from '~/components/money';
@@ -8,13 +10,10 @@ import { LightLines } from '~/features/light-maker/light-lines';
 import { OrderTimeline } from './order-timeline';
 import { STUDIO_TIME_ZONE } from '~/lib/studio-time';
 
-const placed = new Intl.DateTimeFormat('en-GB', {
-  dateStyle: 'long',
-  timeZone: STUDIO_TIME_ZONE,
-});
-
 /** One order with its items, totals and status history — used by "My orders" and "Track". */
 export function CustomerOrderCard({ order }: { order: CustomerOrder }) {
+  const t = useT();
+  const language = useLanguage();
   const status = ORDER_STATUS_LABELS[order.status];
   const depositOutstanding =
     Number(order.depositRequired) > 0 && !order.depositPaid;
@@ -33,26 +32,33 @@ export function CustomerOrderCard({ order }: { order: CustomerOrder }) {
             {order.orderNumber}
           </h2>
           <p className="text-sm text-text-muted">
-            Placed {placed.format(new Date(order.createdAt))}
+            {t('Placed')}{' '}
+            {new Date(order.createdAt).toLocaleDateString(
+              DATE_LOCALES[language],
+              {
+                dateStyle: 'long',
+                timeZone: STUDIO_TIME_ZONE,
+              },
+            )}
           </p>
         </header>
         <p>
           <span className="rounded-pill bg-background px-3 py-1 text-sm font-semibold">
-            {status.title}
+            {t(status.title)}
           </span>
         </p>
         <ul className="grid gap-1 text-sm">
           {order.items.map((item, n) => (
             <li key={n} className="flex justify-between gap-4">
               <span className="min-w-0">
-                {item.quantity} × {item.name}
+                {item.quantity} × {t(item.name)}
                 {item.design && <DesignLines design={item.design} />}
                 <SlotLines slots={item.slots} />
                 <LightLines light={item.light} />
                 {item.options.length > 0 && (
                   <span className="block text-text-muted">
                     {item.options
-                      .map((o) => `${o.group}: ${o.value}`)
+                      .map((o) => `${t(o.group)}: ${t(o.value)}`)
                       .join(' · ')}
                   </span>
                 )}
@@ -62,11 +68,11 @@ export function CustomerOrderCard({ order }: { order: CustomerOrder }) {
           ))}
         </ul>
         <p className="flex justify-between gap-4 border-t border-border pt-3 font-semibold">
-          <span>Total</span>
+          <span>{t('Total')}</span>
           <span>
             <Money amount={order.total} />
             {order.currencyCode !== 'USD' && (
-              <span className="ml-2 text-sm font-normal text-text-muted">
+              <span className="ms-2 text-sm font-normal text-text-muted">
                 ({Number(order.totalInCurrency).toLocaleString('en-US')}{' '}
                 {order.currencyCode})
               </span>
@@ -75,18 +81,22 @@ export function CustomerOrderCard({ order }: { order: CustomerOrder }) {
         </p>
         {depositOutstanding && (
           <p className="rounded-md bg-background p-3 text-sm">
-            Deposit of <Money amount={order.depositRequired} /> needed before we
-            start — the transfer details are in your email.
+            {t.rich(
+              'Deposit of {0} needed before we start — the transfer details are in your email.',
+              <Money amount={order.depositRequired} />,
+            )}
           </p>
         )}
         <p className="text-sm text-text-muted">
-          {order.delivery ? 'Delivery' : 'Pickup from Forgea Lab'} ·{' '}
-          {order.paymentMethod === 'COD' ? 'cash on delivery' : 'bank transfer'}
+          {order.delivery ? t('Delivery') : t('Pickup from Forgea Lab')} ·{' '}
+          {order.paymentMethod === 'COD'
+            ? t('cash on delivery')
+            : t('bank transfer')}
         </p>
       </div>
       {order.invoices.length > 0 && (
-        <section aria-label="Invoices" className="grid gap-2">
-          <h3 className="text-sm font-semibold">Invoices</h3>
+        <section aria-label={t('Invoices')} className="grid gap-2">
+          <h3 className="text-sm font-semibold">{t('Invoices')}</h3>
           <ul className="grid gap-1 text-sm">
             {order.invoices.map((i) => (
               <li
@@ -96,9 +106,9 @@ export function CustomerOrderCard({ order }: { order: CustomerOrder }) {
                 <span>
                   <span className="font-mono">{i.number}</span>{' '}
                   <span className="text-text-muted">
-                    · {i.kind} ·{' '}
+                    · {t(i.kind)} ·{' '}
                     {new Date(`${i.date}T00:00:00Z`).toLocaleDateString(
-                      'en-GB',
+                      DATE_LOCALES[language],
                       {
                         timeZone: 'UTC',
                       },
@@ -108,19 +118,18 @@ export function CustomerOrderCard({ order }: { order: CustomerOrder }) {
                 <span>
                   <Money amount={i.total} />{' '}
                   {i.kind === 'credit note' ? (
-                    // Money owed back to the customer, not by them.
                     Number(i.residual) > 0 ? (
                       <span className="text-warning">
-                        <Money amount={i.residual} /> coming back to you
+                        <Money amount={i.residual} /> {t('coming back to you')}
                       </span>
                     ) : (
-                      <span className="text-text-muted">settled</span>
+                      <span className="text-text-muted">{t('settled')}</span>
                     )
                   ) : i.paid ? (
-                    <span className="text-success">paid</span>
+                    <span className="text-success">{t('paid')}</span>
                   ) : (
                     <span className="text-warning">
-                      <Money amount={i.residual} /> to pay
+                      <Money amount={i.residual} /> {t('to pay')}
                     </span>
                   )}
                 </span>
@@ -130,8 +139,8 @@ export function CustomerOrderCard({ order }: { order: CustomerOrder }) {
         </section>
       )}
       <OrderActions order={order} />
-      <section aria-label="Status history">
-        <h3 className="mb-3 text-sm font-semibold">Progress</h3>
+      <section aria-label={t('Status history')}>
+        <h3 className="mb-3 text-sm font-semibold">{t('Progress')}</h3>
         <OrderTimeline history={order.history} />
       </section>
     </article>
@@ -140,6 +149,7 @@ export function CustomerOrderCard({ order }: { order: CustomerOrder }) {
 
 /** "Order again", and cancelling while the studio hasn't started (the API checks both). */
 function OrderActions({ order }: { order: CustomerOrder }) {
+  const t = useT();
   const busy = useNavigation().state !== 'idle';
   return (
     <div className="flex flex-wrap gap-3">
@@ -152,14 +162,14 @@ function OrderActions({ order }: { order: CustomerOrder }) {
           variant="secondary"
           disabled={busy}
         >
-          Order again
+          {t('Order again')}
         </Button>
       </Form>
       {order.canCancel && (
         <Form
           method="post"
           onSubmit={(e) => {
-            if (!window.confirm(`Cancel order ${order.orderNumber}?`))
+            if (!window.confirm(t('Cancel order {0}?', order.orderNumber)))
               e.preventDefault();
           }}
         >
@@ -171,7 +181,7 @@ function OrderActions({ order }: { order: CustomerOrder }) {
             variant="quiet"
             disabled={busy}
           >
-            Cancel this order
+            {t('Cancel this order')}
           </Button>
         </Form>
       )}

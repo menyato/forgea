@@ -1,3 +1,4 @@
+import { useT } from '~/features/language/use-t';
 import {
   type CheckoutResult,
   type CurrencyQuote,
@@ -22,6 +23,7 @@ export function OrderConfirmation({
   /** Null only if the API couldn't send it; the page then skips the numbers. */
   store: StoreSettings | null;
 }) {
+  const t = useT();
   const currency = currencies.find((c) => c.code === result.currencyCode) ?? {
     ...USD,
     isBase: true,
@@ -32,22 +34,23 @@ export function OrderConfirmation({
 
   return (
     <main className="mx-auto grid max-w-2xl gap-6 px-4 py-16">
-      <p className="text-sm font-semibold text-success">Order placed</p>
+      <p className="text-sm font-semibold text-success">{t('Order placed')}</p>
       <h1 className="font-display text-4xl font-bold">
-        Thank you — we've got it.
+        {t("Thank you — we've got it.")}
       </h1>
       <p>
-        Your order number is{' '}
-        <strong className="font-mono text-lg">{result.orderNumber}</strong>. You
-        can follow it any time in My orders.
+        {t.rich(
+          'Your order number is {0}. You can follow it any time in My orders.',
+          <strong className="font-mono text-lg">{result.orderNumber}</strong>,
+        )}
       </p>
       <dl className="grid gap-2 rounded-lg border border-border bg-surface p-5 text-sm">
         <div className="flex justify-between">
-          <dt className="text-text-muted">Total</dt>
+          <dt className="text-text-muted">{t('Total')}</dt>
           <dd>
             <Money amount={result.total} />
             {converted && (
-              <span className="ml-2 text-text-muted">
+              <span className="ms-2 text-text-muted">
                 (<Money amount={result.totalInCurrency} currency={currency} />)
               </span>
             )}
@@ -55,11 +58,13 @@ export function OrderConfirmation({
         </div>
         {depositDue && (
           <div className="flex justify-between">
-            <dt className="text-text-muted">Deposit to start production</dt>
+            <dt className="text-text-muted">
+              {t('Deposit to start production')}
+            </dt>
             <dd>
               <Money amount={result.depositRequired} />
               {converted && (
-                <span className="ml-2 text-text-muted">
+                <span className="ms-2 text-text-muted">
                   (
                   <Money
                     amount={result.depositInCurrency}
@@ -72,8 +77,8 @@ export function OrderConfirmation({
           </div>
         )}
         <div className="flex justify-between">
-          <dt className="text-text-muted">Payment</dt>
-          <dd>{PAYMENT_METHOD_LABELS[result.paymentMethod]}</dd>
+          <dt className="text-text-muted">{t('Payment')}</dt>
+          <dd>{t(PAYMENT_METHOD_LABELS[result.paymentMethod])}</dd>
         </div>
       </dl>
       {store && (payFull || depositDue) ? (
@@ -87,23 +92,25 @@ export function OrderConfirmation({
           orderNumber={result.orderNumber}
         />
       ) : (
-        <p className="text-text-muted">We will call you before delivering.</p>
+        <p className="text-text-muted">
+          {t('We will call you before delivering.')}
+        </p>
       )}
       <p className="flex flex-wrap gap-3">
         {store && (
           <WhatsAppLink
             phone={store.whatsappPhone}
-            message={`Hello Forgea! About my order ${result.orderNumber}`}
+            message={t('Hello Forgea! About my order {0}', result.orderNumber)}
             className={buttonClass('primary')}
           >
-            Chat with us on WhatsApp
+            {t('Chat with us on WhatsApp')}
           </WhatsAppLink>
         )}
         <Link to="/orders" className={buttonClass('secondary')}>
-          My orders
+          {t('My orders')}
         </Link>
         <Link to="/shop" className={buttonClass('secondary')}>
-          Continue shopping
+          {t('Continue shopping')}
         </Link>
       </p>
     </main>

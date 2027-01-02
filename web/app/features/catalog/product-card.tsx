@@ -1,3 +1,4 @@
+import { useT } from '~/features/language/use-t';
 import { CurrencyConverter } from '@forgea/pricing';
 import type { CurrencyQuote, ProductListItem } from '@forgea/types';
 import { useState } from 'react';
@@ -27,8 +28,9 @@ export function ProductCard({
   lbp: CurrencyQuote | null | undefined;
   place?: number;
 }) {
+  const t = useT();
   const [active, setActive] = useState(false);
-  const name = product.piece?.name ?? product.name;
+  const name = t(product.piece?.name ?? product.name);
   const lbpPrice = lbp
     ? new CurrencyConverter(lbp, lbp.rate).convert(product.price)
     : null;
@@ -70,14 +72,16 @@ export function ProductCard({
           </h2>
           {product.category && (
             <p className="text-xs text-text-muted sm:text-sm">
-              {product.category.name}
+              {t(product.category.name)}
             </p>
           )}
         </div>
-        <p className="shrink-0 sm:text-right">
+        <p className="shrink-0 sm:text-end">
           <span className="block text-lg font-semibold">
             {product.hasOptions && (
-              <span className="text-sm font-normal text-text-muted">from </span>
+              <span className="text-sm font-normal text-text-muted">
+                {t('from')}{' '}
+              </span>
             )}
             <Money amount={product.price} />
           </span>
@@ -90,8 +94,12 @@ export function ProductCard({
       </div>
       <p className="line-clamp-2 text-sm text-text-muted max-sm:hidden">
         {product.piece
-          ? `${product.piece.styles.length} styles to choose from: ${product.piece.styles.join(', ')}.`
-          : product.description}
+          ? t(
+              '{0} styles to choose from: {1}.',
+              product.piece.styles.length,
+              product.piece.styles.map((s) => t(s)).join(', '),
+            )
+          : t(product.description)}
       </p>
       {/* Above the card-wide link, so it stays clickable. */}
       <div className="relative mt-auto">
@@ -99,9 +107,13 @@ export function ProductCard({
           <Link
             to={`/products/${product.slug}`}
             className={buttonClass('secondary', 'w-full')}
-            aria-label={`${product.personalised ? 'Design your' : 'Choose options for'} ${name}`}
+            aria-label={
+              product.personalised
+                ? t('Design your {0}', name)
+                : t('Choose options for {0}', name)
+            }
           >
-            {product.personalised ? 'Design yours' : 'Choose options'}
+            {product.personalised ? t('Design yours') : t('Choose options')}
           </Link>
         ) : (
           <AddToCart productId={product.id} name={product.name} />

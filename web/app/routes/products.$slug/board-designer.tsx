@@ -1,3 +1,4 @@
+import { useT } from '~/features/language/use-t';
 import {
   BOARD_LIMITS,
   STRETCH_LIMITS,
@@ -44,6 +45,7 @@ export function BoardDesigner({
   product: ProductDetail;
   offer: ProductTextOffer;
 }) {
+  const t = useT();
   useFontFaces(offer.fonts);
   const hydrated = useHydrated();
   const standing = offer.style === 'STANDING_INITIAL';
@@ -162,10 +164,10 @@ export function BoardDesigner({
   const maxSize = Math.min(BOARD_LIMITS.maxSizeMm, Math.round(h * 0.8));
   const label = (i: BoardItem) =>
     i.kind === 'TEXT'
-      ? i.text || 'Empty line'
+      ? i.text || t('Empty line')
       : i.kind === 'MOTIF'
-        ? BOARD_MOTIF_LABELS[i.motif ?? 'HEART']
-        : (shownOffer.logos.find((l) => l.id === i.logoId)?.name ?? 'Logo');
+        ? t(BOARD_MOTIF_LABELS[i.motif ?? 'HEART'])
+        : (shownOffer.logos.find((l) => l.id === i.logoId)?.name ?? t('Logo'));
 
   return (
     <main
@@ -174,7 +176,7 @@ export function BoardDesigner({
       <div className="-mx-4 grid gap-2 sm:mx-0 lg:sticky lg:top-24 lg:self-start">
         <div
           role="tablist"
-          aria-label="How to see it"
+          aria-label={t('How to see it')}
           className="flex justify-center gap-2 px-4 sm:px-0"
         >
           {(
@@ -191,7 +193,7 @@ export function BoardDesigner({
               onClick={() => setView(v)}
               className="rounded-pill border border-border px-4 py-1.5 text-sm aria-selected:border-accent aria-selected:bg-accent aria-selected:text-on-accent"
             >
-              {text}
+              {t(text)}
             </button>
           ))}
         </div>
@@ -216,7 +218,10 @@ export function BoardDesigner({
                 <TextPreview
                   offer={shownOffer}
                   design={design}
-                  label={`3D preview of your ${product.name}. Drag to turn it.`}
+                  label={t(
+                    '3D preview of your {0}. Drag to turn it.',
+                    product.name,
+                  )}
                   onProblem={onProblem}
                   onMeasured={live.onMeasured}
                 />
@@ -225,8 +230,9 @@ export function BoardDesigner({
           )}
           {view === 'flat' && (
             <p className="pointer-events-none absolute inset-x-0 bottom-3 text-center text-sm text-text-muted">
-              Drag anything to move it · tap one to change it, drag its corners
-              to size it
+              {t(
+                'Drag anything to move it · tap one to change it, drag its corners to size it',
+              )}
             </p>
           )}
         </div>
@@ -238,15 +244,15 @@ export function BoardDesigner({
         {looks.length > 0 && (
           <fieldset className="grid gap-2">
             <legend className="mb-1 text-sm font-medium">
-              Start from a look{' '}
+              {t('Start from a look')}{' '}
               <span className="font-normal text-text-muted">
-                (then change anything)
+                {t('(then change anything)')}
               </span>
             </legend>
             <div className="flex flex-wrap gap-2">
               {looks.map((look) => (
                 <button
-                  key={look.label}
+                  key={t(look.label)}
                   type="button"
                   aria-pressed={lookLabel === look.label}
                   onClick={() => {
@@ -260,7 +266,7 @@ export function BoardDesigner({
                   }}
                   className="rounded-pill border border-border px-3 py-1.5 text-sm aria-pressed:border-accent aria-pressed:bg-accent/10"
                 >
-                  {look.label}
+                  {t(look.label)}
                 </button>
               ))}
               <button
@@ -272,7 +278,7 @@ export function BoardDesigner({
                 }}
                 className="rounded-pill border border-dashed border-border px-3 py-1.5 text-sm"
               >
-                Start blank
+                {t('Start blank')}
               </button>
             </div>
           </fieldset>
@@ -281,9 +287,9 @@ export function BoardDesigner({
         {logoStanding && (
           <fieldset className="grid gap-3">
             <legend className="mb-1 text-sm font-medium">
-              Your logo{' '}
+              {t('Your logo')}{' '}
               <span className="font-normal text-text-muted">
-                (upload yours below, or pick one)
+                {t('(upload yours below, or pick one)')}
               </span>
             </legend>
             <div className="flex flex-wrap gap-2">
@@ -306,7 +312,7 @@ export function BoardDesigner({
               ))}
             </div>
             <Swatches
-              legend="The logo's colour"
+              legend={t("The logo's colour")}
               name="design-logo-colour"
               colours={offer.colours}
               value={logoColour}
@@ -318,7 +324,7 @@ export function BoardDesigner({
         {standing && (
           <div className="grid gap-3 sm:grid-cols-[8rem_minmax(0,1fr)]">
             <label className="grid gap-1.5">
-              <span className="text-sm font-medium">The letter</span>
+              <span className="text-sm font-medium">{t('The letter')}</span>
               <input
                 name="design-initial"
                 autoComplete="off"
@@ -335,7 +341,9 @@ export function BoardDesigner({
               />
             </label>
             <label className="grid gap-1.5">
-              <span className="text-sm font-medium">The letter's font</span>
+              <span className="text-sm font-medium">
+                {t("The letter's font")}
+              </span>
               <select
                 name="design-initial-font"
                 autoComplete="off"
@@ -355,7 +363,7 @@ export function BoardDesigner({
 
         {heights.length > 1 && (
           <fieldset className="grid gap-2">
-            <legend className="mb-1 text-sm font-medium">Size</legend>
+            <legend className="mb-1 text-sm font-medium">{t('Size')}</legend>
             <div className="flex flex-wrap gap-2">
               {heights.map((mm) => (
                 <label
@@ -387,7 +395,7 @@ export function BoardDesigner({
                       setHeightMm(mm);
                     }}
                   />
-                  {Number(mm) / 10} cm tall
+                  {Number(mm) / 10} {t('cm tall')}
                 </label>
               ))}
             </div>
@@ -397,10 +405,10 @@ export function BoardDesigner({
         <Swatches
           legend={
             standing
-              ? "The letter's colour"
+              ? t("The letter's colour")
               : logoStanding
-                ? "The backing's colour"
-                : "The plaque's colour"
+                ? t("The backing's colour")
+                : t("The plaque's colour")
           }
           name="design-base-colour"
           colours={offer.colours}
@@ -409,7 +417,8 @@ export function BoardDesigner({
           note={
             Number(offer.extraColourPrice) > 0 ? (
               <>
-                Each extra colour adds <Money amount={offer.extraColourPrice} />
+                {t('Each extra colour adds')}{' '}
+                <Money amount={offer.extraColourPrice} />
               </>
             ) : null
           }
@@ -417,9 +426,9 @@ export function BoardDesigner({
 
         <fieldset className="grid gap-3">
           <legend className="mb-1 text-sm font-medium">
-            On it{' '}
+            {t('On it')}{' '}
             <span className="font-normal text-text-muted">
-              ({items.length} of {BOARD_LIMITS.maxItems})
+              ({items.length} {t('of')} {BOARD_LIMITS.maxItems})
             </span>
           </legend>
           <div className="flex flex-wrap gap-2">
@@ -455,13 +464,13 @@ export function BoardDesigner({
               onClick={() =>
                 add({
                   kind: 'TEXT',
-                  text: 'Your text',
+                  text: t('Your text'),
                   fontId: fontFor(offer.fonts, 'plain') ?? font,
                   size: round1(h * 0.08),
                 })
               }
             >
-              + Text
+              {t('+ Text')}
             </button>
             <button
               type="button"
@@ -471,7 +480,7 @@ export function BoardDesigner({
                 add({ kind: 'MOTIF', motif: 'HEART', size: round1(h * 0.08) })
               }
             >
-              + Decoration
+              {t('+ Decoration')}
             </button>
             {shownOffer.logos.length > 0 && (
               <button
@@ -486,13 +495,13 @@ export function BoardDesigner({
                   })
                 }
               >
-                + Logo
+                {t('+ Logo')}
               </button>
             )}
           </div>
           {offer.ownLogo && (
             <OwnLogoField
-              label="Add your own logo"
+              label={t('Add your own logo')}
               onLogo={(logo) => {
                 setOwnLogos((all) =>
                   all.some((l) => l.id === logo.id)
@@ -560,21 +569,21 @@ export function BoardDesigner({
             ) : (
               <span className="text-base font-normal text-text-muted">
                 {designed
-                  ? 'Working out the price…'
+                  ? t('Working out the price…')
                   : logoStanding
-                    ? 'Add your logo to see the price'
-                    : 'Type the letter to see the price'}
+                    ? t('Add your logo to see the price')
+                    : t('Type the letter to see the price')}
               </span>
             )}
             {live.price && live.stale && (
-              <span className="ml-2 text-sm font-normal text-text-muted">
-                updating…
+              <span className="ms-2 text-sm font-normal text-text-muted">
+                {t('updating…')}
               </span>
             )}
           </p>
           {(problem ?? live.error) && (
             <p id="design-problem" className="text-sm text-danger">
-              {problem ?? live.error}
+              {t.message(problem ?? live.error ?? '')}
             </p>
           )}
         </div>
@@ -591,8 +600,8 @@ export function BoardDesigner({
             designed
               ? null
               : logoStanding
-                ? 'Add your logo first'
-                : 'Type the letter first'
+                ? t('Add your logo first')
+                : t('Type the letter first')
           }
           blocked={blocked}
         />
@@ -624,19 +633,20 @@ function ItemEditor({
   onLayer: (to: 'front' | 'back') => void;
   onDone: () => void;
 }) {
+  const t = useT();
   const arabic = isArabic(item.text ?? '');
   const fonts = offer.fonts.filter((f) => (arabic ? f.arabic : f.latin));
   const nudge = (dx: number, dy: number) =>
     onChange({ x: round1(item.x + dx), y: round1(item.y + dy) });
   return (
     <section
-      aria-label="The thing chosen"
+      aria-label={t('The thing chosen')}
       className="grid gap-4 rounded-lg border border-accent/60 bg-surface p-4"
     >
       {item.kind === 'TEXT' && (
         <div className="grid gap-3 sm:grid-cols-2">
           <label className="grid gap-1.5 sm:col-span-2">
-            <span className="text-sm font-medium">Text</span>
+            <span className="text-sm font-medium">{t('Text')}</span>
             <input
               name="design-item-text"
               autoComplete="off"
@@ -649,7 +659,7 @@ function ItemEditor({
             />
           </label>
           <label className="grid gap-1.5 sm:col-span-2">
-            <span className="text-sm font-medium">Font</span>
+            <span className="text-sm font-medium">{t('Font')}</span>
             <select
               name="design-item-font"
               autoComplete="off"
@@ -659,7 +669,7 @@ function ItemEditor({
               }
               className="rounded-md border border-border bg-background px-3 py-2"
             >
-              <option value="">As the letter</option>
+              <option value="">{t('As the letter')}</option>
               {fonts.map((f) => (
                 <option key={f.id} value={f.id}>
                   {f.name}
@@ -671,7 +681,9 @@ function ItemEditor({
       )}
       {item.kind === 'MOTIF' && (
         <fieldset className="grid gap-2">
-          <legend className="mb-1 text-sm font-medium">Decoration</legend>
+          <legend className="mb-1 text-sm font-medium">
+            {t('Decoration')}
+          </legend>
           <div className="flex flex-wrap gap-2">
             {BOARD_MOTIFS.map((m: BoardMotif) => (
               <button
@@ -681,7 +693,7 @@ function ItemEditor({
                 onClick={() => onChange({ motif: m })}
                 className="rounded-pill border border-border px-3 py-1 text-sm aria-pressed:border-accent aria-pressed:bg-accent/10"
               >
-                {BOARD_MOTIF_LABELS[m]}
+                {t(BOARD_MOTIF_LABELS[m])}
               </button>
             ))}
           </div>
@@ -689,7 +701,7 @@ function ItemEditor({
       )}
       {item.kind === 'LOGO' && (
         <fieldset className="grid gap-2">
-          <legend className="mb-1 text-sm font-medium">Logo</legend>
+          <legend className="mb-1 text-sm font-medium">{t('Logo')}</legend>
           <div className="flex flex-wrap gap-2">
             {offer.logos.map((l) => (
               <button
@@ -715,11 +727,14 @@ function ItemEditor({
       <div className="grid gap-3 sm:grid-cols-2">
         <label className="grid gap-1 text-sm">
           <span>
-            Size: <strong>{item.size} mm</strong>
+            {t('Size:')}{' '}
+            <strong>
+              {item.size} {t('mm')}
+            </strong>
             {fitted !== undefined && fitted < item.size - 0.1 && (
               <span className="text-text-muted">
                 {' '}
-                (fits at {round1(fitted)} mm)
+                {t.rich('(fits at {0} mm)', round1(fitted))}
               </span>
             )}
           </span>
@@ -737,7 +752,8 @@ function ItemEditor({
         </label>
         <label className="grid gap-1 text-sm">
           <span>
-            Stretch: <strong>{Math.round((item.stretch ?? 1) * 100)}%</strong>
+            {t('Stretch:')}{' '}
+            <strong>{Math.round((item.stretch ?? 1) * 100)}%</strong>
           </span>
           <input
             type="range"
@@ -755,7 +771,7 @@ function ItemEditor({
         </label>
         <label className="grid gap-1 text-sm">
           <span>
-            Turn: <strong>{item.rotation}°</strong>
+            {t('Turn:')} <strong>{item.rotation}°</strong>
           </span>
           <input
             type="range"
@@ -774,7 +790,7 @@ function ItemEditor({
       </div>
 
       <Swatches
-        legend="Colour"
+        legend={t('Colour')}
         name="design-item-colour"
         colours={offer.colours}
         value={item.colour}
@@ -782,13 +798,14 @@ function ItemEditor({
         small
       />
 
-      <div className="flex flex-wrap items-center gap-2">
-        <span className="text-sm font-medium">Move</span>
+      {/* Left stays on the left: these move the thing on the piece. */}
+      <div dir="ltr" className="flex flex-wrap items-center gap-2">
+        <span className="text-sm font-medium">{t('Move')}</span>
         <button
           type="button"
           className={SMALL_BUTTON}
           onClick={() => nudge(-1, 0)}
-          aria-label="Left 1 mm"
+          aria-label={t('Left 1 mm')}
         >
           ←
         </button>
@@ -796,7 +813,7 @@ function ItemEditor({
           type="button"
           className={SMALL_BUTTON}
           onClick={() => nudge(0, 1)}
-          aria-label="Up 1 mm"
+          aria-label={t('Up 1 mm')}
         >
           ↑
         </button>
@@ -804,7 +821,7 @@ function ItemEditor({
           type="button"
           className={SMALL_BUTTON}
           onClick={() => nudge(0, -1)}
-          aria-label="Down 1 mm"
+          aria-label={t('Down 1 mm')}
         >
           ↓
         </button>
@@ -812,7 +829,7 @@ function ItemEditor({
           type="button"
           className={SMALL_BUTTON}
           onClick={() => nudge(1, 0)}
-          aria-label="Right 1 mm"
+          aria-label={t('Right 1 mm')}
         >
           →
         </button>
@@ -821,14 +838,14 @@ function ItemEditor({
           className={SMALL_BUTTON}
           onClick={() => onChange({ x: 0 })}
         >
-          Centre across
+          {t('Centre across')}
         </button>
         <button
           type="button"
           className={SMALL_BUTTON}
           onClick={() => onChange({ rotation: 0 })}
         >
-          Straighten
+          {t('Straighten')}
         </button>
       </div>
       <div className="flex flex-wrap gap-2">
@@ -837,31 +854,31 @@ function ItemEditor({
           className={SMALL_BUTTON}
           onClick={() => onLayer('front')}
         >
-          Bring to front
+          {t('Bring to front')}
         </button>
         <button
           type="button"
           className={SMALL_BUTTON}
           onClick={() => onLayer('back')}
         >
-          Send to back
+          {t('Send to back')}
         </button>
         <button type="button" className={SMALL_BUTTON} onClick={onDuplicate}>
-          Duplicate
+          {t('Duplicate')}
         </button>
         <button
           type="button"
           className={`${SMALL_BUTTON} text-danger`}
           onClick={onRemove}
         >
-          Remove
+          {t('Remove')}
         </button>
         <button
           type="button"
-          className={`${SMALL_BUTTON} ml-auto`}
+          className={`${SMALL_BUTTON} ms-auto`}
           onClick={onDone}
         >
-          Done
+          {t('Done')}
         </button>
       </div>
     </section>

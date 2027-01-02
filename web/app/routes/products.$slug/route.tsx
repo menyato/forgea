@@ -1,3 +1,4 @@
+import { metaT, useT } from '~/features/language/use-t';
 import { CurrencyConverter, type OrderSettings } from '@forgea/pricing';
 import {
   PRODUCT_SIZE_GROUP_ID,
@@ -49,6 +50,7 @@ import {
 } from '~/features/design-slots/slot-inputs';
 import { slotsInPrint } from '~/features/design-slots/slots-in-print';
 import { useSlotExtras } from '~/features/design-slots/use-slot-extras';
+import { translatorOf } from '~/features/language/language.server';
 import { depositRule } from '~/features/orders/deposit-rule';
 import { LightMaker } from '~/features/light-maker/light-maker';
 import { lampOf, lightParts } from '~/features/light-maker/light-parts';
@@ -100,14 +102,15 @@ import { DrawTools } from '~/features/drawing/draw-tools';
 import { useMarkExtras } from '~/features/drawing/use-mark-extras';
 
 export function meta({ loaderData: d, matches }: Route.MetaArgs) {
-  if (!d) return [{ title: 'Product not found — Forgea' }];
+  const t = metaT(matches);
+  if (!d) return [{ title: t('Product not found — Forgea') }];
   const origin = siteOrigin(matches);
   return [
     ...seoMeta({
       origin,
       path: `/products/${d.product.slug}`,
-      title: `${d.product.name} — Forgea`,
-      description: d.product.description.slice(0, 160),
+      title: `${t(d.product.name)} — Forgea`,
+      description: t(d.product.description).slice(0, 160),
       // The first photo, when the product has one; otherwise the brand card.
       image: d.product.imageKeys[0] && `/media/${d.product.imageKeys[0]}`,
     }),
@@ -127,7 +130,7 @@ export function shouldRevalidate(args: ShouldRevalidateFunctionArgs) {
     : unlessAsking(args);
 }
 
-export async function loader({ params, context }: Route.LoaderArgs) {
+export async function loader({ params, context, request }: Route.LoaderArgs) {
   const api = context.get(apiContext);
   const [product, currencies, settings] = await Promise.all([
     api.get<ProductDetail>(`/products/${encodeURIComponent(params.slug)}`),
@@ -141,7 +144,9 @@ export async function loader({ params, context }: Route.LoaderArgs) {
     lbp: currencies.ok
       ? (currencies.data.find((c) => c.code === 'LBP') ?? null)
       : null,
-    deposit: settings.ok ? depositRule(settings.data) : null,
+    deposit: settings.ok
+      ? depositRule(settings.data, translatorOf(request))
+      : null,
   };
 }
 
@@ -208,6 +213,7 @@ function CatalogProduct({
   lbp,
   deposit,
 }: Route.ComponentProps['loaderData']) {
+  const t = useT();
   const root = useRouteLoaderData<typeof rootLoader>('root');
   const store = root?.store ?? null;
   // The free offer running now, when it is this piece (claimed with the choices on this
@@ -381,7 +387,7 @@ function CatalogProduct({
       const map = await mapNow();
       if (!map)
         return {
-          error: 'Your panel is still being made: try again in a moment',
+          error: t('Your panel is still being made: try again in a moment'),
         };
       return {
         fields: {
@@ -516,11 +522,15 @@ function CatalogProduct({
   // What the page itself leaves to the editor, each with what is there.
   const some = (all: readonly ProductOption[]) =>
     all.length > 3
-      ? `${all
-          .slice(0, 3)
-          .map((o) => o.name)
-          .join(', ')} and ${all.length - 3} more`
-      : all.map((o) => o.name).join(', ');
+      ? t(
+          '{0} and {1} more',
+          all
+            .slice(0, 3)
+            .map((o) => t(o.name))
+            .join(', '),
+          all.length - 3,
+        )
+      : all.map((o) => t(o.name)).join(', ');
   const about: Partial<Record<StudioPage, string>> = {
     ...(long && {
       shape: some(
@@ -529,9 +539,9 @@ function CatalogProduct({
         ),
       ),
       colours: some(options.filter((o) => o.recolours)),
-      name: 'Your words or your logo on it',
+      name: t('Your words or your logo on it'),
     }),
-    draw: 'Draw on it, add hearts and stars',
+    draw: t('Draw on it, add hearts and stars'),
   };
   const on = (page: StudioPage) =>
     studio === null ? !long || !modelKey || page === 'looks' : studio === page;
@@ -558,7 +568,7 @@ function CatalogProduct({
           <ProductMedia
             small={long}
             fill={studio !== null}
-            name={product.name}
+            name={t(product.name)}
             photos={product.imageKeys}
             focus={
               optionsJson + slotsJson + (ownPanel.extra ? 'own-panel' : '')
@@ -568,7 +578,7 @@ function CatalogProduct({
                 ? (className) => (
                     <ModelViewer
                       modelKey={modelKey}
-                      label={product.name}
+                      label={t(product.name)}
                       color={color ?? undefined}
                       recolour={recolour}
                       picked={picked}
@@ -596,7 +606,7 @@ function CatalogProduct({
                             <LightSwitch on={lit} onChange={setLit} />
                             {light.panel && (
                               <ViewToggle pressed={out} onChange={setOut}>
-                                Take the panel out
+                                {t('Take the panel out')}
                               </ViewToggle>
                             )}
                           </>
@@ -621,13 +631,13 @@ function CatalogProduct({
       <div
         className={
           studio
-            ? 'flex min-h-0 flex-col border-border max-lg:border-t lg:border-l'
+            ? 'flex min-h-0 flex-col border-border max-lg:border-t lg:border-s'
             : 'grid content-start gap-6 lg:py-4'
         }
       >
         {studio ? (
           <StudioHeader
-            name={product.piece?.name ?? product.name}
+            name={t(product.piece?.name ?? product.name)}
             pages={pages}
             page={studio}
             onPage={setStudio}
@@ -637,14 +647,16 @@ function CatalogProduct({
           <ProductHeading product={product}>
             {product.size && (
               <p className="text-sm">
-                Size: {formatSizeCm(product.size)}{' '}
+                {t('Size:')} <bdi dir="ltr">{formatSizeCm(product.size)}</bdi>{' '}
                 <span className="text-text-muted">
-                  (width × depth × height)
+                  {t('(width × depth × height)')}
                 </span>
               </p>
             )}
             {product.designer && (
-              <p className="text-sm">Designed by {product.designer}</p>
+              <p className="text-sm">
+                {t('Designed by')} {product.designer}
+              </p>
             )}
           </ProductHeading>
         )}
@@ -690,7 +702,7 @@ function CatalogProduct({
               onStartAgain={() => setChoices(startingWith(product, null))}
               share={
                 <ShareDesign
-                  name={product.name}
+                  name={t(product.name)}
                   path={`/products/${product.slug}${designQuery(product, choices)}`}
                 />
               }
@@ -717,8 +729,10 @@ function CatalogProduct({
             product.colouring?.max &&
             options.some((o) => o.recolours) && (
               <p className="text-sm text-text-muted">
-                One print takes up to {product.colouring.max} colours. A colour
-                that is greyed out fits once two parts share one.
+                {t.rich(
+                  'One print takes up to {0} colours. A colour that is greyed out fits once two parts share one.',
+                  product.colouring.max,
+                )}
               </p>
             )}
 
@@ -731,10 +745,11 @@ function CatalogProduct({
               onLogo={addOwnLogo}
             />
           )}
-          {slotProblem && <p className="text-sm text-danger">{slotProblem}</p>}
+          {slotProblem && (
+            <p className="text-sm text-danger">{t.message(slotProblem)}</p>
+          )}
         </div>
         {light?.panel && (
-          // Out of sight in the editor, not gone: it holds the customer's picture.
           <div className={studio ? 'hidden' : 'contents'}>
             <LightMaker
               light={light}
@@ -754,23 +769,25 @@ function CatalogProduct({
         >
           <div aria-live="polite" className="grid gap-1">
             <p className={`font-bold ${studio ? 'text-2xl' : 'text-3xl'}`}>
-              {missing.length > 0 && 'from '}
+              {missing.length > 0 && t('from ')}
               <Money amount={unitPrice} />
               {!studio && pricing.state !== 'idle' && (
-                <span className="ml-2 text-sm font-normal text-text-muted">
-                  updating…
+                <span className="ms-2 text-sm font-normal text-text-muted">
+                  {t('updating…')}
                 </span>
               )}
             </p>
             {!studio && lbpPrice && lbp && (
               <p className="text-sm text-text-muted">
-                ≈ <Money amount={lbpPrice} currency={lbp} /> each
+                ≈ <Money amount={lbpPrice} currency={lbp} /> {t('each')}
               </p>
             )}
             {!studio && product.isCustom && deposit && (
               <p className="text-sm">{deposit}</p>
             )}
-            {priceError && <p className="text-sm text-danger">{priceError}</p>}
+            {priceError && (
+              <p className="text-sm text-danger">{t.message(priceError)}</p>
+            )}
           </div>
 
           {!studio && freeOffer && (
@@ -794,9 +811,12 @@ function CatalogProduct({
               prepare={preparePanel}
               waiting={
                 missing.length > 0
-                  ? `Choose ${missing.map((o) => o.name).join(' and ')}`
+                  ? t(
+                      'Choose {0}',
+                      missing.map((o) => t(o.name)).join(t(' and ')),
+                    )
                   : (panelWaiting ??
-                    (ownPanel.working ? 'Making your panel…' : null))
+                    (ownPanel.working ? t('Making your panel…') : null))
               }
               blocked={
                 missing.length > 0 || panelWaiting !== null || ownPanel.working
@@ -815,10 +835,10 @@ function CatalogProduct({
         {!studio && store && (
           <WhatsAppLink
             phone={store.whatsappPhone}
-            message={`Hello Forgea! A question about "${product.name}".`}
+            message={t('Hello Forgea! A question about "{0}".', product.name)}
             className={buttonClass('secondary', 'justify-self-start')}
           >
-            Ask about this on WhatsApp
+            {t('Ask about this on WhatsApp')}
           </WhatsAppLink>
         )}
       </div>

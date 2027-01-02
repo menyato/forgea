@@ -1,3 +1,4 @@
+import { metaT, useT } from '~/features/language/use-t';
 import type {
   CategoryView,
   CurrencyQuote,
@@ -14,6 +15,7 @@ import { apiContext } from '~/lib/request.server';
 import type { Route } from './+types/route';
 
 export function meta({ location, matches }: Route.MetaArgs) {
+  const t = metaT(matches);
   // A category is its own page for search engines; searches and later pages of a list are not.
   const category = new URLSearchParams(location.search).get('category');
   return seoMeta({
@@ -21,8 +23,8 @@ export function meta({ location, matches }: Route.MetaArgs) {
     path: category
       ? `/shop?${new URLSearchParams({ category }).toString()}`
       : '/shop',
-    title: 'Shop — Forgea',
-    description: '3D-printed products, designed and made in Lebanon.',
+    title: t('Shop — Forgea'),
+    description: t('3D-printed products, designed and made in Lebanon.'),
   });
 }
 
@@ -50,6 +52,7 @@ export async function loader({ url, context }: Route.LoaderArgs) {
 }
 
 export default function Shop({ loaderData }: Route.ComponentProps) {
+  const t = useT();
   const { products, currencies, categories } = loaderData;
   const [params] = useSearchParams();
   const q = params.get('q') ?? '';
@@ -70,31 +73,31 @@ export default function Shop({ loaderData }: Route.ComponentProps) {
       <header className="flex flex-wrap items-end justify-between gap-4">
         <div>
           <h1 className="font-display text-5xl font-extrabold tracking-tight">
-            Shop
+            {t('Shop')}
           </h1>
           <p className="text-text-muted">
-            Printed to order at Forgea Lab. Prices in USD, with the Lebanese
-            pound at today's rate.
+            {t(
+              "Printed to order at Forgea Lab. Prices in USD, with the Lebanese pound at today's rate.",
+            )}
           </p>
         </div>
         <Form method="get" role="search" className="flex items-end gap-2">
           {category && <input type="hidden" name="category" value={category} />}
           <Field
-            label="Search products"
+            label={t('Search products')}
             name="q"
             type="search"
             defaultValue={q}
           />
           <button type="submit" className={buttonClass('secondary')}>
-            Search
+            {t('Search')}
           </button>
         </Form>
       </header>
 
       {categories.length > 0 && (
-        // One swipeable row on phones, so a long list never pushes the products down.
         <nav
-          aria-label="Categories"
+          aria-label={t('Categories')}
           className="-mx-4 flex gap-2 overflow-x-auto px-4 pb-1 sm:mx-0 sm:flex-wrap sm:overflow-visible sm:px-0"
         >
           {[{ slug: null, name: 'Everything' }, ...categories].map((c) => (
@@ -108,7 +111,7 @@ export default function Shop({ loaderData }: Route.ComponentProps) {
                   : 'border-border text-text-muted hover:text-text'
               }`}
             >
-              {c.name}
+              {t(c.name)}
             </Link>
           ))}
         </nav>
@@ -117,11 +120,11 @@ export default function Shop({ loaderData }: Route.ComponentProps) {
       {products.items.length === 0 ? (
         <p className="text-text-muted">
           {q
-            ? `Nothing matches "${q}".`
-            : 'No products yet — check back soon, or '}
+            ? t('Nothing matches "{0}".', q)
+            : t('No products yet — check back soon, or ')}
           {!q && (
             <Link to="/" className="underline underline-offset-4">
-              tell us what you need
+              {t('tell us what you need')}
             </Link>
           )}
         </p>
@@ -135,15 +138,15 @@ export default function Shop({ loaderData }: Route.ComponentProps) {
         </ul>
       )}
 
-      <nav aria-label="Pages" className="flex gap-4">
+      <nav aria-label={t('Pages')} className="flex gap-4">
         {params.has('cursor') && (
           <Link to={filterTo(category)} className={buttonClass('quiet')}>
-            First page
+            {t('First page')}
           </Link>
         )}
         {products.hasMore && (
           <Link to={`?${nextParams}`} className={buttonClass('secondary')}>
-            Next page
+            {t('Next page')}
           </Link>
         )}
       </nav>

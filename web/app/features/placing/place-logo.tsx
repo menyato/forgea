@@ -1,3 +1,4 @@
+import { useT } from '~/features/language/use-t';
 import { draggedTo, type Region, STRETCH_LIMITS } from '@forgea/text3d/design';
 import { useEffect, useRef, useState } from 'react';
 import { boxOf, mmAt, pathOf, round1 } from './flat';
@@ -78,6 +79,7 @@ export function PlaceLogo({
   }) => void;
   onReset: () => void;
 }) {
+  const t = useT();
   const svg = useRef<SVGSVGElement>(null);
   // Asked for and not made yet: shown at once (nothing jumps back while the piece is made).
   const [asked, setAsked] = useState<{
@@ -169,7 +171,11 @@ export function PlaceLogo({
         ref={svg}
         viewBox={`${view.x} ${view.y} ${view.w} ${view.h}`}
         role="application"
-        aria-label={`${label}: drag the ${what} where you want it, or use the arrow keys; + and − size it`}
+        aria-label={t(
+          '{0}: drag the {1} where you want it, or use the arrow keys; + and − size it',
+          label,
+          what,
+        )}
         tabIndex={0}
         className="max-h-72 w-full touch-pan-y rounded-md border border-border bg-surface select-none focus-visible:outline-2 focus-visible:outline-focus-ring"
         onKeyDown={(e) => {
@@ -284,7 +290,7 @@ export function PlaceLogo({
       <div className="flex flex-wrap items-center gap-x-4 gap-y-2 text-sm">
         <label className="flex min-w-48 flex-1 items-center gap-2">
           <span className="whitespace-nowrap">
-            Size:{' '}
+            {t('Size:')}{' '}
             <strong>
               {round1(size)} {unitLabel}
             </strong>
@@ -294,7 +300,7 @@ export function PlaceLogo({
             id={`${id}-size`}
             name={`${id}-size`}
             autoComplete="off"
-            aria-label={`${label}: size`}
+            aria-label={t('{0}: size', label)}
             min={min}
             max={Math.max(max, size)}
             step={0.1}
@@ -305,14 +311,14 @@ export function PlaceLogo({
         </label>
         <label className="flex min-w-48 flex-1 items-center gap-2">
           <span className="whitespace-nowrap">
-            Stretch: <strong>{Math.round(stretch * 100)}%</strong>
+            {t('Stretch:')} <strong>{Math.round(stretch * 100)}%</strong>
           </span>
           <input
             type="range"
             id={`${id}-stretch`}
             name={`${id}-stretch`}
             autoComplete="off"
-            aria-label={`${label}: stretch`}
+            aria-label={t('{0}: stretch', label)}
             min={STRETCH_LIMITS.min}
             max={STRETCH_LIMITS.max}
             step={0.05}
@@ -327,12 +333,15 @@ export function PlaceLogo({
           disabled={!moved}
           onClick={onReset}
         >
-          Back to where it was
+          {t('Back to where it was')}
         </button>
       </div>
       <p className="text-sm text-text-muted">
-        Drag the {what} to move it, a corner to size it; stretch makes it wider
-        or narrower. {stays}
+        {t.rich(
+          'Drag the {0} to move it, a corner to size it; stretch makes it wider or narrower.',
+          what,
+        )}{' '}
+        {t(stays)}
       </p>
     </div>
   );

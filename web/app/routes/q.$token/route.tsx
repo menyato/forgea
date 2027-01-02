@@ -1,3 +1,4 @@
+import { metaT, useT } from '~/features/language/use-t';
 import type { CheckoutResult, QuotationDetail } from '@forgea/types';
 import { data, redirect } from 'react-router';
 import { signInFor } from '~/features/auth/sign-in-links.server';
@@ -7,12 +8,13 @@ import { quotationExtras } from '~/features/quotations/quotation-extras.server';
 import { apiContext } from '~/lib/request.server';
 import type { Route } from './+types/route';
 
-export function meta({ loaderData }: Route.MetaArgs) {
+export function meta({ matches, loaderData }: Route.MetaArgs) {
+  const t = metaT(matches);
   return [
     {
       title: loaderData
-        ? `Quotation ${loaderData.quotation.number} — Forgea`
-        : 'Quotation — Forgea',
+        ? t('Quotation {0} — Forgea', loaderData.quotation.number)
+        : t('Quotation — Forgea'),
     },
     // A private link: never indexed, never sent on as a referrer.
     { name: 'robots', content: 'noindex' },
@@ -71,6 +73,7 @@ export default function QuotationLinkPage({
   loaderData,
   actionData,
 }: Route.ComponentProps) {
+  const t = useT();
   const { signedIn, ...rest } = loaderData;
   return (
     <QuotationDocument
@@ -80,7 +83,10 @@ export default function QuotationLinkPage({
       signInNote={
         signedIn
           ? undefined
-          : `To accept, you will sign in or create a free account with ${rest.quotation.customer.email}; you come straight back here.`
+          : t(
+              'To accept, you will sign in or create a free account with {0}; you come straight back here.',
+              rest.quotation.customer.email,
+            )
       }
     />
   );

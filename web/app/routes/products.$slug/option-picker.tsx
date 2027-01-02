@@ -1,3 +1,4 @@
+import { useT } from '~/features/language/use-t';
 import { OptionKind, type ProductOption } from '@forgea/types';
 import { useId } from 'react';
 
@@ -20,18 +21,19 @@ export function OptionPicker({
   /** Its name shows above it; off where a heading says it already. */
   named?: boolean;
 }) {
+  const t = useT();
   const id = useId();
   const legend = (
     <legend className={named ? 'mb-2 text-sm font-semibold' : 'sr-only'}>
-      {option.name}
+      {t(option.name)}
       {option.kind === 'SIZE' && (
         <span className="font-normal text-text-muted">
           {' '}
-          (width × depth × height)
+          {t('(width × depth × height)')}
         </span>
       )}
       {!option.required && (
-        <span className="font-normal text-text-muted"> (optional)</span>
+        <span className="font-normal text-text-muted"> {t('(optional)')}</span>
       )}
     </legend>
   );
@@ -41,7 +43,7 @@ export function OptionPicker({
       <fieldset>
         {legend}
         <label htmlFor={id} className="sr-only">
-          {option.name}
+          {t(option.name)}
         </label>
         <input
           id={id}
@@ -53,7 +55,7 @@ export function OptionPicker({
           aria-describedby={`${id}-count`}
         />
         <p id={`${id}-count`} className="mt-1 text-xs text-text-muted">
-          {(value ?? '').length} / {option.maxLength} characters
+          {(value ?? '').length} / {option.maxLength} {t('characters')}
         </p>
       </fieldset>
     );
@@ -93,7 +95,7 @@ export function OptionPicker({
                   style={{ backgroundColor: c.swatchHex }}
                 />
               )}
-              {c.label}
+              <bdi>{t(c.label)}</bdi>
             </label>
           );
         })}

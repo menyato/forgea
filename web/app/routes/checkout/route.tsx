@@ -1,3 +1,4 @@
+import { metaT, useT } from '~/features/language/use-t';
 import type { OrderSettings } from '@forgea/pricing';
 import type { CartView, CheckoutResult, CurrencyQuote } from '@forgea/types';
 import { data, redirect, useRouteLoaderData } from 'react-router';
@@ -10,8 +11,9 @@ import { apiContext } from '~/lib/request.server';
 import type { loader as rootLoader } from '~/root';
 import type { Route } from './+types/route';
 
-export function meta(_: Route.MetaArgs) {
-  return [{ title: 'Checkout — Forgea' }];
+export function meta({ matches }: Route.MetaArgs) {
+  const t = metaT(matches);
+  return [{ title: t('Checkout — Forgea') }];
 }
 
 export async function loader({ url, context }: Route.LoaderArgs) {
@@ -71,6 +73,7 @@ export default function Checkout({
   loaderData,
   actionData,
 }: Route.ComponentProps) {
+  const t = useT();
   const { cart, settings, currencies, initial, idempotencyKey } = loaderData;
   const store = useRouteLoaderData<typeof rootLoader>('root')?.store ?? null;
 
@@ -85,14 +88,16 @@ export default function Checkout({
   if (cart.lines.length === 0) {
     return (
       <main className={`${PAGE_WIDTH} py-16`}>
-        <h1 className="font-display text-4xl font-bold">Your cart is empty</h1>
+        <h1 className="font-display text-4xl font-bold">
+          {t('Your cart is empty')}
+        </h1>
       </main>
     );
   }
   return (
     <main className={`${PAGE_WIDTH} py-10`}>
       <h1 className="mb-8 font-display text-5xl font-extrabold tracking-tight">
-        Checkout
+        {t('Checkout')}
       </h1>
       <OrderForm
         lines={cart.lines}

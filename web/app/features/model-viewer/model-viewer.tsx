@@ -1,3 +1,4 @@
+import { useT } from '~/features/language/use-t';
 import type { MovableSlot } from '@forgea/text3d';
 import type { ModelPieces, Wear } from '@forgea/types';
 import {
@@ -183,6 +184,7 @@ export function ModelViewer({
   controls?: ReactNode;
   className?: string;
 }) {
+  const t = useT();
   const hydrated = useHydrated();
   const wants3D = useWants3D();
   // Its picture stands there from the first moment until the 3D is drawn over it. Not where the
@@ -195,20 +197,24 @@ export function ModelViewer({
   const [failed, setFailed] = useState<string | null>(null);
   const caption =
     failed === modelKey
-      ? NO_3D
+      ? t(NO_3D)
       : wants3D
-        ? 'Loading 3D view…'
-        : hydrated && 'Tap to turn it in 3D';
+        ? t('Loading 3D view…')
+        : hydrated && t('Tap to turn it in 3D');
   const loading = (
     <div className="grid h-full place-content-center justify-items-center gap-3 text-sm text-text-muted">
       <PrintingLogo mode="loop" className="w-14" />
-      Loading 3D view…
+      {t('Loading 3D view…')}
     </div>
   );
   const view = (
     <div
       role="img"
-      aria-label={`3D view of ${label}${lit ? ', its light on' : ''}. Drag sideways to turn it, scroll or pinch to zoom.`}
+      aria-label={t(
+        '3D view of {0}{1}. Drag sideways to turn it, scroll or pinch to zoom.',
+        label,
+        lit ? t(', its light on') : '',
+      )}
       className={`relative aspect-square w-full overflow-hidden transition-colors ${lit ? 'bg-night' : 'forgea-stage'} ${className}`}
     >
       {pictured && !drawn && (

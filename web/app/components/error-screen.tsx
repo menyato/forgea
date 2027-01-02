@@ -1,3 +1,4 @@
+import { useT } from '~/features/language/use-t';
 import { isRouteErrorResponse, Link } from 'react-router';
 import { PrintingLogo } from './brand/printing-logo';
 
@@ -12,6 +13,7 @@ export function ErrorScreen({
   error: unknown;
   back?: { to: string; label: string };
 }) {
+  const t = useT();
   let title = 'Something went wrong';
   let details = 'Please try again in a moment.';
   let stack: string | undefined;
@@ -40,11 +42,11 @@ export function ErrorScreen({
   return (
     <main className="mx-auto grid max-w-3xl gap-4 px-4 py-16">
       <PrintingLogo className="w-24" />
-      <h1 className="font-display text-3xl font-bold">{title}</h1>
-      <p className="text-text-muted">{details}</p>
+      <h1 className="font-display text-3xl font-bold">{t(title)}</h1>
+      <p className="text-text-muted">{t.message(details)}</p>
       <p>
         <Link to={back.to} className="underline underline-offset-4">
-          {back.label}
+          {t(back.label)}
         </Link>
       </p>
       {stack && (

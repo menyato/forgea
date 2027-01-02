@@ -1,3 +1,4 @@
+import { useT } from '~/features/language/use-t';
 import { nearestColour, type TextDecor } from '@forgea/text3d/design';
 import type { ProductTextOffer } from '@forgea/types';
 import { PrintingLogo } from '~/components/brand/printing-logo';
@@ -45,6 +46,7 @@ export function Swatches({
   note?: React.ReactNode;
   small?: boolean;
 }) {
+  const t = useT();
   const size = small ? 'h-6 w-6' : 'h-8 w-8';
   return (
     <fieldset className="grid gap-2">
@@ -52,7 +54,7 @@ export function Swatches({
         {legend}
         {value && (
           <span className="font-normal text-text-muted">
-            : {colours.find((c) => c.id === value)?.label}
+            : {t(colours.find((c) => c.id === value)?.label ?? '')}
           </span>
         )}
       </legend>
@@ -76,7 +78,7 @@ export function Swatches({
         {colours.map((c) => (
           <label
             key={c.id}
-            title={c.label}
+            title={t(c.label)}
             className={`${size} relative cursor-pointer rounded-full border-2 border-border has-[:checked]:border-accent has-[:checked]:ring-2 has-[:checked]:ring-accent has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-focus-ring`}
             style={{ backgroundColor: c.swatchHex ?? undefined }}
           >
@@ -86,7 +88,7 @@ export function Swatches({
               className="sr-only"
               checked={value === c.id}
               onChange={() => onChange(c.id)}
-              aria-label={c.label}
+              aria-label={t(c.label)}
             />
           </label>
         ))}
@@ -130,16 +132,17 @@ export function QuickLooks({
     letters: string | null;
   }) => void;
 }) {
+  const t = useT();
   return (
     <div className="grid gap-2">
-      <span className="text-sm font-medium">Quick looks</span>
+      <span className="text-sm font-medium">{t('Quick looks')}</span>
       <div className="flex flex-wrap gap-2">
         {LOOKS.map((look) => {
           const accent = nearestColour(look.accent, colours);
           const letters = nearestColour(look.letters, colours);
           return (
             <button
-              key={look.label}
+              key={t(look.label)}
               type="button"
               onClick={() =>
                 onPick({
@@ -155,7 +158,7 @@ export function QuickLooks({
                 className="size-4 rounded-full border border-border"
                 style={{ backgroundColor: accent?.swatchHex ?? look.accent }}
               />
-              {look.label}
+              {t(look.label)}
             </button>
           );
         })}
@@ -165,10 +168,11 @@ export function QuickLooks({
 }
 
 export function Loading() {
+  const t = useT();
   return (
     <div className="grid h-full place-content-center justify-items-center gap-3 text-sm text-text-muted">
       <PrintingLogo mode="loop" className="w-14" />
-      Loading the 3D designer…
+      {t('Loading the 3D designer…')}
     </div>
   );
 }

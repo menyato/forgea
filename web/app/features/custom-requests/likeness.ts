@@ -1,3 +1,5 @@
+import type { Translator } from '~/features/language/translator';
+
 /** A piece made like someone: how its product page hands the style, shapes and colours to the request form. */
 
 /** At most this many parts are read from an address, each this long: it is typed by anyone. */
@@ -29,10 +31,14 @@ export function likenessOf(
 }
 
 /** The request's words to start from; the customer adds to them. */
-export const likenessText = (name: string, colours: readonly string[]) =>
+export const likenessText = (
+  name: string,
+  colours: readonly string[],
+  t: Translator,
+) =>
   [
-    `The style: ${name}.`,
-    ...(colours.length > 0 ? [`As chosen: ${colours.join(', ')}.`] : []),
+    t('The style: {0}.', t(name)),
+    ...(colours.length > 0 ? [t('As chosen: {0}.', colours.join(', '))] : []),
     '',
-    'About them (glasses, a beard, a uniform, anything to get right): ',
+    `${t('About them (glasses, a beard, a uniform, anything to get right):')} `,
   ].join('\n');

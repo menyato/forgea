@@ -1,3 +1,4 @@
+import { useT } from '~/features/language/use-t';
 import { LIGHT_MODE_LABELS } from '@forgea/text3d/light';
 import type { LightSummary } from '@forgea/types';
 import { Swatch } from '~/components/ui/swatch';
@@ -8,16 +9,17 @@ import { Swatch } from '~/components/ui/swatch';
  * item's line.
  */
 export function LightLines({ light }: { light: LightSummary | null }) {
+  const t = useT();
   if (!light) return null;
   return (
     <span className="block text-sm">
-      Your own panel: {LIGHT_MODE_LABELS[light.mode]}
+      {t('Your own panel:')} {t(LIGHT_MODE_LABELS[light.mode])}
       {light.colours.length > 0 && (
         <span className="mt-1 flex flex-wrap gap-x-3 gap-y-1">
           {light.colours.map((c, i) => (
             <span key={i} className="inline-flex items-center gap-1.5">
               <Swatch hex={c.hex} />
-              {c.name}
+              {t(c.name)}
             </span>
           ))}
         </span>

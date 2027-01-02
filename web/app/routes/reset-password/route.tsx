@@ -1,3 +1,4 @@
+import { metaT, useT } from '~/features/language/use-t';
 import { ResetPasswordDto } from '@forgea/validation';
 import { PASSWORD_MIN_LENGTH } from '@forgea/validation/constants';
 import { data, Form, Link, useNavigation } from 'react-router';
@@ -8,9 +9,10 @@ import { type FieldErrors, validateForm } from '~/lib/forms.server';
 import { apiContext } from '~/lib/request.server';
 import type { Route } from './+types/route';
 
-export function meta(_: Route.MetaArgs) {
+export function meta({ matches }: Route.MetaArgs) {
+  const t = metaT(matches);
   return [
-    { title: 'Choose a new password — Forgea' },
+    { title: t('Choose a new password — Forgea') },
     { name: 'robots', content: 'noindex' },
   ];
 }
@@ -50,22 +52,25 @@ export default function ResetPassword({
   loaderData,
   actionData,
 }: Route.ComponentProps) {
+  const t = useT();
   const busy = useNavigation().state === 'submitting';
   return (
     <main className={`${PAGE_WIDTH} grid max-w-md gap-5 py-16`}>
       <h1 className="font-display text-4xl font-extrabold">
-        Choose a new password
+        {t('Choose a new password')}
       </h1>
       {actionData?.done ? (
         <>
           <p className="text-text-muted">
-            Your password is changed, and every other device was signed out.
+            {t(
+              'Your password is changed, and every other device was signed out.',
+            )}
           </p>
           <Link
             to="/sign-in"
             className={buttonClass('primary', 'justify-self-start')}
           >
-            Sign in
+            {t('Sign in')}
           </Link>
         </>
       ) : loaderData.token ? (
@@ -77,13 +82,13 @@ export default function ResetPassword({
           />
           <input type="hidden" name="token" value={loaderData.token} />
           <Field
-            label="New password"
+            label={t('New password')}
             name="password"
             type="password"
             autoComplete="new-password"
             minLength={PASSWORD_MIN_LENGTH}
             required
-            hint={`At least ${PASSWORD_MIN_LENGTH} characters.`}
+            hint={t('At least {0} characters.', PASSWORD_MIN_LENGTH)}
             error={
               actionData && !actionData.done
                 ? actionData.errors['password']
@@ -91,14 +96,14 @@ export default function ResetPassword({
             }
           />
           <Button type="submit" disabled={busy}>
-            Save my new password
+            {t('Save my new password')}
           </Button>
         </Form>
       ) : (
         <p className="text-text-muted">
-          This link is incomplete.{' '}
+          {t('This link is incomplete.')}{' '}
           <Link to="/forgot-password" className="underline underline-offset-4">
-            Ask for a new one
+            {t('Ask for a new one')}
           </Link>
           .
         </p>

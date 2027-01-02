@@ -1,3 +1,4 @@
+import { metaT, useT } from '~/features/language/use-t';
 import {
   CUSTOM_REQUEST_STATUS_LABELS,
   CustomRequestStatus,
@@ -12,8 +13,9 @@ import { signInFor } from '~/features/auth/sign-in-links.server';
 import { apiContext } from '~/lib/request.server';
 import type { Route } from './+types/route';
 
-export function meta(_: Route.MetaArgs) {
-  return [{ title: 'My requests — Forgea' }];
+export function meta({ matches }: Route.MetaArgs) {
+  const t = metaT(matches);
+  return [{ title: t('My requests — Forgea') }];
 }
 
 /**
@@ -71,6 +73,7 @@ export async function loader({ url, context }: Route.LoaderArgs) {
 }
 
 export default function MyRequests({ loaderData }: Route.ComponentProps) {
+  const t = useT();
   const { requests, show } = loaderData;
   const count = (key: Show) =>
     key === 'all'
@@ -82,23 +85,27 @@ export default function MyRequests({ loaderData }: Route.ComponentProps) {
     <main className={`${PAGE_WIDTH} grid gap-8 py-10`}>
       <header className="flex flex-wrap items-end justify-between gap-4">
         <h1 className="font-display text-5xl font-extrabold tracking-tight">
-          My requests
+          {t('My requests')}
         </h1>
         <Link to="/custom" className={buttonClass()}>
-          Send a new request
+          {t('Send a new request')}
         </Link>
       </header>
       {requests.length === 0 ? (
         <p className="text-text-muted">
-          Nothing yet. Describe what you need on the{' '}
-          <Link to="/custom" className="underline underline-offset-4">
-            custom order page
-          </Link>{' '}
-          and we will send you a quote.
+          {t.rich(
+            'Nothing yet. Describe what you need on the {0} and we will send you a quote.',
+            <Link to="/custom" className="underline underline-offset-4">
+              {t('custom order page')}
+            </Link>,
+          )}
         </p>
       ) : (
         <>
-          <nav aria-label="Show requests" className="-mx-1 overflow-x-auto">
+          <nav
+            aria-label={t('Show requests')}
+            className="-mx-1 overflow-x-auto"
+          >
             <ul className="flex w-max gap-2 px-1">
               {SHOW.filter((s) => s.key === 'all' || count(s.key) > 0).map(
                 (s) => (
@@ -116,7 +123,7 @@ export default function MyRequests({ loaderData }: Route.ComponentProps) {
                           : 'border-border hover:bg-surface'
                       }`}
                     >
-                      {s.label}
+                      {t(s.label)}
                       <span className="tabular-nums opacity-70">
                         {count(s.key)}
                       </span>
@@ -128,9 +135,9 @@ export default function MyRequests({ loaderData }: Route.ComponentProps) {
           </nav>
           {shown.length === 0 ? (
             <p className="text-text-muted">
-              None here.{' '}
+              {t('None here.')}{' '}
               <Link to="/requests" className="underline underline-offset-4">
-                Show all
+                {t('Show all')}
               </Link>
             </p>
           ) : (
@@ -157,8 +164,8 @@ export default function MyRequests({ loaderData }: Route.ComponentProps) {
                           className={`rounded-full px-3 py-1 text-xs font-semibold ${PILL[stage]}`}
                         >
                           {r.expired
-                            ? 'Quote expired'
-                            : CUSTOM_REQUEST_STATUS_LABELS[r.status].title}
+                            ? t('Quote expired')
+                            : t(CUSTOM_REQUEST_STATUS_LABELS[r.status].title)}
                         </span>
                       </span>
                     </Link>

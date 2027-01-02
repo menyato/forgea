@@ -1,3 +1,4 @@
+import { useT } from '~/features/language/use-t';
 import { Link } from 'react-router';
 import { buttonClass } from '~/components/ui/button';
 import { likenessPath } from '~/features/custom-requests/likeness';
@@ -14,20 +15,22 @@ export function LikenessBox({
   /** Each part and the colour picked for it. */
   colours: readonly (readonly [part: string, colour: string])[];
 }) {
+  const t = useT();
   return (
     <section className="grid gap-3 rounded-lg bg-surface p-5">
       <h2 className="font-display text-xl font-bold">
-        Make it look like someone
+        {t('Make it look like someone')}
       </h2>
       <p className="text-sm text-text-muted">
-        Send us a photo. We sculpt their face by hand in this style and these
-        colours, and you see the figure in 3D before you pay anything.
+        {t(
+          'Send us a photo. We sculpt their face by hand in this style and these colours, and you see the figure in 3D before you pay anything.',
+        )}
       </p>
       <Link
         to={likenessPath(slug, colours)}
         className={buttonClass('secondary', 'justify-self-start')}
       >
-        Start with a photo
+        {t('Start with a photo')}
       </Link>
     </section>
   );

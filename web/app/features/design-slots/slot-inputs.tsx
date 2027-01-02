@@ -1,3 +1,4 @@
+import { useT } from '~/features/language/use-t';
 import type { MovableSlot } from '@forgea/text3d';
 import type { SlotChoice } from '@forgea/text3d/design';
 import { nearestColour, SLOT_LIMITS, slotState } from '@forgea/text3d/design';
@@ -29,6 +30,7 @@ export function SlotInputs({
   /** A logo the customer brought: the page shows it in 3D. */
   onLogo: (logo: CustomerLogoView) => void;
 }) {
+  const t = useT();
   useFontFaces(offer.fonts);
   const editable = offer.slots.filter((s) => s.editable);
   if (editable.length === 0) return null;
@@ -37,23 +39,23 @@ export function SlotInputs({
   return (
     <section aria-labelledby="personalise" className="grid gap-4">
       <h2 id="personalise" className="font-display text-lg font-bold">
-        Make it yours
+        {t('Make it yours')}
       </h2>
       {editable.map((s) => {
         const state = slotState(s, choices[s.id]);
         const field = `slot-${s.id}`;
         return (
           <fieldset key={s.id} className="grid gap-2">
-            <legend className="mb-1 text-sm font-medium">{s.label}</legend>
+            <legend className="mb-1 text-sm font-medium">{t(s.label)}</legend>
             {s.kind === 'TEXT' ? (
               <>
                 <input
                   id={field}
                   name={field}
-                  aria-label={s.label}
+                  aria-label={t(s.label)}
                   autoComplete="off"
                   maxLength={s.maxChars ?? 40}
-                  placeholder={s.defaultText || 'Type it here'}
+                  placeholder={s.defaultText || t('Type it here')}
                   value={choices[s.id]?.text ?? s.defaultText ?? ''}
                   onChange={(e) => set(s.id, { text: e.currentTarget.value })}
                   // Its starting text is selected: typing replaces it (it may already be as
@@ -65,7 +67,7 @@ export function SlotInputs({
                   <select
                     id={`${field}-font`}
                     name={`${field}-font`}
-                    aria-label={`${s.label}: font`}
+                    aria-label={t('{0}: font', t(s.label))}
                     autoComplete="off"
                     value={state.fontId}
                     onChange={(e) =>
@@ -91,7 +93,7 @@ export function SlotInputs({
                 {s.logoChoices?.length ? (
                   <div
                     role="radiogroup"
-                    aria-label={`${s.label}: which one`}
+                    aria-label={t('{0}: which one', t(s.label))}
                     className="grid grid-cols-4 gap-2 sm:grid-cols-6"
                   >
                     {s.logoChoices.map((id) => {
@@ -104,7 +106,7 @@ export function SlotInputs({
                           type="button"
                           role="radio"
                           aria-checked={chosen}
-                          aria-label={logo.name ?? 'Logo'}
+                          aria-label={logo.name ?? t('Logo')}
                           title={logo.name}
                           onClick={() => {
                             // A studio logo starts in the place's colour (or its own colours).
@@ -152,12 +154,14 @@ export function SlotInputs({
                         set(s.id, { on: e.currentTarget.checked })
                       }
                     />
-                    Show the logo
+                    {t('Show the logo')}
                   </label>
                 )}
                 <OwnLogoField
                   label={
-                    s.logoId ? 'Or put your own logo here' : 'Add your logo'
+                    s.logoId
+                      ? t('Or put your own logo here')
+                      : t('Add your logo')
                   }
                   onLogo={(logo) => {
                     onLogo(logo);
@@ -176,7 +180,7 @@ export function SlotInputs({
                 />
                 <LogoColours
                   field={field}
-                  label={s.label}
+                  label={t(s.label)}
                   inks={
                     offer.logos.find((l) => l.id === state.logoId)?.inks ?? null
                   }
@@ -189,7 +193,7 @@ export function SlotInputs({
             )}
             <SlotPlaced
               field={field}
-              label={s.label}
+              label={t(s.label)}
               what={s.kind === 'TEXT' ? 'text' : 'logo'}
               movable={
                 state.on ? movable.find((m) => m.slotId === s.id) : undefined
@@ -218,7 +222,7 @@ export function SlotInputs({
             {offer.colours.length > 1 && !state.logoColours?.length && (
               <div
                 role="radiogroup"
-                aria-label={`${s.label}: colour`}
+                aria-label={t('{0}: colour', t(s.label))}
                 className="flex flex-wrap gap-2"
               >
                 {offer.colours.map((c) => (
@@ -241,7 +245,7 @@ export function SlotInputs({
                       className="size-4 rounded-full border border-border"
                       style={{ backgroundColor: c.swatchHex ?? undefined }}
                     />
-                    {c.label}
+                    {t(c.label)}
                   </label>
                 ))}
               </div>
@@ -276,6 +280,7 @@ function SlotPlaced({
   onFace: (face: string) => void;
   onReset: () => void;
 }) {
+  const t = useT();
   if (!m) return null;
   const hex = (id: string) =>
     colours.find((c) => c.id === id)?.swatchHex ?? '#888888';
@@ -285,7 +290,7 @@ function SlotPlaced({
     <>
       {m.faces.length > 1 && (
         <label className="grid gap-1 text-sm">
-          <span className="text-text-muted">Which side it is on</span>
+          <span className="text-text-muted">{t('Which side it is on')}</span>
           <select
             id={`${field}-face`}
             name={`${field}-face`}
@@ -296,7 +301,9 @@ function SlotPlaced({
           >
             {m.faces.map((f) => (
               <option key={f.id} value={f.id}>
-                {f.id === m.slotId ? 'Its own place' : `With “${f.label}”`}
+                {f.id === m.slotId
+                  ? t('Its own place')
+                  : t('With “{0}”', f.label)}
               </option>
             ))}
           </select>
@@ -358,6 +365,7 @@ function LogoColours({
   fallback: string;
   onChange: (logoColours: string[] | undefined) => void;
 }) {
+  const t = useT();
   if (!inks || inks.length < 2 || colours.length < 2) return null;
   const on = chosen?.length === inks.length;
   const current = inks.map(
@@ -379,27 +387,27 @@ function LogoColours({
             onChange(e.currentTarget.checked ? current : undefined)
           }
         />
-        Print the logo in its own colours
+        {t('Print the logo in its own colours')}
       </label>
       {on &&
         inks.map((ink, i) => (
           <div
             key={i}
             role="radiogroup"
-            aria-label={`${label}: logo colour ${i + 1}`}
+            aria-label={t('{0}: logo colour {1}', label, i + 1)}
             className="flex flex-wrap items-center gap-2"
           >
             <span
-              title="In your logo"
+              title={t('In your logo')}
               aria-hidden="true"
               className="size-4 rounded-full border border-border"
               style={{ backgroundColor: ink.hex }}
             />
-            <span className="text-sm text-text-muted">→</span>
+            <span className="text-sm text-text-muted rtl:-scale-x-100">→</span>
             {colours.map((c) => (
               <label
                 key={c.id}
-                title={c.label}
+                title={t(c.label)}
                 className={`flex cursor-pointer items-center gap-1.5 rounded-pill border px-2.5 py-1 text-sm ${
                   current[i] === c.id ? 'border-accent' : 'border-border'
                 }`}
@@ -421,7 +429,7 @@ function LogoColours({
                   className="size-4 rounded-full border border-border"
                   style={{ backgroundColor: c.swatchHex ?? undefined }}
                 />
-                {c.label}
+                {t(c.label)}
               </label>
             ))}
           </div>

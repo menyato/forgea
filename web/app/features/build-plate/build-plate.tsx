@@ -1,3 +1,4 @@
+import { useT } from '~/features/language/use-t';
 import { lazy, Suspense, useCallback, useEffect, useState } from 'react';
 import { PrintingLogo } from '~/components/brand/printing-logo';
 import { Button } from '~/components/ui/button';
@@ -23,6 +24,7 @@ type Props = Omit<BuildPlateProps, 'animate' | 'onReady'>;
  * asked. Decorative for screen readers: the same products are listed as links right below it.
  */
 export function BuildPlate(props: Props) {
+  const t = useT();
   const hydrated = useHydrated();
   const [started, setStarted] = useState(false);
   const [asks, setAsks] = useState(false);
@@ -55,7 +57,7 @@ export function BuildPlate(props: Props) {
           <PicturedBed {...props} />
           {asks && !started && (
             <Button variant="secondary" onClick={start}>
-              Print them in 3D
+              {t('Print them in 3D')}
             </Button>
           )}
         </div>

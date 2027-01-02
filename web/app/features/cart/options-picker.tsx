@@ -1,3 +1,4 @@
+import { useT } from '~/features/language/use-t';
 import type { CurrencyQuote } from '@forgea/types';
 
 export interface CheckoutOptions {
@@ -24,16 +25,17 @@ export function OptionsPicker({
   /** Off when rush doesn't apply (an accepted quote already covers timing). */
   allowRush?: boolean;
 }) {
+  const t = useT();
   const name = (n: string) => (named ? n : undefined);
   return (
     <fieldset className="grid gap-3 rounded-lg border border-border bg-surface p-5">
       <legend className="px-1 font-display text-lg font-bold">
-        Delivery and payment
+        {t('Delivery and payment')}
       </legend>
       <div
         className="grid gap-2 text-sm"
         role="radiogroup"
-        aria-label="How to receive the order"
+        aria-label={t('How to receive the order')}
       >
         <label className="flex items-center gap-2">
           <input
@@ -43,7 +45,7 @@ export function OptionsPicker({
             checked={value.delivery}
             onChange={() => onChange({ ...value, delivery: true })}
           />
-          Deliver to me
+          {t('Deliver to me')}
         </label>
         <label className="flex items-center gap-2">
           <input
@@ -53,7 +55,7 @@ export function OptionsPicker({
             checked={!value.delivery}
             onChange={() => onChange({ ...value, delivery: false })}
           />
-          Pick up from Forgea Lab (no delivery fee)
+          {t('Pick up from Forgea Lab (no delivery fee)')}
         </label>
       </div>
       {allowRush && (
@@ -66,11 +68,11 @@ export function OptionsPicker({
               onChange({ ...value, rush: e.currentTarget.checked })
             }
           />
-          Rush — move to the front of the queue
+          {t('Rush — move to the front of the queue')}
         </label>
       )}
       <label className="grid gap-1 text-sm">
-        <span>Pay in</span>
+        <span>{t('Pay in')}</span>
         <select
           name={name('currency')}
           autoComplete="off"
@@ -82,7 +84,7 @@ export function OptionsPicker({
         >
           {currencies.map((c) => (
             <option key={c.code} value={c.code}>
-              {c.code} — {c.name}
+              {c.code} — {t(c.name)}
             </option>
           ))}
         </select>

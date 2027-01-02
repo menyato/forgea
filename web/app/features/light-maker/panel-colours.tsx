@@ -1,3 +1,4 @@
+import { useT } from '~/features/language/use-t';
 import { COLOUR_ROLES, colourName } from '@forgea/text3d/light';
 import { Swatch } from '~/components/ui/swatch';
 
@@ -24,6 +25,7 @@ function ColourChoice({
   whiteToo: boolean;
   onChange: (hex: string | null) => void;
 }) {
+  const t = useT();
   return (
     <div
       role="group"
@@ -42,7 +44,7 @@ function ColourChoice({
         <span className="grid">
           {label}
           <span className="text-xs text-text-muted">
-            {value ? colourName(value) : 'Left white'}
+            {value ? colourName(value) : t('Left white')}
           </span>
         </span>
       </label>
@@ -67,7 +69,7 @@ function ColourChoice({
             className={CHOICE}
           >
             <Swatch hex={PANEL_WHITE} />
-            Leave it white
+            {t('Leave it white')}
           </button>
         )}
       </span>
@@ -95,14 +97,19 @@ export function LogoColours({
   tooMany: boolean;
   onInks: (inks: (string | null)[]) => void;
 }) {
+  const t = useT();
   return (
     <fieldset className="grid min-w-0 gap-3">
-      <legend className="mb-2 text-sm font-medium">Its colours</legend>
+      <legend className="mb-2 text-sm font-medium">{t('Its colours')}</legend>
       {inks.map((ink, i) => (
         <ColourChoice
           key={i}
           name={`${id}-ink-${i}`}
-          label={inks.length > 1 ? `Colour ${i + 1} of your logo` : 'Your logo'}
+          label={
+            inks.length > 1
+              ? t('Colour {0} of your logo', i + 1)
+              : t('Your logo')
+          }
           value={ink}
           palette={own}
           whiteToo={inks.length > 1}
@@ -111,11 +118,13 @@ export function LogoColours({
       ))}
       {tooMany && (
         <p role="alert" className="text-sm text-danger">
-          A panel prints in white and {COLOUR_ROLES.length} colours: give two
-          parts of your logo the same colour.
+          {t.rich(
+            'A panel prints in white and {0} colours: give two parts of your logo the same colour.',
+            COLOUR_ROLES.length,
+          )}
         </p>
       )}
-      <p className="text-xs text-text-muted">{CLOSE_MATCH}</p>
+      <p className="text-xs text-text-muted">{t(CLOSE_MATCH)}</p>
     </fieldset>
   );
 }
@@ -132,14 +141,15 @@ export function MixColours({
   best: readonly [string, string];
   onMix: (mix: [string, string]) => void;
 }) {
+  const t = useT();
   return (
     <fieldset className="grid min-w-0 gap-3">
       <legend className="mb-2 text-sm font-medium">
-        Mixed from these two colours
+        {t('Mixed from these two colours')}
       </legend>
       <ColourChoice
         name={`${id}-mix-0`}
-        label="First colour"
+        label={t('First colour')}
         value={mix[0]}
         palette={[best[0]]}
         whiteToo={false}
@@ -147,15 +157,15 @@ export function MixColours({
       />
       <ColourChoice
         name={`${id}-mix-1`}
-        label="Second colour"
+        label={t('Second colour')}
         value={mix[1]}
         palette={[best[1]]}
         whiteToo={false}
         onChange={(hex) => onMix([mix[0], hex ?? best[1]])}
       />
       <p className="text-xs text-text-muted">
-        They come from your picture; change them to change its mood.{' '}
-        {CLOSE_MATCH}
+        {t('They come from your picture; change them to change its mood.')}{' '}
+        {t(CLOSE_MATCH)}
       </p>
     </fieldset>
   );

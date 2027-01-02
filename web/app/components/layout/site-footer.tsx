@@ -1,3 +1,4 @@
+import { useT } from '~/features/language/use-t';
 import { PAYMENT_METHOD_LABELS, type StoreSettings } from '@forgea/types';
 import { Link } from 'react-router';
 import { PrintingLogo } from '~/components/brand/printing-logo';
@@ -10,6 +11,7 @@ const LINKS =
 
 /** Who we are, how to reach us and how to pay — the questions people scroll down for. */
 export function SiteFooter({ store }: { store: StoreSettings | null }) {
+  const t = useT();
   return (
     <footer className="mt-16 border-t border-border">
       <div
@@ -18,39 +20,43 @@ export function SiteFooter({ store }: { store: StoreSettings | null }) {
         <div className="grid content-start gap-3">
           <PrintingLogo variant="compact" className="w-25" />
           <p className="max-w-[40ch]">
-            Forgea Lab: design and 3D printing in Lebanon. Every piece is
-            printed to order.
+            {t(
+              'Forgea Lab: design and 3D printing in Lebanon. Every piece is printed to order.',
+            )}
           </p>
         </div>
         <div className={LINKS}>
-          <p className="font-semibold text-text">Shop</p>
+          <p className="font-semibold text-text">{t('Shop')}</p>
           <Link to="/shop" className="hover:text-text hover:underline">
-            Everything we make
+            {t('Everything we make')}
           </Link>
           <Link to="/orders" className="hover:text-text hover:underline">
-            My orders
+            {t('My orders')}
           </Link>
           <Link to="/privacy" className="hover:text-text hover:underline">
-            Privacy
+            {t('Privacy')}
           </Link>
         </div>
         <div className={LINKS}>
-          <p className="font-semibold text-text">Talk to us</p>
+          <p className="font-semibold text-text">{t('Talk to us')}</p>
           {store && (
             <WhatsAppLink
               phone={store.whatsappPhone}
-              message="Hello Forgea! I have a question."
+              message={t('Hello Forgea! I have a question.')}
               className="hover:text-text hover:underline"
             >
-              WhatsApp {store.whatsappPhone}
+              {t('WhatsApp')}&nbsp;<bdi dir="ltr">{store.whatsappPhone}</bdi>
             </WhatsAppLink>
           )}
           <Link to="/contact" className="hover:text-text hover:underline">
-            Tell us your idea
+            {t('Tell us your idea')}
           </Link>
           <p>
-            Payment:{' '}
-            {Object.values(PAYMENT_METHOD_LABELS).join(', or ').toLowerCase()}
+            {t('Payment:')}{' '}
+            {Object.values(PAYMENT_METHOD_LABELS)
+              .map((m) => t(m))
+              .join(t(', or '))
+              .toLowerCase()}
           </p>
         </div>
       </div>

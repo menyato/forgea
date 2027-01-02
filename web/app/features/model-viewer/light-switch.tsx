@@ -1,3 +1,4 @@
+import { useT } from '~/features/language/use-t';
 import type { ReactNode } from 'react';
 
 const CHIP =
@@ -15,6 +16,7 @@ export function LightSwitch({
   on: boolean;
   onChange: (on: boolean) => void;
 }) {
+  const t = useT();
   return (
     <button
       type="button"
@@ -24,7 +26,7 @@ export function LightSwitch({
       className={`${CHIP} aria-checked:border-accent aria-checked:bg-accent aria-checked:text-on-accent`}
     >
       <Bulb on={on} />
-      Light
+      {t('Light')}
     </button>
   );
 }

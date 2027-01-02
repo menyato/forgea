@@ -1,3 +1,4 @@
+import { metaT, useT } from '~/features/language/use-t';
 import type {
   CategoryView,
   CurrencyQuote,
@@ -17,12 +18,14 @@ import { apiContext } from '~/lib/request.server';
 import type { Route } from './+types/route';
 
 export function meta({ matches }: Route.MetaArgs) {
+  const t = metaT(matches);
   return seoMeta({
     origin: siteOrigin(matches),
     path: '/design',
-    title: 'Design yours — Forgea',
-    description:
+    title: t('Design yours — Forgea'),
+    description: t(
       'Make a little figure your way, turn your logo into a 3D-printed piece, add your name, or put them on one of our designs.',
+    ),
   });
 }
 
@@ -76,19 +79,19 @@ export async function loader({ context }: Route.LoaderArgs) {
 }
 
 export default function Design({ loaderData }: Route.ComponentProps) {
+  const t = useT();
   const { figures, fromLogo, shelves, lbp } = loaderData;
   const [feature, ...more] = figures;
   return (
     <main className={`${PAGE_WIDTH} grid gap-12 py-10`}>
       <header className="grid max-w-2xl gap-3">
         <h1 className="font-display text-5xl font-extrabold tracking-tight">
-          Design yours
+          {t('Design yours')}
         </h1>
         <p className="text-text-muted">
-          Drop your logo (a PNG, JPEG or SVG) and see it in 3D, raised on its
-          own piece or beside your name. Or put your name or your logo on one of
-          our designs. Every piece is printed to order, in the colours you
-          choose.
+          {t(
+            'Drop your logo (a PNG, JPEG or SVG) and see it in 3D, raised on its own piece or beside your name. Or put your name or your logo on one of our designs. Every piece is printed to order, in the colours you choose.',
+          )}
         </p>
       </header>
 
@@ -102,11 +105,12 @@ export default function Design({ loaderData }: Route.ComponentProps) {
               id="from-logo"
               className="font-display text-2xl font-bold tracking-tight"
             >
-              Start from your logo
+              {t('Start from your logo')}
             </h2>
             <p className="text-sm text-text-muted">
-              Your logo traced and raised in 3D: alone, or with your name, on
-              the shape you pick.
+              {t(
+                'Your logo traced and raised in 3D: alone, or with your name, on the shape you pick.',
+              )}
             </p>
           </div>
           <Cards products={fromLogo} lbp={lbp} />
@@ -122,16 +126,16 @@ export default function Design({ loaderData }: Route.ComponentProps) {
           <div className="flex flex-wrap items-end justify-between gap-3">
             <div className="grid max-w-2xl gap-1">
               <p className="text-xs font-semibold tracking-[0.2em] text-accent uppercase">
-                {String(k + 1).padStart(2, '0')} · Make it yours
+                {String(k + 1).padStart(2, '0')} {t('· Make it yours')}
               </p>
               <h2
                 id={`shelf-${shelf.slug}`}
                 className="font-display text-3xl font-extrabold tracking-tight"
               >
-                {shelf.name}
+                {t(shelf.name)}
               </h2>
               {shelf.description && (
-                <p className="text-text-muted">{shelf.description}</p>
+                <p className="text-text-muted">{t(shelf.description)}</p>
               )}
             </div>
             {shelf.slug !== 'more' && (
@@ -139,7 +143,7 @@ export default function Design({ loaderData }: Route.ComponentProps) {
                 to={`/shop?category=${shelf.slug}`}
                 className={buttonClass('quiet')}
               >
-                All of {shelf.name.toLowerCase()}
+                {t('All of')} {shelf.name.toLowerCase()}
               </Link>
             )}
           </div>
@@ -148,9 +152,9 @@ export default function Design({ loaderData }: Route.ComponentProps) {
       ))}
 
       <p className="text-sm text-text-muted">
-        Something else in mind?{' '}
+        {t('Something else in mind?')}{' '}
         <Link to="/custom" className={buttonClass('quiet')}>
-          Ask for a custom piece
+          {t('Ask for a custom piece')}
         </Link>
       </p>
     </main>
@@ -159,6 +163,7 @@ export default function Design({ loaderData }: Route.ComponentProps) {
 
 /** The piece with the most to make one's own opens the page, large. */
 function FigureFeature({ product }: { product: ProductListItem }) {
+  const t = useT();
   const [active, setActive] = useState(false);
   return (
     <section
@@ -172,22 +177,22 @@ function FigureFeature({ product }: { product: ProductListItem }) {
           id={`figure-${product.id}`}
           className="font-display text-4xl leading-none font-extrabold tracking-tight text-balance sm:text-5xl"
         >
-          Make your own figure
+          {t('Make your own figure')}
         </h2>
         <p className="max-w-[44ch] text-text-muted">
-          Pick the face, the hair or hijab, the outfit and the pose. Colour
-          every part, put a name on the stand and draw on it. You see it all in
-          3D as you go.
+          {t(
+            'Pick the face, the hair or hijab, the outfit and the pose. Colour every part, put a name on the stand and draw on it. You see it all in 3D as you go.',
+          )}
         </p>
         <div className="flex flex-wrap items-center gap-4">
           <Link
             to={`/products/${product.slug}`}
             className={buttonClass('primary', 'px-6 py-3 text-base')}
           >
-            Start designing
+            {t('Start designing')}
           </Link>
           <p>
-            from{' '}
+            {t('from')}{' '}
             <span className="text-xl font-semibold">
               <Money amount={product.price} />
             </span>

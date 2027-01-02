@@ -1,3 +1,4 @@
+import { metaT, useT } from '~/features/language/use-t';
 import type { PendingConfirmation, Profile } from '@forgea/types';
 import { LoginDto } from '@forgea/validation';
 import {
@@ -22,8 +23,9 @@ import { apiContext } from '~/lib/request.server';
 import type { Route } from './+types/route';
 import { signInError } from '~/features/auth/sign-in-error.server';
 
-export function meta(_: Route.MetaArgs) {
-  return [{ title: 'Sign in — Forgea' }];
+export function meta({ matches }: Route.MetaArgs) {
+  const t = metaT(matches);
+  return [{ title: t('Sign in — Forgea') }];
 }
 
 export async function loader({ url, context }: Route.LoaderArgs) {
@@ -63,26 +65,31 @@ export default function SignIn({
   loaderData,
   actionData,
 }: Route.ComponentProps) {
+  const t = useT();
   const [params] = useSearchParams();
   const submitting = useNavigation().state === 'submitting';
   const errors: FieldErrors = actionData?.errors ?? {};
 
   return (
     <main className="mx-auto grid max-w-sm gap-6 px-4 py-16">
-      <h1 className="font-display text-4xl font-bold">Sign in</h1>
+      <h1 className="font-display text-4xl font-bold">{t('Sign in')}</h1>
       {loaderData.forCheckout && (
         <p className="text-sm text-text-muted">
-          Sign in or create an account to place your order. Your cart is kept.
+          {t(
+            'Sign in or create an account to place your order. Your cart is kept.',
+          )}
         </p>
       )}
       <FormAlert
         message={actionData?.message ?? loaderData.error ?? undefined}
       />
       <GoogleButton href={loaderData.googleUrl} />
-      <p className="text-center text-xs text-text-muted">or with your email</p>
+      <p className="text-center text-xs text-text-muted">
+        {t('or with your email')}
+      </p>
       <Form method="post" className="grid gap-4" noValidate>
         <Field
-          label="Email"
+          label={t('Email')}
           name="email"
           type="email"
           autoComplete="email"
@@ -90,7 +97,7 @@ export default function SignIn({
           error={errors['email']}
         />
         <Field
-          label="Password"
+          label={t('Password')}
           name="password"
           type="password"
           autoComplete="current-password"
@@ -98,24 +105,25 @@ export default function SignIn({
           error={errors['password']}
         />
         <Button type="submit" disabled={submitting}>
-          {submitting ? 'Signing in…' : 'Sign in'}
+          {submitting ? t('Signing in…') : t('Sign in')}
         </Button>
         <Link
           to="/forgot-password"
           className="justify-self-start text-sm underline underline-offset-4"
         >
-          Forgot your password?
+          {t('Forgot your password?')}
         </Link>
       </Form>
       <p className="text-sm text-text-muted">
-        New here?{' '}
-        <Link
-          to={`/register${params.size ? `?${params}` : ''}`}
-          className="underline underline-offset-4"
-        >
-          Create an account
-        </Link>
-        . It takes a minute.
+        {t.rich(
+          'New here? {0}. It takes a minute.',
+          <Link
+            to={`/register${params.size ? `?${params}` : ''}`}
+            className="underline underline-offset-4"
+          >
+            {t('Create an account')}
+          </Link>,
+        )}
       </p>
     </main>
   );

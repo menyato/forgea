@@ -1,3 +1,4 @@
+import { metaT, useT } from '~/features/language/use-t';
 import type { CustomerOrder, Page, ReorderResult } from '@forgea/types';
 import { data, Link, redirect, useSearchParams } from 'react-router';
 import { buttonClass } from '~/components/ui/button';
@@ -5,8 +6,9 @@ import { CustomerOrderCard } from '~/features/orders/customer-order-card';
 import { apiContext } from '~/lib/request.server';
 import type { Route } from './+types/route';
 
-export function meta(_: Route.MetaArgs) {
-  return [{ title: 'My orders — Forgea' }];
+export function meta({ matches }: Route.MetaArgs) {
+  const t = metaT(matches);
+  return [{ title: t('My orders — Forgea') }];
 }
 
 const SIGN_IN = `/sign-in?next=${encodeURIComponent('/orders')}`;
@@ -51,51 +53,58 @@ export default function MyOrders({
   loaderData,
   actionData,
 }: Route.ComponentProps) {
+  const t = useT();
   const { orders } = loaderData;
   const [params] = useSearchParams();
 
   return (
     <main className="mx-auto grid max-w-4xl gap-6 px-4 py-10">
-      <h1 className="font-display text-4xl font-bold">My orders</h1>
+      <h1 className="font-display text-4xl font-bold">{t('My orders')}</h1>
       <div aria-live="polite">
         {actionData?.reordered && (
           <div className="grid gap-1 rounded-md border border-border bg-surface p-4 text-sm">
             <p>
               {actionData.reordered.added === 0
-                ? 'Nothing could go back into your cart.'
-                : `${actionData.reordered.added} ${actionData.reordered.added === 1 ? 'item is' : 'items are'} back in your cart.`}{' '}
+                ? t('Nothing could go back into your cart.')
+                : t(
+                    '{0} {1} back in your cart.',
+                    actionData.reordered.added,
+                    actionData.reordered.added === 1
+                      ? t('item is')
+                      : t('items are'),
+                  )}{' '}
               {actionData.reordered.added > 0 && (
                 <Link
                   to="/cart"
                   className="font-semibold underline underline-offset-4"
                 >
-                  See your cart
+                  {t('See your cart')}
                 </Link>
               )}
             </p>
             {actionData.reordered.skipped.map((s) => (
               <p key={s} className="text-text-muted">
-                Not added: {s}
+                {t('Not added:')} {s}
               </p>
             ))}
           </div>
         )}
         {actionData?.cancelled && (
           <p className="rounded-md border border-border bg-surface p-4 text-sm">
-            Your order is cancelled. We sent you an email to confirm it.
+            {t('Your order is cancelled. We sent you an email to confirm it.')}
           </p>
         )}
         {actionData?.error && (
           <p role="alert" className="text-danger">
-            {actionData.error}
+            {t.message(actionData.error)}
           </p>
         )}
       </div>
       {orders.items.length === 0 ? (
         <p className="text-text-muted">
-          No orders yet.{' '}
+          {t('No orders yet.')}{' '}
           <Link to="/shop" className="underline underline-offset-4">
-            Browse the shop
+            {t('Browse the shop')}
           </Link>
           .
         </p>
@@ -108,10 +117,10 @@ export default function MyOrders({
           ))}
         </ul>
       )}
-      <nav aria-label="Pages" className="flex gap-4">
+      <nav aria-label={t('Pages')} className="flex gap-4">
         {params.has('cursor') && (
           <Link to="." className={buttonClass('quiet')}>
-            Newest orders
+            {t('Newest orders')}
           </Link>
         )}
         {orders.nextCursor && (
@@ -119,7 +128,7 @@ export default function MyOrders({
             to={`?cursor=${encodeURIComponent(orders.nextCursor)}`}
             className={buttonClass('secondary')}
           >
-            Older orders
+            {t('Older orders')}
           </Link>
         )}
       </nav>

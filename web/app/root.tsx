@@ -1,3 +1,4 @@
+import { LanguageProvider, useT } from '~/features/language/use-t';
 import { unlessAsking } from '~/lib/revalidate';
 import { isPalette, paletteCss, type SiteTheme } from '@forgea/brand';
 import type {
@@ -29,6 +30,8 @@ import { PageStyles } from './components/layout/page-styles';
 import { SiteFooter } from './components/layout/site-footer';
 import { SiteHeader } from './components/layout/site-header';
 import { useOptimisticTheme } from './features/theme/theme-toggle';
+import { readLanguage } from './features/language/language.server';
+import type { Theme } from './features/theme/theme';
 import { readTheme } from './features/theme/theme.server';
 import { serverEnv } from './lib/env.server';
 import {
@@ -78,6 +81,7 @@ export async function loader({ request, context }: Route.LoaderArgs) {
     store: store.ok ? store.data : null,
     paletteCss: isPalette(palette) ? paletteCss(palette) : null,
     theme,
+    language: readLanguage(request),
     offer: offer.ok && offer.data?.id ? offer.data : null,
     // The real public address, for canonical links and link previews (features/seo).
     siteUrl: serverEnv().PUBLIC_WEB_URL,
@@ -107,9 +111,15 @@ export function Layout({ children }: { children: React.ReactNode }) {
   const data = useRouteLoaderData<typeof loader>('root');
   const theme = useOptimisticTheme(data?.theme ?? 'auto');
   const inDashboard = useLocation().pathname.startsWith('/admin');
+  // The team's own pages are in English only.
+  const language = inDashboard ? 'en' : (data?.language ?? 'en');
   return (
     // The tokens' CSS switches palettes on data-theme; without it, the device setting wins.
-    <html lang="en" data-theme={theme === 'auto' ? undefined : theme}>
+    <html
+      lang={language}
+      dir={language === 'ar' ? 'rtl' : 'ltr'}
+      data-theme={theme === 'auto' ? undefined : theme}
+    >
       <head>
         <meta charSet="utf-8" />
         <meta name="viewport" content="width=device-width, initial-scale=1" />
@@ -125,23 +135,11 @@ export function Layout({ children }: { children: React.ReactNode }) {
         {/* Cloudflare must not rewrite the addresses in the page: what it writes instead isn't
             what the browser is given to hydrate. */}
         <EmailsAsWritten on />
-        <a
-          href="#main"
-          className="sr-only rounded-md bg-surface px-3 py-2 focus:not-sr-only focus:absolute focus:left-4 focus:top-4 focus:z-30"
-        >
-          Skip to content
-        </a>
-        <SiteHeader
-          user={data?.user ?? null}
-          cartCount={data?.cartCount ?? 0}
-          whatsappPhone={data?.store?.whatsappPhone ?? null}
-          theme={theme}
-        />
-        {!inDashboard && data?.offer && <OfferBanner offer={data.offer} />}
-        <PageLoading />
-        <div id="main">{children}</div>
-        {/* The dashboard is a workplace: the shop's footer stays with the shop. */}
-        {!inDashboard && <SiteFooter store={data?.store ?? null} />}
+        <LanguageProvider language={language}>
+          <Page data={data} theme={theme} inDashboard={inDashboard}>
+            {children}
+          </Page>
+        </LanguageProvider>
         <EmailsAsWritten on={false} />
         <ScrollRestoration />
         <Scripts />
@@ -150,14 +148,51 @@ export function Layout({ children }: { children: React.ReactNode }) {
   );
 }
 
+/** The shop's shell around a page, in the visitor's language. */
+function Page({
+  data,
+  theme,
+  inDashboard,
+  children,
+}: {
+  data: ReturnType<typeof useRouteLoaderData<typeof loader>>;
+  theme: Theme;
+  inDashboard: boolean;
+  children: React.ReactNode;
+}) {
+  const t = useT();
+  return (
+    <>
+      <a
+        href="#main"
+        className="sr-only rounded-md bg-surface px-3 py-2 focus:not-sr-only focus:absolute focus:start-4 focus:top-4 focus:z-30"
+      >
+        {t('Skip to content')}
+      </a>
+      <SiteHeader
+        user={data?.user ?? null}
+        cartCount={data?.cartCount ?? 0}
+        whatsappPhone={data?.store?.whatsappPhone ?? null}
+        theme={theme}
+      />
+      {!inDashboard && data?.offer && <OfferBanner offer={data.offer} />}
+      <PageLoading />
+      <div id="main">{children}</div>
+      {/* The dashboard is a workplace: the shop's footer stays with the shop. */}
+      {!inDashboard && <SiteFooter store={data?.store ?? null} />}
+    </>
+  );
+}
+
 /** While the next page loads, the logo prints in the corner (only if it takes a moment). */
 function PageLoading() {
+  const t = useT();
   const loading = useNavigation().state === 'loading';
   return loading ? (
     <div
       role="status"
-      aria-label="Loading"
-      className="forgea-page-loading pointer-events-none fixed bottom-4 right-4 z-30 rounded-lg bg-surface p-2 shadow-lg"
+      aria-label={t('Loading')}
+      className="forgea-page-loading pointer-events-none fixed bottom-4 end-4 z-30 rounded-lg bg-surface p-2 shadow-lg"
     >
       <PrintingLogo mode="loop" className="w-8" />
     </div>

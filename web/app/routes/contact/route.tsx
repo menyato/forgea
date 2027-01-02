@@ -1,3 +1,4 @@
+import { metaT, useT } from '~/features/language/use-t';
 import { CreateLeadDto } from '@forgea/validation';
 import { BUDGET_RANGES, type BudgetRange } from '@forgea/validation/constants';
 import { data, Form, Link, useNavigation } from 'react-router';
@@ -17,12 +18,14 @@ import { readUploadForm } from '~/lib/upload-guard.server';
 import type { Route } from './+types/route';
 
 export function meta({ matches }: Route.MetaArgs) {
+  const t = metaT(matches);
   return seoMeta({
     origin: siteOrigin(matches),
     path: '/contact',
-    title: 'Tell us your idea — Forgea',
-    description:
+    title: t('Tell us your idea — Forgea'),
+    description: t(
       'A gift, a part, a prototype: describe it and the studio gets back to you. No account needed.',
+    ),
   });
 }
 
@@ -75,18 +78,19 @@ export async function action({ request, context }: Route.ActionArgs) {
 }
 
 export default function Contact({ actionData }: Route.ComponentProps) {
+  const t = useT();
   const sending = useNavigation().state === 'submitting';
   if (actionData?.sent) {
     return (
       <main className={`${PAGE_WIDTH} grid max-w-2xl gap-5 py-16`}>
         <h1 className="font-display text-4xl font-extrabold">
-          Thank you, we have your idea
+          {t('Thank you, we have your idea')}
         </h1>
         <p className="text-text-muted">
-          The studio will reply by email, usually within a working day.
+          {t('The studio will reply by email, usually within a working day.')}
         </p>
         <Link to="/shop" className="underline underline-offset-4">
-          Meanwhile, browse the shop
+          {t('Meanwhile, browse the shop')}
         </Link>
       </main>
     );
@@ -96,16 +100,15 @@ export default function Contact({ actionData }: Route.ComponentProps) {
     <main className={`${PAGE_WIDTH} grid max-w-2xl gap-6 py-10`}>
       <header className="grid gap-2">
         <h1 className="font-display text-[clamp(2.25rem,4vw,3.5rem)] leading-none font-extrabold tracking-tight">
-          Tell us your idea
+          {t('Tell us your idea')}
         </h1>
         <p className="text-text-muted">
-          A gift, a spare part, a prototype or an electronics enclosure:
-          describe it and we get back to you with questions or a quotation. No
-          account needed. Have a 3D file?{' '}
-          <Link to="/custom" className="underline underline-offset-4">
-            The custom order form
-          </Link>{' '}
-          gives an instant price.
+          {t.rich(
+            'A gift, a spare part, a prototype or an electronics enclosure: describe it and we get back to you with questions or a quotation. No account needed. Have a 3D file? {0} gives an instant price.',
+            <Link to="/custom" className="underline underline-offset-4">
+              {t('The custom order form')}
+            </Link>,
+          )}
         </p>
       </header>
       <Form
@@ -120,14 +123,14 @@ export default function Contact({ actionData }: Route.ComponentProps) {
         />
         <div className="grid gap-4 sm:grid-cols-2">
           <Field
-            label="Your name"
+            label={t('Your name')}
             name="name"
             required
             autoComplete="name"
             error={errors['name']}
           />
           <Field
-            label="Email"
+            label={t('Email')}
             name="email"
             type="email"
             required
@@ -137,35 +140,35 @@ export default function Contact({ actionData }: Route.ComponentProps) {
         </div>
         <div className="grid gap-4 sm:grid-cols-2">
           <Field
-            label="Phone (optional)"
+            label={t('Phone (optional)')}
             name="phone"
             type="tel"
             autoComplete="tel"
             error={errors['phone']}
           />
           <SelectField
-            label="Budget (optional)"
+            label={t('Budget (optional)')}
             name="budgetRange"
             defaultValue=""
             error={errors['budgetRange']}
           >
-            <option value="">Not sure yet</option>
+            <option value="">{t('Not sure yet')}</option>
             {BUDGET_RANGES.map((b) => (
               <option key={b} value={b}>
-                {BUDGET_LABELS[b]}
+                {t(BUDGET_LABELS[b])}
               </option>
             ))}
           </SelectField>
         </div>
         <TextAreaField
-          label="What would you like us to make?"
+          label={t('What would you like us to make?')}
           name="message"
           required
           rows={6}
           error={errors['message']}
         />
         <Field
-          label="A picture or sketch (optional, up to 10 MB)"
+          label={t('A picture or sketch (optional, up to 10 MB)')}
           name="referenceImage"
           type="file"
           accept="image/png,image/jpeg,image/webp"
@@ -175,7 +178,7 @@ export default function Contact({ actionData }: Route.ComponentProps) {
           disabled={sending}
           className="justify-self-start px-6 py-3"
         >
-          {sending ? <Busy label="Sending…" /> : 'Send my idea'}
+          {sending ? <Busy label={t('Sending…')} /> : t('Send my idea')}
         </Button>
       </Form>
     </main>

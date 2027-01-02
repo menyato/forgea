@@ -1,3 +1,4 @@
+import { useT } from '~/features/language/use-t';
 import { useFetcher } from 'react-router';
 import { Busy } from '~/components/brand/busy';
 import { Button } from '~/components/ui/button';
@@ -10,6 +11,7 @@ export function AddToCart({
   productId: string;
   name: string;
 }) {
+  const t = useT();
   const fetcher = useFetcher<{ error?: string }>();
   const busy = fetcher.state !== 'idle';
   const added =
@@ -21,17 +23,21 @@ export function AddToCart({
     <fetcher.Form method="post" action="/cart" className="grid gap-1">
       <input type="hidden" name="intent" value="add" />
       <input type="hidden" name="productId" value={productId} />
-      <Button type="submit" disabled={busy} aria-label={`Add ${name} to cart`}>
+      <Button
+        type="submit"
+        disabled={busy}
+        aria-label={t('Add {0} to cart', t(name))}
+      >
         {busy ? (
-          <Busy label="Adding…" />
+          <Busy label={t('Adding…')} />
         ) : added ? (
-          'Added — add another'
+          t('Added — add another')
         ) : (
-          'Add to cart'
+          t('Add to cart')
         )}
       </Button>
       {fetcher.data?.error && (
-        <p className="text-sm text-danger">{fetcher.data.error}</p>
+        <p className="text-sm text-danger">{t.message(fetcher.data.error)}</p>
       )}
     </fetcher.Form>
   );

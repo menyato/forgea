@@ -1,3 +1,4 @@
+import { metaT, useT } from '~/features/language/use-t';
 import type { ShowcaseView } from '@forgea/types';
 import type { ReactNode } from 'react';
 import { Link } from 'react-router';
@@ -9,12 +10,13 @@ import { apiContext } from '~/lib/request.server';
 import type { Route } from './+types/route';
 
 export function meta({ loaderData: d, matches }: Route.MetaArgs) {
-  if (!d) return [{ title: 'Page not found — Forgea' }];
+  const t = metaT(matches);
+  if (!d) return [{ title: t('Page not found — Forgea') }];
   const photo = d.item.photoKeys[0] ?? d.item.beforeImageKeys[0];
   return seoMeta({
     origin: siteOrigin(matches),
     path: `/showcase/${d.item.slug}`,
-    title: `${d.item.title} — Forgea`,
+    title: `${t(d.item.title)} — Forgea`,
     description: d.item.story.slice(0, 160),
     image: photo && `/media/${photo}`,
   });
@@ -38,6 +40,7 @@ const COLUMNS: Record<number, string> = {
 };
 
 export default function ShowcasePage({ loaderData }: Route.ComponentProps) {
+  const t = useT();
   const { item } = loaderData;
   const [given, ...more] = item.beforeImageKeys;
   const [print, ...photos] = item.photoKeys;
@@ -49,7 +52,7 @@ export default function ShowcasePage({ loaderData }: Route.ComponentProps) {
             show: (
               <Picture
                 src={given}
-                alt={`What the client gave for ${item.title}`}
+                alt={t('What the client gave for {0}', item.title)}
                 fit="object-contain"
               />
             ),
@@ -78,7 +81,7 @@ export default function ShowcasePage({ loaderData }: Route.ComponentProps) {
             show: (
               <Picture
                 src={print}
-                alt={`${item.title}, printed`}
+                alt={t('{0}, printed', item.title)}
                 fit="object-cover"
               />
             ),
@@ -89,20 +92,22 @@ export default function ShowcasePage({ loaderData }: Route.ComponentProps) {
   return (
     <main className={`${PAGE_WIDTH} grid grid-cols-1 gap-10 py-10`}>
       <header className="grid gap-3">
-        <nav aria-label="Breadcrumb" className="text-sm text-text-muted">
+        <nav aria-label={t('Breadcrumb')} className="text-sm text-text-muted">
           <Link to="/custom" className="hover:underline">
-            Custom order
+            {t('Custom order')}
           </Link>
           {' / '}
           <Link to="/showcase" className="hover:underline">
-            From a picture to a print
+            {t('From a picture to a print')}
           </Link>
         </nav>
         <h1 className="max-w-[20ch] font-display text-[clamp(2.5rem,6vw,5rem)] leading-[0.95] font-extrabold tracking-tight text-balance break-words">
           {item.title}
         </h1>
         {item.clientName && (
-          <p className="text-lg text-text-muted">Made for {item.clientName}</p>
+          <p className="text-lg text-text-muted">
+            {t('Made for')} {item.clientName}
+          </p>
         )}
       </header>
 
@@ -121,10 +126,10 @@ export default function ShowcasePage({ loaderData }: Route.ComponentProps) {
               >
                 {i + 1}
               </span>
-              <span className="font-semibold">{step.label}</span>
+              <span className="font-semibold">{t(step.label)}</span>
               {step.hint && (
-                <span className="ml-auto text-sm text-text-muted">
-                  {step.hint}
+                <span className="ms-auto text-sm text-text-muted">
+                  {t(step.hint)}
                 </span>
               )}
             </p>
@@ -137,7 +142,9 @@ export default function ShowcasePage({ loaderData }: Route.ComponentProps) {
 
       <div className="grid grid-cols-1 gap-10 lg:grid-cols-[minmax(0,5fr)_minmax(0,7fr)]">
         <section className="grid content-start gap-4">
-          <h2 className="font-display text-3xl font-bold">How it was made</h2>
+          <h2 className="font-display text-3xl font-bold">
+            {t('How it was made')}
+          </h2>
           <p className="max-w-[60ch] text-lg leading-relaxed break-words whitespace-pre-line">
             {item.story}
           </p>
@@ -145,14 +152,14 @@ export default function ShowcasePage({ loaderData }: Route.ComponentProps) {
         {more.length + photos.length > 0 && (
           <div className="grid grid-cols-1 content-start gap-8">
             <Pictures
-              title="More of the print"
+              title={t('More of the print')}
               keys={photos}
-              alt={`${item.title}, printed`}
+              alt={t('{0}, printed', item.title)}
             />
             <Pictures
-              title="More of what we were given"
+              title={t('More of what we were given')}
               keys={more}
-              alt={`Given for ${item.title}`}
+              alt={t('Given for {0}', item.title)}
             />
           </div>
         )}
@@ -161,11 +168,12 @@ export default function ShowcasePage({ loaderData }: Route.ComponentProps) {
       <section className="grid items-center gap-5 rounded-lg bg-surface p-6 sm:p-10 md:grid-cols-[minmax(0,1fr)_auto]">
         <div className="grid gap-2">
           <h2 className="font-display text-3xl font-bold">
-            Have a picture of your own?
+            {t('Have a picture of your own?')}
           </h2>
           <p className="max-w-[52ch] text-text-muted">
-            Send it with a few words about what it has to do; we reply with a
-            quote.
+            {t(
+              'Send it with a few words about what it has to do; we reply with a quote.',
+            )}
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-4">
@@ -173,14 +181,14 @@ export default function ShowcasePage({ loaderData }: Route.ComponentProps) {
             to="/custom"
             className={buttonClass('primary', 'px-6 py-3 text-base')}
           >
-            Tell us what to make
+            {t('Tell us what to make')}
           </Link>
           {item.product && (
             <Link
               to={`/products/${item.product.slug}`}
               className="underline underline-offset-4"
             >
-              {item.product.name} in the shop
+              {t(item.product.name)} {t('in the shop')}
             </Link>
           )}
         </div>
@@ -216,6 +224,7 @@ function Pictures({
   keys: readonly string[];
   alt: string;
 }) {
+  const t = useT();
   if (keys.length === 0) return null;
   return (
     <section className="grid grid-cols-1 gap-4">
@@ -225,7 +234,7 @@ function Pictures({
           <li key={key} className="overflow-hidden rounded-lg bg-surface">
             <img
               src={`/media/${key}`}
-              alt={`${alt}, picture ${i + 2}`}
+              alt={t('{0}, picture {1}', alt, i + 2)}
               loading="lazy"
               className="aspect-[4/3] w-full object-contain"
             />

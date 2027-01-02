@@ -1,3 +1,4 @@
+import { useT } from '~/features/language/use-t';
 import {
   BOARD_LIMITS,
   type BoardItem,
@@ -56,6 +57,7 @@ export default function BoardCanvas({
   onFitted: (sizes: Record<string, number>) => void;
   onProblem: (problem: string | null) => void;
 }) {
+  const t = useT();
   const settings = useMemo(
     () => settingsOf(offer, design.heightMm),
     [offer, design.heightMm],
@@ -182,7 +184,9 @@ export default function BoardCanvas({
           : `${-reach} ${-reach} ${2 * reach} ${2 * reach}`
       }
       role="application"
-      aria-label="Your design, flat: drag each thing where you want it; arrow keys move the one chosen"
+      aria-label={t(
+        'Your design, flat: drag each thing where you want it; arrow keys move the one chosen',
+      )}
       tabIndex={0}
       className="h-full w-full touch-pan-y select-none focus-visible:outline-2 focus-visible:outline-focus-ring"
       onPointerDown={(e) => {

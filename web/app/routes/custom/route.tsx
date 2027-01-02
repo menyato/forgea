@@ -1,4 +1,5 @@
 export { unlessAsking as shouldRevalidate } from '~/lib/revalidate';
+import { metaT, useT } from '~/features/language/use-t';
 import type {
   CustomRequestView,
   ProductDetail,
@@ -30,6 +31,7 @@ import {
 } from '~/components/ui/field';
 import { signInFor } from '~/features/auth/sign-in-links.server';
 import { WhatsAppLink } from '~/features/contact/whatsapp-link';
+import { translatorOf } from '~/features/language/language.server';
 import { likenessOf, likenessText } from '~/features/custom-requests/likeness';
 import { seoMeta, siteOrigin } from '~/features/seo/seo';
 import { text } from '~/features/admin/staff.server';
@@ -42,16 +44,18 @@ import { RequestFile } from './request-file';
 import { ShelfColours } from './shelf-colours';
 
 export function meta({ matches }: Route.MetaArgs) {
+  const t = metaT(matches);
   return seoMeta({
     origin: siteOrigin(matches),
     path: '/custom',
-    title: 'Custom order — Forgea',
-    description:
+    title: t('Custom order — Forgea'),
+    description: t(
       'Describe what you need or send a 3D file: we quote it and print it at Forgea Lab.',
+    ),
   });
 }
 
-export async function loader({ url, context }: Route.LoaderArgs) {
+export async function loader({ url, context, request }: Route.LoaderArgs) {
   const api = context.get(apiContext);
   // A piece of the shop made like someone, from a photo (its page links here).
   const like = likenessOf(url);
@@ -68,7 +72,11 @@ export async function loader({ url, context }: Route.LoaderArgs) {
       like && piece?.ok && piece.data.likeness
         ? {
             name: piece.data.name,
-            text: likenessText(piece.data.name, like.colours),
+            text: likenessText(
+              piece.data.name,
+              like.colours,
+              translatorOf(request),
+            ),
           }
         : null,
     materials: materials.ok ? materials.data : [],
@@ -166,6 +174,7 @@ export default function CustomOrder({
   loaderData,
   actionData,
 }: Route.ComponentProps) {
+  const t = useT();
   const { materials, colours, signInUrl, hasShowcase, likeness } = loaderData;
   const root = useRouteLoaderData<typeof rootLoader>('root');
   const user = root?.user ?? null;
@@ -194,23 +203,29 @@ export default function CustomOrder({
     >
       <header className="grid content-start gap-5">
         <h1 className="max-w-[14ch] font-display text-[clamp(2.5rem,5vw,4.5rem)] leading-[0.95] font-extrabold tracking-tight text-balance">
-          {likeness ? 'A figure of someone you know.' : 'Tell us what to make.'}
+          {likeness
+            ? t('A figure of someone you know.')
+            : t('Tell us what to make.')}
         </h1>
         {likeness && (
-          <ol className="grid max-w-[46ch] list-decimal gap-2 pl-5 text-lg text-text-muted">
-            <li>Send a clear photo of their face, from the front.</li>
-            <li>We sculpt them by hand and send you the figure in 3D.</li>
-            <li>You approve it and the price, then we print it.</li>
+          <ol className="grid max-w-[46ch] list-decimal gap-2 ps-5 text-lg text-text-muted">
+            <li>{t('Send a clear photo of their face, from the front.')}</li>
+            <li>
+              {t('We sculpt them by hand and send you the figure in 3D.')}
+            </li>
+            <li>{t('You approve it and the price, then we print it.')}</li>
           </ol>
         )}
         <p
           hidden={likeness !== null}
           className="max-w-[46ch] text-lg text-text-muted"
         >
-          Describe it, or attach a 3D file or a photo. With an STL file you get
-          a price range at once; we reply with an exact quote
-          {store ? `, valid for ${store.requests.quoteValidityDays} days` : ''}.
-          Accept it and we start once the deposit arrives.
+          {t.rich(
+            'Describe it, or attach a 3D file or a photo. With an STL file you get a price range at once; we reply with an exact quote{0}. Accept it and we start once the deposit arrives.',
+            store
+              ? t(', valid for {0} days', store.requests.quoteValidityDays)
+              : '',
+          )}
         </p>
         {hasShowcase && (
           <p>
@@ -218,23 +233,26 @@ export default function CustomOrder({
               to="/showcase"
               className={buttonClass('secondary', 'justify-self-start')}
             >
-              See what clients gave us and what we made
+              {t('See what clients gave us and what we made')}
             </Link>
           </p>
         )}
         {store && (
           <p className="text-sm text-text-muted">
-            The deposit is{' '}
-            {store.requests.depositRefundable
-              ? 'refunded if you cancel before printing starts'
-              : 'not refundable once paid'}
-            . Questions first?{' '}
+            {t.rich(
+              'The deposit is {0}. Questions first?',
+              store.requests.depositRefundable
+                ? t('refunded if you cancel before printing starts')
+                : t('not refundable once paid'),
+            )}{' '}
             <WhatsAppLink
               phone={store.whatsappPhone}
-              message="Hello Forgea! A question before I send a custom request."
+              message={t(
+                'Hello Forgea! A question before I send a custom request.',
+              )}
               className="underline underline-offset-4"
             >
-              Ask us on WhatsApp
+              {t('Ask us on WhatsApp')}
             </WhatsAppLink>
             .
           </p>
@@ -267,17 +285,19 @@ export default function CustomOrder({
             )}
             <FormAlert message={message} />
             <Field
-              label="What is it?"
+              label={t('What is it?')}
               name="title"
               required
-              placeholder="e.g. Wall bracket for a router"
+              placeholder={t('e.g. Wall bracket for a router')}
               defaultValue={
-                likeness ? `${likeness.name}, made from a photo` : undefined
+                likeness
+                  ? t('{0}, made from a photo', t(likeness.name))
+                  : undefined
               }
               error={errors['title']}
             />
             <TextAreaField
-              label="Describe it"
+              label={t('Describe it')}
               name="description"
               required
               rows={likeness ? 7 : 5}
@@ -285,13 +305,17 @@ export default function CustomOrder({
               error={errors['description']}
               hint={
                 likeness
-                  ? 'More photos (from the side, how they dress)? Send them on WhatsApp once the request is in.'
-                  : "Size, what it's for, where it goes, anything it must fit."
+                  ? t(
+                      'More photos (from the side, how they dress)? Send them on WhatsApp once the request is in.',
+                    )
+                  : t(
+                      "Size, what it's for, where it goes, anything it must fit.",
+                    )
               }
             />
             <div className="grid gap-5 sm:grid-cols-3">
               <Field
-                label="How many"
+                label={t('How many')}
                 name="quantity"
                 type="number"
                 min={1}
@@ -301,21 +325,21 @@ export default function CustomOrder({
                 error={errors['quantity']}
               />
               <SelectField
-                label="Material"
+                label={t('Material')}
                 name="materialId"
                 value={materialId}
                 onChange={(e) => setMaterialId(e.currentTarget.value)}
                 error={errors['materialId']}
               >
-                <option value="">You choose</option>
+                <option value="">{t('You choose')}</option>
                 {materials.map((m) => (
                   <option key={m.id} value={m.id}>
-                    {m.name}
+                    {t(m.name)}
                   </option>
                 ))}
               </SelectField>
               <Field
-                label="Colour (optional)"
+                label={t('Colour (optional)')}
                 name="colour"
                 value={colour}
                 onChange={(e) => setColour(e.currentTarget.value)}
@@ -332,9 +356,9 @@ export default function CustomOrder({
             />
             {likeness && (
               <CheckboxField
-                label="It is my photo, or they said I may send it"
+                label={t('It is my photo, or they said I may send it')}
                 name="mayUse"
-                hint="Only our team sees it, and only to make this figure"
+                hint={t('Only our team sees it, and only to make this figure')}
               />
             )}
             <Button
@@ -342,28 +366,29 @@ export default function CustomOrder({
               disabled={sending}
               className="justify-self-start px-6 py-3 text-base"
             >
-              {sending ? <Busy label="Sending…" /> : 'Send request'}
+              {sending ? <Busy label={t('Sending…')} /> : t('Send request')}
             </Button>
           </Form>
         </section>
       ) : (
         <section className="grid content-start gap-4 rounded-lg bg-surface p-8">
           <h2 className="font-display text-2xl font-bold">
-            Sign in to send a request
+            {t('Sign in to send a request')}
           </h2>
           <p className="text-text-muted">
-            We need a way to send you the quote and follow your order. It takes
-            a minute.
+            {t(
+              'We need a way to send you the quote and follow your order. It takes a minute.',
+            )}
           </p>
           <div className="flex flex-wrap items-center gap-4">
             <Link
               to={signInUrl}
               className={buttonClass('primary', 'px-6 py-3')}
             >
-              Sign in or create an account
+              {t('Sign in or create an account')}
             </Link>
             <Link to="/contact" className="underline underline-offset-4">
-              Just tell us your idea, no account needed
+              {t('Just tell us your idea, no account needed')}
             </Link>
           </div>
         </section>

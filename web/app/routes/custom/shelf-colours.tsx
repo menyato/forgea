@@ -1,3 +1,4 @@
+import { useT } from '~/features/language/use-t';
 import type { ShelfColour } from '@forgea/types';
 import { Swatch } from '~/components/ui/swatch';
 
@@ -17,6 +18,7 @@ export function ShelfColours({
   chosen: string;
   onChoose: (colour: string) => void;
 }) {
+  const t = useT();
   const shown = material
     ? colours.filter((c) => c.material === material)
     : colours.filter(
@@ -30,7 +32,8 @@ export function ShelfColours({
   return (
     <fieldset className="grid gap-2 text-sm">
       <legend className="mb-1 font-medium">
-        Colours we have{material ? ` in ${material}` : ''}
+        {t('Colours we have')}
+        {material ? t(' in {0}', t(material)) : ''}
       </legend>
       <ul className="flex flex-wrap gap-2">
         {shown.map((c) => (
@@ -42,13 +45,13 @@ export function ShelfColours({
               className="flex items-center gap-1.5 rounded-pill border border-border px-3 py-1 aria-pressed:border-accent aria-pressed:bg-accent/10"
             >
               <Swatch hex={c.hex} />
-              {c.colour}
+              {t(c.colour)}
             </button>
           </li>
         ))}
       </ul>
       <p className="text-text-muted">
-        Not here? Type the colour you want, or send us your own filament.
+        {t('Not here? Type the colour you want, or send us your own filament.')}
       </p>
     </fieldset>
   );

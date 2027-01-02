@@ -15,5 +15,9 @@ export function Money({
   amount: string;
   currency?: CurrencyFormat;
 }) {
-  return <span className="tabular-nums">{formatMoney(amount, currency)}</span>;
+  return (
+    <span dir="ltr" className="tabular-nums">
+      {formatMoney(amount, currency)}
+    </span>
+  );
 }

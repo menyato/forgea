@@ -21,6 +21,7 @@ export const PRIVATE_PATHS = [
   '/reset-password',
   '/verify-email',
   '/theme',
+  '/language',
   '/auth/',
 ] as const;
 
