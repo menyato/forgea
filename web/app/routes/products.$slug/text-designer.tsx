@@ -583,7 +583,7 @@ export function TextDesigner({
                         setLogoPlace(null);
                       }}
                     />
-                    {l.name}
+                    {t(l.name)}
                   </label>
                 ),
               )}

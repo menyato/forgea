@@ -106,8 +106,8 @@ export function SlotInputs({
                           type="button"
                           role="radio"
                           aria-checked={chosen}
-                          aria-label={logo.name ?? t('Logo')}
-                          title={logo.name}
+                          aria-label={t(logo.name ?? 'Logo')}
+                          title={logo.name && t(logo.name)}
                           onClick={() => {
                             // A studio logo starts in the place's colour (or its own colours).
                             const { logoColours: _old, ...rest } =

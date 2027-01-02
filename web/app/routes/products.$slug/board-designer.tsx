@@ -167,7 +167,7 @@ export function BoardDesigner({
       ? i.text || t('Empty line')
       : i.kind === 'MOTIF'
         ? t(BOARD_MOTIF_LABELS[i.motif ?? 'HEART'])
-        : (shownOffer.logos.find((l) => l.id === i.logoId)?.name ?? t('Logo'));
+        : t(shownOffer.logos.find((l) => l.id === i.logoId)?.name ?? 'Logo');
 
   return (
     <main
@@ -297,17 +297,19 @@ export function BoardDesigner({
                 <button
                   key={l.id}
                   type="button"
-                  title={l.name}
+                  title={t(l.name)}
                   aria-pressed={baseLogoId === l.id}
                   onClick={() => setBaseLogoId(l.id)}
                   className="grid w-20 justify-items-center gap-1 rounded-md border border-border p-1.5 text-xs aria-pressed:border-accent aria-pressed:bg-accent/10"
                 >
                   <LogoOutline
                     outline={l.outline}
-                    label={l.name}
+                    label={t(l.name)}
                     className="h-12 w-12"
                   />
-                  <span className="w-full truncate text-center">{l.name}</span>
+                  <span className="w-full truncate text-center">
+                    {t(l.name)}
+                  </span>
                 </button>
               ))}
             </div>
@@ -707,17 +709,17 @@ function ItemEditor({
               <button
                 key={l.id}
                 type="button"
-                title={l.name}
+                title={t(l.name)}
                 aria-pressed={item.logoId === l.id}
                 onClick={() => onChange({ logoId: l.id })}
                 className="grid w-20 justify-items-center gap-1 rounded-md border border-border p-1.5 text-xs aria-pressed:border-accent aria-pressed:bg-accent/10"
               >
                 <LogoOutline
                   outline={l.outline}
-                  label={l.name}
+                  label={t(l.name)}
                   className="h-12 w-12"
                 />
-                <span className="w-full truncate text-center">{l.name}</span>
+                <span className="w-full truncate text-center">{t(l.name)}</span>
               </button>
             ))}
           </div>
