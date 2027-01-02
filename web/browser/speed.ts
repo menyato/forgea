@@ -56,28 +56,25 @@ function watch() {
   on('longtask', (e) => (seen.blocked += Math.max(0, e.duration - 50)));
 }
 
-/** When nothing in view is missing any more (ms): no loading logo, every picture there. */
+/**
+ * When nothing in view is missing any more (ms): no loading logo, every picture there. (A
+ * product's picture counts: its 3D comes after, or at a tap on a slow line.)
+ */
 const settled = (page: Page) =>
-  when(
-    page,
-    () =>
-      document.readyState === 'complete' &&
-      ![...document.querySelectorAll('#main [data-loop], #main img')].some(
-        (e) => {
-          const r = e.getBoundingClientRect();
-          const inView = r.width > 0 && r.top < innerHeight && r.bottom > 0;
-          return inView && !(e instanceof HTMLImageElement && e.complete);
-        },
-      ),
-  );
-
-/** When a product's model can be turned (ms). */
-const in3D = (page: Page) =>
-  when(page, () => !document.body.innerText.includes('Loading 3D view'));
-
-const when = (page: Page, done: () => boolean) =>
   page
-    .waitForFunction(done, undefined, { timeout: SETTLE_MS, polling: 100 })
+    .waitForFunction(
+      () =>
+        document.readyState === 'complete' &&
+        ![...document.querySelectorAll('#main [data-loop], #main img')].some(
+          (e) => {
+            const r = e.getBoundingClientRect();
+            const inView = r.width > 0 && r.top < innerHeight && r.bottom > 0;
+            return inView && !(e instanceof HTMLImageElement && e.complete);
+          },
+        ),
+      undefined,
+      { timeout: SETTLE_MS, polling: 100 },
+    )
     .then(() => page.evaluate(() => performance.now()))
     .catch(() => NaN);
 
@@ -110,7 +107,7 @@ async function visit(net: (typeof NETWORKS)[number]): Promise<void> {
     });
     await page.goto(base + path, { waitUntil: 'commit', timeout: SETTLE_MS });
     const ready = await settled(page);
-    const turns = await in3D(page);
+
     await page.waitForTimeout(1500);
     const first = await page.evaluate(() => ({ ...window.seen }));
     const firstBytes = bytes;
@@ -135,7 +132,7 @@ async function visit(net: (typeof NETWORKS)[number]): Promise<void> {
       fcp: Math.round(first.fcp),
       lcp: Math.round(first.lcp),
       ready: Math.round(ready),
-      turns: Math.round(turns),
+
       blocked: Math.round(first.blocked),
       blockedAll: Math.round(all.blocked),
       cls: +all.cls.toFixed(3),
