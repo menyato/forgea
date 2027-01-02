@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { thinColour } from './thin-colour';
+import { thinColour } from './thin-colour.js';
 
 describe('A thin layer with the light off', () => {
   it('is a grey where it is black, lighter than the letters beside it', () => {

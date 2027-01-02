@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { cameraAt, framing } from './framing';
+import { cameraAt, framing } from './framing.js';
 
 const keychain = { x: 60, y: 4, z: 20 };
 const figure = { x: 43, y: 79, z: 35 };
